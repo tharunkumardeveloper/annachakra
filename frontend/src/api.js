@@ -1,0 +1,59 @@
+const post = async (url, body) => {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  try { return await res.json() }
+  catch { return { error: `HTTP ${res.status}` } }   // e.g. HTML timeout page
+}
+
+// mode: 'crop' | 'produce' | 'food'
+export const scan = (image, lang, mode) => post('/api/scan', { image, lang, mode })
+
+// Wake the serverless functions while the user is still choosing a photo,
+// so the first real request doesn't pay the cold-start delay.
+export const warmUp = () => {
+  for (const fn of ['scan', 'chat', 'tts']) fetch(`/api/${fn}`, { method: 'GET' }).catch(() => {})
+}
+
+// The scan result goes back to the advisory brain, which writes localised advice
+const slim = (s) => {
+  const { announce, source, alternatives, status, ...rest } = s || {}
+  return rest
+}
+
+export const analyze = (mode, scanResult, lang, place = '') =>
+  post('/api/chat', { type: 'analyze', mode, scan: slim(scanResult), lang, place })
+
+// context = what the app already told the user (so answers stay consistent)
+export const chat = (mode, scanResult, lang, messages, context = '', place = '') =>
+  post('/api/chat', { type: 'chat', mode, scan: slim(scanResult), lang, messages, context, place })
+
+export const weather = async (lat, lon) => {
+  const r = await fetch(`/api/weather?lat=${lat}&lon=${lon}`)
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`)
+  return j
+}
+
+// Farm Passport — signed, database-free trace record
+export const issuePassport = (data) => post('/api/passport', { action: 'issue', data })
+export const appendPassport = (token, event) => post('/api/passport', { action: 'append', token, event })
+export const verifyPassport = async (token) => {
+  const r = await fetch(`/api/passport?t=${encodeURIComponent(token)}`)
+  return r.json().catch(() => ({ valid: false, error: 'Could not read this passport.' }))
+}
+
+export const quota = async (fresh = false) => {
+  const r = await fetch(`/api/quota${fresh ? '?fresh=1' : ''}`)
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+
+// speed is a multiplier on the server's per-language pace (0.8 / 1.0 / 1.2)
+export const tts = (text, languageCode, speaker, speed = 1) =>
+  post('/api/tts', { text, language_code: languageCode, speaker, full: true, speed })
+
+// Ask by voice: a short recorded clip -> text in the user's language (Sarvam speech-to-text)
+export const stt = (audio, mime, lang) => post('/api/stt', { audio, mime, lang })
