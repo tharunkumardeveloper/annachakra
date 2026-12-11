@@ -30,7 +30,7 @@ if env.exists():
 
 sys.path.insert(0, str(ROOT / "api"))
 HANDLERS = {name: importlib.import_module(name).handler
-            for name in ("scan", "chat", "tts", "stt", "weather", "passport", "quota")}
+            for name in ("scan", "chat", "tts", "stt", "weather", "passport", "quota", "prices")}
 
 
 class Router(BaseHTTPRequestHandler):

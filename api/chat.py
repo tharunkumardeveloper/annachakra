@@ -219,6 +219,8 @@ def _sys_chat(mode, scan, lang_code, context="", place=""):
         "- 2 or 3 short sentences, practical and specific. For a yes or no question, start with yes or no.\n"
         "- Use Indian context: local KVK, Kisan Call Centre 1800-180-1551, mandi, eNAM, FPOs, rupees, acres.\n"
         "- For pesticides, always mention following the label and wearing gloves and a mask.\n"
+        "- Prices: quote only the Agmarknet mandi prices given above and name the market; never invent a price. "
+        "If none are given, say you do not have today's rate and suggest eNAM or the nearest APMC.\n"
         f"- Stay within {CHAT_SCOPE[mode]}. If the question is unrelated, kindly say so and offer a related question.\n"
         "- Plain text that sounds good read aloud: no markdown, no lists, no emojis.\n"
         f"LANGUAGE: {style_note}\n"
@@ -270,10 +272,10 @@ def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeo
         "generationConfig":   {"maxOutputTokens": max_tokens, "temperature": temp,
                                **({"responseMimeType": "application/json"} if json_mode else {})},
     }
-    url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
-           f"{GEMINI_MODEL}:generateContent?key={GEMINI_KEY}")
-    out  = _post(url, body, {}, timeout)
-    text = out["candidates"][0]["content"]["parts"][0]["text"].strip()
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    out  = _post(url, body, {"x-goog-api-key": GEMINI_KEY}, timeout)
+    parts = out["candidates"][0]["content"]["parts"]
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
     if text.startswith("```"):
         lines = text.split("\n")
         text  = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:]).strip()
@@ -326,6 +328,24 @@ def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=
 
 
 
+def _parse_json(raw):
+    """Tolerant JSON: strips code fences and any text around the outermost object."""
+    t = str(raw).strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else t[3:]
+        t = t.rsplit("```", 1)[0]
+    try:
+        v = json.loads(t)
+    except json.JSONDecodeError:
+        i, j = t.find("{"), t.rfind("}")
+        if i < 0 or j <= i:
+            raise
+        v = json.loads(t[i:j + 1])
+    if not isinstance(v, dict):
+        raise ValueError("advice is not an object")
+    return v
+
+
 def _norm_steps(steps):
     """Models occasionally return steps as one string or as objects — always give a list of strings."""
     if isinstance(steps, str):
@@ -366,12 +386,18 @@ def _clean_chem(c):
 def do_analyze(mode, scan, lang, place=""):
     sys_text  = _sys_analyze(mode, scan, lang, str(place)[:60])
     msgs      = [{"role": "user", "content": "Give the advice now."}]
+    budget = 1500 if lang.startswith("en") else 2400      # Indian scripts take more tokens
+
     def ask():
-        raw, prov = _llm(sys_text, msgs, max_tokens=1500, temp=0.3, json_mode=True)
-        p = json.loads(raw)
+        raw, prov = _llm(sys_text, msgs, max_tokens=budget, temp=0.3, json_mode=True)
+        p = _parse_json(raw)
         steps = _norm_steps(p.get("steps") or p.get("actions") or p.get("do_today") or p.get("todo"))
         return p, prov, steps
-    p, prov, steps = ask()
+    try:
+        p, prov, steps = ask()
+    except (json.JSONDecodeError, ValueError):
+        print("[chat] analyze: bad JSON, asking again", file=sys.stderr)
+        p, prov, steps = ask()
     if not steps:  # the model sometimes drops the step list; one more try is cheap
         try:
             p2, prov2, steps2 = ask()

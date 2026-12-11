@@ -7,17 +7,21 @@ One camera, three lenses — each lens is a different vision prompt over the sam
   produce  Harvest Grade    harvested produce -> grade, ripeness, shelf life, best route to market
   food     Food Saver       leftovers / spoiling food -> safe or not, days left, eat / donate / compost
 
-Vision cascade (never a dead end):
-  1. Groq vision   (fast, ~1 s)
-  2. Gemini vision (second opinion when Groq is busy)
-  3. Local ONNX    (our own EfficientNetV2-S, runs on the server CPU with no AI service)
-                   — only meaningful for the food lens: it still tells compostable from not.
+Two models look at every photo, in parallel (so the wait is the slower of the two, capped):
+  1. Groq vision    (fast, ~1-2 s)  — first answer
+  2. Gemini vision  (GEMINI_REVIEW_MODEL, a different model family) — independent second opinion
+  If they agree, the result says so ("2 AI models agree") and confidence goes up.
+  If they disagree, the more confident answer wins and the other is offered as an alternative.
+  If one is busy, the other answers alone.
+  3. Local ONNX     (our own EfficientNetV2-S, on the server CPU, no AI service)
+                    — only meaningful for the food lens: it still tells compostable from not.
 
 The response always carries a `status` {type, emoji} the UI colours itself by:
   good · watch · act · danger · none (not a plant / produce / food photo)
 """
 from http.server import BaseHTTPRequestHandler
-import json, os, io, sys, time, base64, urllib.request, urllib.error
+import json, os, io, re, sys, time, base64, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
 _DIR   = os.path.dirname(__file__)
 _META  = os.path.join(_DIR, "_model", "model_meta.json")
@@ -35,6 +39,8 @@ GROQ_URL     = "https://api.groq.com/openai/v1/chat/completions"
 VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
 GEMINI_KEY   = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+REVIEW_MODEL = os.environ.get("GEMINI_REVIEW_MODEL", "gemini-3.5-flash-lite")   # second opinion (Flash-Lite: ~3 s)
+REVIEW_WAIT  = 7.0   # seconds we are willing to wait in total for the second opinion
 UA           = "AnnaChakra/1.0"
 
 MODES = ("crop", "produce", "food")
@@ -189,7 +195,7 @@ def _groq_vision(data_url, prompt):
     return json.loads(out["choices"][0]["message"]["content"].strip())
 
 
-def _gemini_vision(data_url, prompt):
+def _gemini_vision(data_url, prompt, model=None):
     head, b64 = data_url.split(",", 1) if "," in data_url else ("data:image/jpeg;base64", data_url)
     mime = head.split(":")[1].split(";")[0] if ":" in head else "image/jpeg"
     body = json.dumps({
@@ -199,11 +205,12 @@ def _gemini_vision(data_url, prompt):
                              "responseMimeType": "application/json"},
     }).encode()
     req = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_KEY}",
-        data=body, headers={"Content-Type": "application/json", "User-Agent": UA})
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model or GEMINI_MODEL}:generateContent",
+        data=body, headers={"Content-Type": "application/json", "User-Agent": UA, "x-goog-api-key": GEMINI_KEY})
     with urllib.request.urlopen(req, timeout=20) as r:
         out = json.loads(r.read())
-    text = out["candidates"][0]["content"]["parts"][0]["text"].strip().strip("`")
+    parts = out["candidates"][0]["content"]["parts"]
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip().strip("`")
     return json.loads(text[4:] if text.startswith("json") else text)
 
 
@@ -360,15 +367,83 @@ def _offline(mode, raw_b64):
     return None
 
 
+def _words(t):
+    return {w for w in re.findall(r"[a-z]+", str(t).lower()) if len(w) > 2 and w not in ("the", "and", "leaf", "plant", "spot", "disease")}
+
+
+def _agree(mode, a, b):
+    """Do two shaped results say the same thing?"""
+    if mode == "crop":
+        if a["issue_type"] == "healthy" or b["issue_type"] == "healthy":
+            return a["issue_type"] == b["issue_type"]
+        return bool(_words(a["issue"]) & _words(b["issue"])) or a["issue"].lower() == b["issue"].lower()
+    if mode == "produce":
+        same_item = bool(_words(a["item"]) & _words(b["item"])) or a["item"].lower() == b["item"].lower()
+        return same_item and abs("ABCR".index(a["grade"]) - "ABCR".index(b["grade"])) <= 1
+    return a["safe"] == b["safe"]
+
+
+def _combine(mode, first, second):
+    """Merge the fast answer with the second opinion."""
+    if not (first and first.get("is_target")) or not (second and second.get("is_target")):
+        return first or second
+    names = {"groq": "Groq", "gemini": "Gemini"}
+    if _agree(mode, first, second):
+        out = dict(first)
+        out["confidence"] = round(min(0.98, max(first["confidence"], second["confidence"]) + 0.05), 3)
+        out["verify"] = {"agree": True, "models": [names[first["source"]], names[second["source"]]]}
+        return out
+    win, lose = (first, second) if first["confidence"] >= second["confidence"] else (second, first)
+    out = dict(win)
+    other = lose.get("issue") if mode == "crop" else lose.get("item") if mode == "produce" else {"yes": "safe to eat", "check": "check first", "no": "not safe"}[lose["safe"]]
+    out["verify"] = {"agree": False, "models": [names[win["source"]], names[lose["source"]]], "other": other,
+                     "other_confidence": lose["confidence"]}
+    alts = [a for a in out.get("alternatives", []) if a["label"].lower() != str(other).lower()]
+    out["alternatives"] = [{"label": other, "confidence": lose["confidence"]}] + alts[:1]
+    out["confidence"] = round(max(0.35, win["confidence"] - 0.1), 3)   # disagreement = less certain
+    return out
+
+
+_POOL = ThreadPoolExecutor(max_workers=4)
+
+
 def scan(data_url, lang="en-IN", mode="crop"):
     mode = mode if mode in MODES else "crop"
     raw_b64 = data_url.split(",", 1)[1] if "," in data_url else data_url
-    v, source = _vision(data_url, _prompt(mode, LANG_NAMES.get(lang, "English")))
-    if isinstance(v, dict):
+    prompt = _prompt(mode, LANG_NAMES.get(lang, "English"))
+    t0 = time.time()
+
+    def shaped(v, source):
+        if isinstance(v, dict):
+            try:
+                return _shape(mode, v, source)
+            except Exception as e:
+                print(f"[scan] bad {source} reply: {e}", file=sys.stderr)
+        return None
+
+    def review():
         try:
-            return _shape(mode, v, source)
+            return shaped(_gemini_vision(data_url, prompt, REVIEW_MODEL), "gemini")
         except Exception as e:
-            print(f"[scan] bad vision reply: {e}", file=sys.stderr)
+            print(f"[scan] review ({REVIEW_MODEL}) failed: {type(e).__name__}: {e}", file=sys.stderr)
+            return None
+
+    fast = _POOL.submit(lambda: shaped(*_vision(data_url, prompt)))
+    second = _POOL.submit(review) if GEMINI_KEY and REVIEW_MODEL else None
+    first = fast.result()
+    other = None
+    if second:
+        try:
+            other = second.result(timeout=max(0.5, REVIEW_WAIT - (time.time() - t0)))
+        except Exception:
+            print("[scan] review too slow, answering without it", file=sys.stderr)
+    if first and other and first.get("source") == "gemini":
+        other = None                      # the fast path already fell back to Gemini
+    out = _combine(mode, first, other) if (first or other) else None
+    print(f"[scan] {mode} {time.time() - t0:.1f}s first={first and first.get('source')} review={'yes' if other else 'no'}"
+          f" agree={out and out.get('verify', {}).get('agree')}", file=sys.stderr)
+    if out:
+        return out
     off = _offline(mode, raw_b64)
     if off:
         return off

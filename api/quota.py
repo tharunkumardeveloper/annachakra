@@ -90,9 +90,9 @@ def check_groq():
 def check_gemini():
     if not GEMINI_KEY:
         return {"status": "missing", "error": "No GEMINI_API_KEY set"}
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}?key={GEMINI_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=10):
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "x-goog-api-key": GEMINI_KEY}), timeout=10):
             status, err = "active", None
     except urllib.error.HTTPError as e:
         status = "limited" if e.code == 429 else "inactive"

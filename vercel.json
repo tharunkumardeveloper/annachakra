@@ -1,19 +1,90 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
+  "outputDirectory": "public",
   "functions": {
-    "api/scan.py":     { "memory": 1024, "maxDuration": 30, "includeFiles": "api/_model/**" },
-    "api/chat.py":     { "maxDuration": 30 },
-    "api/tts.py":      { "maxDuration": 30 },
-    "api/stt.py":      { "maxDuration": 30 },
-    "api/weather.py":  { "maxDuration": 15 },
-    "api/passport.py": { "maxDuration": 10 },
-    "api/quota.py":    { "maxDuration": 15 }
+    "api/scan.py": {
+      "memory": 1024,
+      "maxDuration": 30,
+      "includeFiles": "api/_model/**"
+    },
+    "api/chat.py": {
+      "maxDuration": 30
+    },
+    "api/tts.py": {
+      "maxDuration": 30
+    },
+    "api/stt.py": {
+      "maxDuration": 30
+    },
+    "api/weather.py": {
+      "maxDuration": 15
+    },
+    "api/passport.py": {
+      "maxDuration": 10
+    },
+    "api/quota.py": {
+      "maxDuration": 15
+    },
+    "api/prices.py": {
+      "maxDuration": 15
+    }
   },
   "headers": [
-    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(self), geolocation=(self)"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/$1"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
   ]
 }
