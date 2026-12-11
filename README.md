@@ -1,0 +1,88 @@
+<div align="center">
+
+<img src="frontend/public/logo.svg" alt="AnnaChakra logo" width="96" />
+
+# AnnaChakra
+
+**One camera, three lenses: from seed to plate to soil, with nothing wasted.**
+
+Diagnose a sick crop · grade a harvest and give it a tamper-proof **Farm Passport** · rescue food before it's thrown away.
+Every answer is **spoken in 11 Indian languages**, and you can **ask back by voice**.
+
+<img alt="Snow Code 2026" src="https://img.shields.io/badge/Snow%20Code-2026-22c55e?style=for-the-badge" />
+<img alt="Problem statement 6" src="https://img.shields.io/badge/PS%206-Smart%20Agriculture%20%26%20Food-eab308?style=for-the-badge" />
+<img alt="Built by Tharun Kumar C" src="https://img.shields.io/badge/Built%20by-Tharun%20Kumar%20C-f97316?style=for-the-badge" />
+
+</div>
+
+## The problem (PS 6: Smart Agriculture & Food)
+
+| | |
+|---|---|
+| 🌾 **Crop loss** | India loses an estimated ~30 % of crops a year to pests and diseases. Most farmers are small or marginal and have no agronomist to ask. |
+| 🚚 **Post-harvest loss** | Fruits lose 6–15 % and vegetables 5–12 % between farm and market. That is about **₹57,000 crore a year** for fruit and vegetables alone (NABCONS 2022, cited in Lok Sabha). |
+| 🔍 **No transparency** | Buyers can't see how produce was grown or what was sprayed. Honest farmers can't prove quality, so they can't charge for it. |
+| 🍲 **Food waste** | Indian households waste about **55 kg of food per person per year** (UNEP Food Waste Index 2024). |
+
+Most apps solve one of these. The problems are linked, though: the same tomato is diseased in the field, then undervalued at the mandi, then thrown away at home. **AnnaChakra follows the food around the whole loop.**
+
+## The loop: one camera, three lenses
+
+| Lens | For | Photo of… | You get |
+|---|---|---|---|
+| 🌱 **Crop Doctor** (seed → field) | Farmers | a sick leaf or plant | Crop, problem (disease / pest / deficiency), severity, cause and visible signs → **organic-first** treatment, a registered chemical only when needed with a **dose calculator per tank and acre**, the **pre-harvest waiting period**, a **spray window from live weather**, prevention tips, and the Kisan Call Centre |
+| 🧺 **Harvest Grade** (field → market) | Farmers · FPOs · buyers | a crate or heap of produce | AGMARK-style **grade A/B/C**, ripeness, defects, **shelf life at room temperature vs cool storage**, and the **best next move** (sell now → store cool → process → donate → compost), plus ways to earn from lower grades → **Farm Passport QR** |
+| 🍲 **Food Saver** (plate → soil) | Homes · hostels · vendors | leftovers or ripening food | **Is it safe?**, days left, zero-waste recipes, storage, and the right route (eat → repurpose → share → compost → discard). Compost goes back to the farm, which closes the loop |
+
+### Farm Passport: supply-chain transparency with no database and no blockchain
+A small signed record (HMAC-SHA256) of the crop, farm, harvest date, AI grade and the **honest spray log** taken from Crop Doctor. The whole record travels **inside the QR**:
+- it works on a printed sticker, costs ₹0 to run, and needs no server storage;
+- **any edit breaks the seal**: change a date or hide a spray and the page shows "Seal broken";
+- each buyer **adds a handover** (aggregator → retailer → food bank), which is re-sealed to build a chain of custody link by link;
+- it **flags produce harvested before a spray's waiting period ended**.
+
+## Designed for farmers ("How might we…")
+| How might we… | So AnnaChakra… |
+|---|---|
+| …help a farmer who can't read act on advice? | speaks the finding at once, reads the full advice aloud, and lets them **ask by voice** |
+| …make the app feel like theirs? | translates the **whole UI** (not only the answers) into 11 languages |
+| …reach the people they already trust? | shares any result on **WhatsApp** in one tap |
+| …stop wasted or unsafe spraying? | gives a **spray window**, a **dose per tank** and the **waiting period before harvest** |
+| …earn trust in AI advice? | shows honest confidence, the **Kisan Call Centre** and **who governs this** in India |
+| …work on cheap phones and weak networks? | shrinks photos to ~60 KB, installs as an app, and falls back to an offline model |
+
+## What makes it different
+- **The whole loop in one app.** Others stop at diagnosis, or at a marketplace, or at food waste.
+- **Voice first, in 11 languages, both ways.** The UI, the answers, read-aloud (Sarvam Bulbul) and **ask-by-voice** (Sarvam Saarika).
+- **Decisions, not data.** "Don't spray now, rain in 3 hours. Next window: tomorrow 6 am – 6 pm", and "37.5 g per 15 L tank, 14 tanks per acre".
+- **Never a dead end.** Groq vision → Gemini → **our own offline ONNX model** (EfficientNetV2-S, trained on Kaggle, 95.5 % test accuracy).
+- **Built on India's own institutions.** Each lens shows the body that governs it: ICAR/KVK, IMD, CIB&RC, TNAU, AGMARK, eNAM, APEDA, FSSAI, SBM.
+
+## How it works
+```
+📸 photo ─► /api/scan  (lens-specific vision prompt: Groq → Gemini → ONNX)
+             └► "Early blight, moderate" ─► Sarvam TTS speaks it at once
+          ─► /api/chat (advice in your language: steps, dose, PHI, routes, recipes) ─► speech continues
+          ─► /api/weather (Open-Meteo → spray window + fungal risk)
+          ─► /api/passport (seal · verify · append handover)       /p/<token> = public trace page
+🎤 voice ─► /api/stt (Sarvam speech-to-text) ─► follow-up chat
+```
+
+## Tech stack
+React + Vite + Framer Motion (installable PWA) · Python serverless functions on **Vercel** · Groq + Gemini vision LLMs · ONNX Runtime · Sarvam AI (TTS + STT) · Open-Meteo · `qrcode`.
+
+## Run it
+**Windows:** double-click `install.bat`, then `start.bat` → http://localhost:3001
+
+**Any OS:**
+```bash
+cp .env.example .env                                      # add GROQ / GEMINI / SARVAM keys
+pip install -r requirements.txt && python dev_server.py   # app + API → http://localhost:3001
+cd frontend && npm install && npm run dev                 # live-reload UI → http://localhost:5173
+python scripts/translate_ui.py                            # regenerate UI translations
+```
+**Deploy:** `cd frontend && npm run build`, push, import the repo on Vercel, and add the same keys as environment variables.
+
+> ⚠️ Advice is a guide, not a prescription. Always follow the pesticide label and your local KVK. AnnaChakra is an independent project and is not affiliated with or endorsed by the government bodies it cites; their logos only identify them.
+
+<div align="center"><sub>Built by <b>Tharun Kumar C</b> · Snow Code 2026 · Problem statement 6: Smart Agriculture & Food</sub></div>

@@ -1,0 +1,158 @@
+"""
+GET /api/quota — real limits and key health for every AI service the app uses.
+
+  Groq    → exact remaining requests (per day) and tokens (per minute), read from
+            the rate-limit headers of a 1-token request.
+  Gemini  → key check via the free model-info call. Google's API does not report
+            remaining quota, so we say so and link the usage page.
+  Sarvam  → tests each key with a 2-character request (costs ~nothing). Sarvam has
+            no balance API, so remaining credits are on dashboard.sarvam.ai.
+
+Results are cached for 60 s so opening Settings repeatedly doesn't spend anything.
+"""
+from http.server import BaseHTTPRequestHandler
+import json, os, re, time, urllib.request, urllib.error
+
+GROQ_KEY      = os.environ.get("GROQ_API_KEY", "").strip()
+GROQ_MODEL    = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
+GROQ_VISION   = os.environ.get("GROQ_VISION_MODEL", GROQ_MODEL)
+GEMINI_KEY    = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL  = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+SARVAM_KEY    = os.environ.get("SARVAM_API_KEY", "").strip()
+SARVAM_KEY_FB = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
+SARVAM_MODEL  = os.environ.get("SARVAM_MODEL", "bulbul:v3")
+UA = "Mozilla/5.0 (compatible; AnnaChakra/1.0)"
+
+_cache = {"at": 0.0, "data": None}
+
+
+def _secs(v):
+    """'17m16.8s' / '105ms' / '2h3m' / '7.66s' → seconds (float) or None."""
+    if not v:
+        return None
+    v = str(v).strip()
+    if re.fullmatch(r"[\d.]+", v):
+        return float(v)
+    total, found = 0.0, False
+    for num, unit in re.findall(r"([\d.]+)(ms|h|m|s)", v):
+        found = True
+        total += float(num) * {"h": 3600, "m": 60, "s": 1, "ms": 0.001}[unit]
+    return round(total, 1) if found else None
+
+
+def _int(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def _groq_model(model):
+    body = json.dumps({"model": model, "max_tokens": 1,
+                       "messages": [{"role": "user", "content": "hi"}]}).encode()
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions", data=body,
+        headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as r:
+            h, status, err = r.headers, "active", None
+    except urllib.error.HTTPError as e:
+        h = e.headers
+        status = "limited" if e.code == 429 else "inactive"
+        err = "Rate limit reached — wait for the reset" if e.code == 429 else (
+              "Invalid API key" if e.code in (401, 403) else f"HTTP {e.code}")
+    return {
+        "model": model, "status": status, "error": err,
+        "requests": {"limit": _int(h.get("x-ratelimit-limit-requests")),
+                     "remaining": _int(h.get("x-ratelimit-remaining-requests")),
+                     "reset_s": _secs(h.get("x-ratelimit-reset-requests")), "per": "day"},
+        "tokens":   {"limit": _int(h.get("x-ratelimit-limit-tokens")),
+                     "remaining": _int(h.get("x-ratelimit-remaining-tokens")),
+                     "reset_s": _secs(h.get("x-ratelimit-reset-tokens")), "per": "minute"},
+        "retry_after_s": _secs(h.get("retry-after")),
+    }
+
+
+def check_groq():
+    if not GROQ_KEY:
+        return {"status": "missing", "error": "No GROQ_API_KEY set"}
+    try:
+        models = [_groq_model(m) for m in dict.fromkeys([GROQ_VISION, GROQ_MODEL])]
+    except Exception as e:
+        return {"status": "unknown", "error": f"Could not reach Groq ({type(e).__name__})"}
+    worst = "active"
+    for m in models:
+        if m["status"] == "inactive": worst = "inactive"
+        elif m["status"] == "limited" and worst == "active": worst = "limited"
+    return {"status": worst, "plan": "Free tier", "models": models}
+
+
+def check_gemini():
+    if not GEMINI_KEY:
+        return {"status": "missing", "error": "No GEMINI_API_KEY set"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}?key={GEMINI_KEY}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=10):
+            status, err = "active", None
+    except urllib.error.HTTPError as e:
+        status = "limited" if e.code == 429 else "inactive"
+        err = {400: "Invalid API key", 403: "Key not allowed", 404: f"Model {GEMINI_MODEL} not found",
+               429: "Quota exhausted for now"}.get(e.code, f"HTTP {e.code}")
+    except Exception as e:
+        status, err = "unknown", f"Could not reach Google ({type(e).__name__})"
+    return {"status": status, "error": err, "model": GEMINI_MODEL, "plan": "Free tier",
+            "remaining": None, "usage_url": "https://aistudio.google.com/usage"}
+
+
+def _sarvam_key(key, label):
+    body = json.dumps({"text": "Hi", "target_language_code": "en-IN", "model": SARVAM_MODEL,
+                       "speaker": "shubh"}).encode()
+    req = urllib.request.Request("https://api.sarvam.ai/text-to-speech", data=body,
+                                 headers={"api-subscription-key": key, "Content-Type": "application/json",
+                                          "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as r:
+            ok = bool(json.loads(r.read()).get("audios"))
+            return {"label": label, "status": "active" if ok else "unknown", "error": None if ok else "No audio returned"}
+    except urllib.error.HTTPError as e:
+        msg = {401: "Invalid key", 403: "Invalid key", 402: "No credits left", 429: "Rate limited"}.get(e.code, f"HTTP {e.code}")
+        status = "limited" if e.code == 429 else "inactive"
+        return {"label": label, "status": status, "error": msg}
+    except Exception as e:
+        return {"label": label, "status": "unknown", "error": f"Could not reach Sarvam ({type(e).__name__})"}
+
+
+def check_sarvam():
+    keys = [(k, l) for k, l in ((SARVAM_KEY, "Primary"), (SARVAM_KEY_FB, "Fallback")) if k]
+    if not keys:
+        return {"status": "missing", "error": "No SARVAM_API_KEY set"}
+    results = [_sarvam_key(k, l) for k, l in keys]
+    active = sum(r["status"] == "active" for r in results)
+    return {"status": "active" if active else ("limited" if any(r["status"] == "limited" for r in results) else "inactive"),
+            "plan": "Pay-as-you-go", "model": SARVAM_MODEL, "keys": results,
+            "remaining": None, "usage_url": "https://dashboard.sarvam.ai"}
+
+
+class handler(BaseHTTPRequestHandler):
+    def _send(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        try:
+            fresh = "fresh=1" in (self.path or "")
+            if fresh or not _cache["data"] or time.time() - _cache["at"] > 60:
+                _cache["data"] = {"groq": check_groq(), "gemini": check_gemini(), "sarvam": check_sarvam(),
+                                  "checked_at": int(time.time())}
+                _cache["at"] = time.time()
+            self._send(200, _cache["data"])
+        except Exception as e:
+            self._send(500, {"error": f"Quota check failed: {type(e).__name__}"})
+
+    def log_message(self, *_):
+        pass
