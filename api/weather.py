@@ -25,6 +25,36 @@ def _hour_ok(h):
     return (h["day"] and h["wind"] < 12 and h["pop"] < 30 and h["rain"] < 0.2 and h["temp"] < 35)
 
 
+def disease_alerts(hours):
+    """
+    Named disease and pest pressure for the next 48 h, from long-standing weather rules:
+      late blight  Smith period: a day with min temp >= 10 C and >= 11 h at RH >= 90 %; two in a row = high.
+      rice blast   long leaf wetness at night: hours with RH >= 90 % at 20-28 C after dark.
+      powdery mildew  warm, humid-but-dry weather: 20-30 C, RH 50-85 %, little rain.
+      mites/thrips/whitefly  hot dry spells: >= 33 C with RH < 50 %.
+    """
+    out = []
+    days = [hours[i:i + 24] for i in (0, 24) if hours[i:i + 24]]
+    smith = [len(d) >= 20 and min(h["temp"] for h in d) >= 10 and sum(h["rh"] >= 90 for h in d) >= 11 for d in days]
+    if any(smith):
+        out.append({"id": "late_blight", "level": "high" if all(smith) and len(smith) == 2 else "medium",
+                    "crops": ["tomato", "potato"], "basis": "smith"})
+    night_wet = sum(1 for h in hours if not h["day"] and h["rh"] >= 90 and 20 <= h["temp"] <= 28)
+    if night_wet >= 8:
+        out.append({"id": "blast", "level": "high" if night_wet >= 16 else "medium", "crops": ["rice"], "basis": "night_wet"})
+    rain48 = sum(h["rain"] for h in hours)
+    pm = sum(1 for h in hours if 20 <= h["temp"] <= 30 and 50 <= h["rh"] <= 85)
+    if pm >= 18 and rain48 < 2:
+        out.append({"id": "powdery_mildew", "level": "high" if pm >= 30 else "medium",
+                    "crops": ["grape", "cucurbit", "chilli", "mango"], "basis": "warm_dry"})
+    hot = sum(1 for h in hours if h["temp"] >= 33 and h["rh"] < 50)
+    if hot >= 8:
+        out.append({"id": "sucking_pest", "level": "high" if hot >= 16 else "medium",
+                    "crops": ["cotton", "chilli", "tomato", "okra"], "basis": "hot_dry"})
+    rank = {"high": 0, "medium": 1}
+    return sorted(out, key=lambda a: rank[a["level"]])
+
+
 def analyse(fc):
     hr = fc["hourly"]
     hours = [{"t": t, "temp": hr["temperature_2m"][i] or 0, "rh": hr["relative_humidity_2m"][i] or 0,
@@ -72,6 +102,7 @@ def analyse(fc):
                 "code": c.get("weather_code"), "time": c.get("time")},
         "spray": {"ok_now": bool(ok and ok[0]), "reason": reason, "window": window},
         "fungal_risk": {"level": risk, "wet_hours": wet},
+        "alerts": disease_alerts(hours),
         "rain_24h_mm": rain24,
         "max_rain_chance_24h": max((h["pop"] for h in hours[:24]), default=0),
         "timezone": fc.get("timezone"),

@@ -80,6 +80,16 @@ export function useStore() {
   const setVoice = useCallback((v) => { setVoiceRaw(v); LS.set('voice', v.id) }, [])
   const setLang  = useCallback((l) => { setLangRaw(l);  LS.set('lang',  l.code) }, [])
   const setSpeed = useCallback((s) => { setSpeedRaw(s); LS.set('ttsSpeed', s.id) }, [])
+  // read results aloud on their own (default on: many users read slowly or not at all)
+  const [autoRead, setAutoReadRaw] = useState(() => LS.get('autoRead', true) !== false)
+  const setAutoRead = useCallback((v) => { setAutoReadRaw(v); LS.set('autoRead', v) }, [])
+  // high-contrast light theme for reading a phone in direct sun
+  const [sunlight, setSunlightRaw] = useState(() => !!LS.get('sunlight', false))
+  const setSunlight = useCallback((v) => { setSunlightRaw(v); LS.set('sunlight', v) }, [])
+  useEffect(() => {
+    document.documentElement.dataset.theme = sunlight ? 'sun' : ''
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', sunlight ? '#ffffff' : '#070d0a')
+  }, [sunlight])
 
   // lens + farm location (for weather and the passport)
   const [mode, setModeRaw]  = useState(() => (restored?.mode && MODE[restored.mode]) ? restored.mode : (MODE[LS.get('mode', 'crop')] ? LS.get('mode', 'crop') : 'crop'))
@@ -199,6 +209,8 @@ export function useStore() {
     voice, setVoice,
     lang, setLang,
     ttsSpeed, setSpeed,
+    autoRead, setAutoRead,
+    sunlight, setSunlight,
     mode, setMode,
     place, setPlace,
     sprayLog, addSpray, removeSpray,

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { STATUS, MODE, GRADE, SEVERITY } from '../constants.js'
 import { useT } from '../i18n.js'
-import { AlertTriangle, BadgeCheck, ScanSearch } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, ScanSearch, Phone } from 'lucide-react'
 import { LENS_ICON, STATUS_ICON, Tile } from '../icons.jsx'
 
 const isImage = (f) => f && (f.type?.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || ''))
@@ -22,6 +22,8 @@ function subline(c) {
   if (c.mode === 'produce') return `${GRADE[c.grade]?.label || 'Graded'} · ${c.shelf_ambient} days left`
   return c.safe === 'no' ? 'Not safe to eat' : c.safe === 'check' ? 'Check before eating' : `Safe · about ${c.days_left} day${c.days_left === 1 ? '' : 's'} left`
 }
+// Plain words instead of a percentage: farmers act on "very sure / not sure", not on 73 %.
+export const sureKey = (c) => (c.verify && !c.verify.agree) || c.confidence < 0.6 ? 'sure_low' : c.confidence >= 0.8 ? 'sure_high' : 'sure_mid'
 const title = (c) => !c ? '' : c.mode === 'crop' && c.is_target ? c.issue : c.label
 
 export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick }) {
@@ -189,12 +191,8 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
                     {clsData.is_target && (
-                      <div style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                        background: 'rgba(0,0,0,.25)', borderRadius: 999,
-                        padding: '3px 10px', fontSize: 11, fontWeight: 600, opacity: .9,
-                      }}>
-                        {Math.round(clsData.confidence * 100)}% confident
+                      <div className="sure-pill" title={`${Math.round(clsData.confidence * 100)}%`}>
+                        {t(sureKey(clsData))}
                       </div>
                     )}
                     {clsData.source === 'onnx' && (
@@ -221,6 +219,11 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                       <div className="verify-pill warn" title={`${clsData.verify.models[1]} thinks: ${clsData.verify.other}`}>
                         <ScanSearch size={12} /> {t('second_opinion')}: {clsData.verify.other}
                       </div>
+                    )}
+                    {clsData.is_target && clsData.mode === 'crop' && sureKey(clsData) === 'sure_low' && (
+                      <a className="verify-pill kcc" href="tel:18001801551" onClick={e => e.stopPropagation()}>
+                        <Phone size={12} /> {t('call_kcc')}
+                      </a>
                     )}
                   </div>
                 </div>

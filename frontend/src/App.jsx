@@ -1,6 +1,7 @@
 import React, { useRef, useCallback, useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { STATUS, MODE } from './constants.js'
+import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
 import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp, priceFacts } from './api.js'
 import { player, buildScript, stepsScript } from './speech.js'
 import { useStore } from './useStore.js'
@@ -156,7 +157,8 @@ function App() {
     haptic([10, 50, 20, 50, 30])
     store.addScan({ label: c.mode === 'crop' ? `${c.crop}: ${c.issue}` : c.label, status: c.status?.type, mode: c.mode, img64: store.img64, ts: Date.now() })
 
-    if (announced !== null) player.append(stepsScript(a, lang), announced, ttsOpts(lang))
+    if (!store.autoRead) { /* user turned automatic reading off */ }
+    else if (announced !== null) player.append(stepsScript(a, lang), announced, ttsOpts(lang))
     else player.speak(buildScript(a, c, lang), ttsOpts(lang))
   }, [store, ttsOpts, placeName])
 
@@ -186,13 +188,13 @@ function App() {
 
     if (!c.is_target) {
       store.setPhase('result')
-      if (c.announce) player.speak(c.announce, ttsOpts(lang))
+      if (c.announce && store.autoRead) player.speak(c.announce, ttsOpts(lang))
       return
     }
 
     // Say the key finding immediately while the advice is being written
     let announced = null
-    if (c.announce) { player.speak(c.announce, ttsOpts(lang)); announced = player.token }
+    if (c.announce && store.autoRead) { player.speak(c.announce, ttsOpts(lang)); announced = player.token }
 
     try {
       await finish(c, lang, announced)
@@ -204,6 +206,30 @@ function App() {
       haptic([50, 100, 50])
     }
   }, [store, busy, ttsOpts, finish])
+
+  // ── Food Saver: time + temperature answers → FSSAI verdict → re-advise ──
+  const handleFoodAnswer = useCallback(async (when, kept) => {
+    const cur = store.clsData
+    if (!cur || cur.mode !== 'food') return
+    haptic(10)
+    const c0 = cur.photoOnly || cur                       // always judge from the photo's own verdict
+    if (!when) { store.setClsData({ ...c0, photoOnly: undefined }); return }   // "change answers"
+    const v = foodVerdict(c0, when, kept)
+    const type = v.safe === 'no' ? 'danger' : v.safe === 'check' ? 'act' : v.route === 'donate' ? 'good' : 'watch'
+    const c = { ...c0, safe: v.safe, route: v.route, can_donate: v.donate, status: { ...c0.status, type },
+      answers: { when, kept, rule: v.rule }, photoOnly: c0, history: `${HISTORY_EN[when]}, ${HISTORY_EN[kept]}`, rule: RULE_EN[v.rule] }
+    store.stopSpeaking()
+    store.setClsData(c)
+    store.setPhase('analysing')
+    try {
+      const a = await apiAnalyze(c.mode, c, store.lang.code, placeName)
+      store.bumpUsage('chat')
+      if (a.error) throw new Error(a.error)
+      store.setAnaData(a)
+      store.setPhase('result')
+      if (store.autoRead) triggerTTS(buildScript(a, c, store.lang.code))
+    } catch { store.setPhase('result'); store.setError('Could not update the advice — try again.') }
+  }, [store, triggerTTS, placeName])
 
   // ── Low confidence: user picks the right answer → re-advise ────
   const handleConfirm = useCallback(async (label) => {
@@ -358,7 +384,7 @@ function App() {
                   speaking={store.speaking} onReadAloud={handleReadAloud} onStop={store.stopSpeaking}
                   place={store.place} onPlace={store.setPlace}
                   sprayLog={store.sprayLog} onLogSpray={store.addSpray}
-                  onPassport={() => setPassportOpen(true)} onSwitchMode={switchMode}
+                  onPassport={() => setPassportOpen(true)} onSwitchMode={switchMode} onFoodAnswer={handleFoodAnswer}
                   chat={store.phase === 'result' && (
                     <ChatCard history={store.history} loading={chatLoading} starters={store.anaData.follow_ups}
                       lang={store.lang.code} onSend={handleChatSend} onListen={(text) => triggerTTS(text)} />
@@ -408,6 +434,8 @@ function App() {
         onLangChange={handleLangChange}
         ttsSpeed={store.ttsSpeed}
         onSpeedChange={store.setSpeed}
+        autoRead={store.autoRead} onAutoRead={store.setAutoRead}
+        sunlight={store.sunlight} onSunlight={store.setSunlight}
         place={store.place}
         onPlaceChange={store.setPlace}
         sprayLog={store.sprayLog}

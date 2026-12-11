@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { player } from '../speech.js'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Volume2, Play, Square, MapPin, Gauge, Search } from 'lucide-react'
+import { X, Volume2, Play, Square, MapPin, Gauge, Search, Sun } from 'lucide-react'
+import { useT } from '../i18n.js'
 import { VOICES, LANGUAGES, VOICE_PREVIEWS, TTS_SPEEDS } from '../constants.js'
 import { locate } from './WeatherCard.jsx'
 import LimitsPanel from './LimitsPanel.jsx'
@@ -67,15 +68,27 @@ function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
   )
 }
 
+function Toggle({ on, onChange, icon, label, hint }) {
+  return (
+    <button className="set-toggle" role="switch" aria-checked={!!on} onClick={() => onChange(!on)}>
+      <span className="st-ic">{icon}</span>
+      <span style={{ flex: 1, textAlign: 'left' }}><b>{label}</b><small>{hint}</small></span>
+      <span className={`st-sw${on ? ' on' : ''}`}><i /></span>
+    </button>
+  )
+}
+
 // ── Main drawer ────────────────────────────────────────────────────────────
 export default function SettingsDrawer({
   open, onClose,
   voice, onVoiceChange,
   lang, onLangChange,
   ttsSpeed, onSpeedChange,
+  autoRead, onAutoRead, sunlight, onSunlight,
   place, onPlaceChange, sprayLog = [], onRemoveSpray, passports = [],
   usage,
 }) {
+  const t = useT()
   const [tab, setTab]           = useState('voice')
   const [genderTab, setGender]  = useState('all')   // all | Male | Female
   const [search, setSearch]     = useState('')
@@ -194,6 +207,12 @@ export default function SettingsDrawer({
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  {/* Reading + display */}
+                  <div className="set-toggles">
+                    <Toggle on={autoRead} onChange={onAutoRead} icon={<Volume2 size={15} />} label={t('auto_read')} hint={t('auto_read_h')} />
+                    <Toggle on={sunlight} onChange={onSunlight} icon={<Sun size={15} />} label={t('sunlight')} hint={t('sunlight_h')} />
                   </div>
 
                   {/* Speed */}

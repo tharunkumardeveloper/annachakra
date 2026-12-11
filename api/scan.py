@@ -345,7 +345,14 @@ def _shape(mode, v, source):
     item  = _txt(v.get("item"), "food")
     alts  = [{"label": _txt(a.get("item")), "confidence": _num(a.get("confidence"), 0.1)}
              for a in (v.get("alternatives") or []) if isinstance(a, dict) and _txt(a.get("item"))][:2]
-    return {**base, "label": item, "item": item, "kind": _txt(v.get("kind"), "cooked").lower(),
+    kind = _txt(v.get("kind"), "cooked").lower()
+    # A photo cannot show bacteria. For perishable food it can only say "looks spoiled", never "safe":
+    # the app asks when it was cooked and how it was kept, then applies FSSAI's rules.
+    needs_history = kind in ("cooked", "dairy", "meat_fish_egg")
+    if needs_history and safe == "yes":
+        safe = "check"
+    return {**base, "label": item, "item": item, "kind": kind, "needs_history": needs_history,
+            "photo_safe": _txt(v.get("safe_to_eat"), "check").lower(),
             "condition": cond, "safe": safe, "days_left": int(_num(v.get("days_left"), 1, 0, 60)),
             "spoilage_signs": _list(v.get("spoilage_signs")), "route": route,
             "status": _status(_status_food(safe, cond, route)), "alternatives": alts}
@@ -367,20 +374,25 @@ def _offline(mode, raw_b64):
     return None
 
 
-def _words(t):
-    return {w for w in re.findall(r"[a-z]+", str(t).lower()) if len(w) > 2 and w not in ("the", "and", "leaf", "plant", "spot", "disease")}
+sys.path.insert(0, _DIR)
+from _lib.agri import same_diagnosis, canon_crop   # noqa: E402
+from _lib.seal import seal as _seal               # noqa: E402
 
 
 def _agree(mode, a, b):
-    """Do two shaped results say the same thing?"""
+    """Do two shaped results say the same thing? Strict: same crop AND same canonical problem."""
     if mode == "crop":
-        if a["issue_type"] == "healthy" or b["issue_type"] == "healthy":
-            return a["issue_type"] == b["issue_type"]
-        return bool(_words(a["issue"]) & _words(b["issue"])) or a["issue"].lower() == b["issue"].lower()
+        return same_diagnosis(a, b)
     if mode == "produce":
-        same_item = bool(_words(a["item"]) & _words(b["item"])) or a["item"].lower() == b["item"].lower()
-        return same_item and abs("ABCR".index(a["grade"]) - "ABCR".index(b["grade"])) <= 1
+        return canon_crop(a["item"]) == canon_crop(b["item"]) and abs("ABCR".index(a["grade"]) - "ABCR".index(b["grade"])) <= 1
     return a["safe"] == b["safe"]
+
+
+def _receipt(out):
+    """Sealed proof that our scanner graded this produce; the Farm Passport checks it."""
+    if isinstance(out, dict) and out.get("mode") == "produce" and out.get("grade"):
+        out["attest"] = _seal({"g": out["grade"], "i": str(out.get("item", ""))[:40], "t": int(time.time())})
+    return out
 
 
 def _combine(mode, first, second):
@@ -393,14 +405,23 @@ def _combine(mode, first, second):
         out["confidence"] = round(min(0.98, max(first["confidence"], second["confidence"]) + 0.05), 3)
         out["verify"] = {"agree": True, "models": [names[first["source"]], names[second["source"]]]}
         return out
-    win, lose = (first, second) if first["confidence"] >= second["confidence"] else (second, first)
+    if mode == "food":   # food safety: when the models differ, the more cautious answer wins
+        risk = {"no": 2, "check": 1, "yes": 0}
+        win, lose = (first, second) if risk.get(first["safe"], 1) >= risk.get(second["safe"], 1) else (second, first)
+    else:
+        win, lose = (first, second) if first["confidence"] >= second["confidence"] else (second, first)
     out = dict(win)
-    other = lose.get("issue") if mode == "crop" else lose.get("item") if mode == "produce" else {"yes": "safe to eat", "check": "check first", "no": "not safe"}[lose["safe"]]
+    if mode == "crop":
+        other = lose.get("issue") if canon_crop(lose.get("crop")) == canon_crop(win.get("crop")) else f"{lose.get('crop')} · {lose.get('issue')}"
+    else:
+        other = lose.get("item") if mode == "produce" else {"yes": "safe to eat", "check": "check first", "no": "not safe"}[lose["safe"]]
     out["verify"] = {"agree": False, "models": [names[win["source"]], names[lose["source"]]], "other": other,
-                     "other_confidence": lose["confidence"]}
+                     "other_confidence": lose["confidence"],
+                     # two models looking at the same photo and disagreeing is the clearest signal to ask a human
+                     "needs_expert": mode == "crop"}
     alts = [a for a in out.get("alternatives", []) if a["label"].lower() != str(other).lower()]
     out["alternatives"] = [{"label": other, "confidence": lose["confidence"]}] + alts[:1]
-    out["confidence"] = round(max(0.35, win["confidence"] - 0.1), 3)   # disagreement = less certain
+    out["confidence"] = round(min(0.55, max(0.35, win["confidence"] - 0.15)), 3)   # disagreement = not sure
     return out
 
 
@@ -443,7 +464,7 @@ def scan(data_url, lang="en-IN", mode="crop"):
     print(f"[scan] {mode} {time.time() - t0:.1f}s first={first and first.get('source')} review={'yes' if other else 'no'}"
           f" agree={out and out.get('verify', {}).get('agree')}", file=sys.stderr)
     if out:
-        return out
+        return _receipt(out)
     off = _offline(mode, raw_b64)
     if off:
         return off

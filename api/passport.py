@@ -9,45 +9,47 @@ server storage, and any edit — a changed date, a hidden pesticide spray — br
 Each handover (farmer -> aggregator -> retailer) is appended and re-sealed, so the custody chain
 grows link by link, like a ledger, but costs nothing to run.
 
+Honesty rules (v2):
+  * every claim carries its evidence: "self" (self-declared), "ai" (graded by our scanner, proven by
+    a sealed receipt from /api/scan) or "signed" (the party signed it with a key held on their phone);
+  * each event stores the hash of the one before it, so links cannot be dropped or reordered;
+  * a handover cannot claim more kilograms than the previous holder had; any drop is recorded as loss.
+
   POST /api/passport {"action":"issue",  "data":{...}}               -> {"token","passport"}
   POST /api/passport {"action":"append", "token":"...","event":{...}} -> {"token","passport"}
   GET  /api/passport?t=<token>                                        -> {"valid","passport"}
 """
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-import base64, datetime as dt, hashlib, hmac, json, os, secrets, sys
-
-_seed = (os.environ.get("PASSPORT_SECRET") or os.environ.get("GROQ_API_KEY")
-         or os.environ.get("GEMINI_API_KEY") or "annachakra-dev")
-SECRET = hashlib.sha256(("annachakra-passport|" + _seed).encode()).digest()
+import datetime as dt, json, os, re, secrets, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib.seal import seal, unseal, unb64, short_hash, key_id, p256_verify   # noqa: E402
 
 ROLES = ("farmer", "fpo", "aggregator", "transporter", "retailer", "processor", "food_bank", "consumer")
-MAX_EVENTS = 12
-
-
-def _b64(b):  return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-def _unb64(s): return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+MAX_EVENTS = 10
 
 
 def _s(v, n=60):
     return str(v or "").strip()[:n]
 
 
-def seal(p):
-    body = json.dumps(p, separators=(",", ":"), ensure_ascii=False).encode()
-    sig = hmac.new(SECRET, body, hashlib.sha256).digest()[:16]
-    return _b64(body) + "." + _b64(sig)
+def _kg(v):
+    m = re.search(r"\d+(\.\d+)?", str(v or ""))
+    if not m:
+        return None
+    x = float(m.group()) * (100 if re.search(r"quintal|qtl", str(v), re.I) else 1000 if re.search(r"\bt(on|onne)?s?\b", str(v), re.I) else 1)
+    return round(x, 1) if 0 < x < 1e7 else None
 
 
-def unseal(token):
-    """-> (passport, valid). Never raises on bad input."""
+def _signed(sig_obj, msg):
+    """-> key id if the phone's signature over msg checks out, else None."""
+    if not isinstance(sig_obj, dict):
+        return None
     try:
-        body_s, sig_s = str(token).split(".", 1)
-        body = _unb64(body_s)
-        good = hmac.compare_digest(hmac.new(SECRET, body, hashlib.sha256).digest()[:16], _unb64(sig_s))
-        return json.loads(body), good
+        pub, sig = unb64(sig_obj.get("pub", "")), unb64(sig_obj.get("sig", ""))
     except Exception:
-        return None, False
+        return None
+    return key_id(pub) if p256_verify(pub, msg.encode(), sig) else None
 
 
 def _now():
@@ -76,20 +78,37 @@ def issue(d):
         clear = (dt.date.fromisoformat(day) + dt.timedelta(days=phi)).isoformat()
         safe_after = max(safe_after or clear, clear)
     by = _s(d.get("farmer"), 40) or "Farmer"
+    crop = _s(d.get("crop"), 40) or "Produce"
+    qty_kg = _kg(d.get("qty"))
+    # The grade counts as AI-checked only with a sealed receipt from our own scanner, for this item, this week
+    grade, grade_ev = _s(d.get("grade"), 1).upper() or None, "self"
+    rc, rc_ok = unseal(d.get("attest") or "")
+    if grade and rc_ok and isinstance(rc, dict) and rc.get("g") == grade and time.time() - float(rc.get("t", 0)) < 7 * 86400:
+        grade_ev = "ai"
+    kid = _signed(d.get("sig"), f"issue|{crop}|{harvest}|{qty_kg or ''}|{by}")
     pp = {
-        "v": 1, "id": "AC-" + secrets.token_hex(3).upper(),
-        "crop": _s(d.get("crop"), 40) or "Produce", "variety": _s(d.get("variety"), 40),
-        "qty": _s(d.get("qty"), 20), "farmer": by, "place": _s(d.get("place"), 60),
-        "harvest": harvest, "grade": _s(d.get("grade"), 1).upper() or None,
+        "v": 2, "id": "AC-" + secrets.token_hex(3).upper(),
+        "crop": crop, "variety": _s(d.get("variety"), 40),
+        "qty": _s(d.get("qty"), 20), "qty_kg": qty_kg, "farmer": by, "place": _s(d.get("place"), 60),
+        "harvest": harvest, "grade": grade, "grade_ev": grade_ev if grade else None,
         "shelf": {"a": d.get("shelf_ambient"), "c": d.get("shelf_cool")} if d.get("shelf_ambient") is not None else None,
         "practices": practices, "safe_after": safe_after,
         "phi_ok": (safe_after is None) or safe_after <= harvest,
-        "events": [{"t": _now(), "e": "harvested", "by": by, "role": "farmer", "at": _s(d.get("place"), 60)}],
+        "events": [{"t": _now(), "e": "harvested", "by": by, "role": "farmer", "at": _s(d.get("place"), 60),
+                    "kg": qty_kg, "ev": "signed" if kid else "self", "kid": kid}],
     }
     if pp["grade"]:
-        pp["events"].append({"t": _now(), "e": "graded", "by": "AnnaChakra AI", "role": "ai",
-                             "note": f"Grade {pp['grade']}"})
+        pp["events"].append({"t": _now(), "e": "graded", "by": "AnnaChakra AI" if grade_ev == "ai" else by, "role": "ai" if grade_ev == "ai" else "farmer",
+                             "note": f"Grade {pp['grade']}", "ev": grade_ev, "prev": short_hash(pp["events"][-1])})
     return pp
+
+
+def held_kg(pp):
+    """How much the current holder has: the last stated quantity along the chain."""
+    for e in reversed(pp.get("events", [])):
+        if e.get("kg") is not None:
+            return e["kg"]
+    return pp.get("qty_kg")
 
 
 def append(token, ev):
@@ -99,9 +118,19 @@ def append(token, ev):
     if len(pp.get("events", [])) >= MAX_EVENTS:
         return None, "This passport's chain is full."
     role = _s(ev.get("role"), 20).lower()
-    pp["events"].append({"t": _now(), "e": "received", "by": _s(ev.get("by"), 40) or "Buyer",
-                         "role": role if role in ROLES else "aggregator",
-                         "at": _s(ev.get("at"), 60), "note": _s(ev.get("note"), 80)})
+    role = role if role in ROLES else "aggregator"
+    by, at = _s(ev.get("by"), 40) or "Buyer", _s(ev.get("at"), 60)
+    have = held_kg(pp)
+    kg = _kg(ev.get("kg"))
+    if kg is not None and have is not None and kg > have + 0.5:
+        return None, f"Only {have:g} kg is in this batch — a handover cannot add more than was harvested."
+    prev = short_hash(pp["events"][-1])
+    kid = _signed(ev.get("sig"), f"{pp['id']}|{prev}|{role}|{by}|{at}|{kg if kg is not None else ''}")
+    e = {"t": _now(), "e": "received", "by": by, "role": role, "at": at, "note": _s(ev.get("note"), 80),
+         "kg": kg, "prev": prev, "ev": "signed" if kid else "self", "kid": kid}
+    if kg is not None and have is not None and have - kg > 0.05:
+        e["loss_kg"] = round(have - kg, 1)               # spoiled, damaged or sold off on the way
+    pp["events"].append({k: v for k, v in e.items() if v not in (None, "")})
     return pp, None
 
 

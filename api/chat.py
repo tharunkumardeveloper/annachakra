@@ -9,6 +9,8 @@ to be read aloud, because many farmers prefer listening to reading.
 """
 from http.server import BaseHTTPRequestHandler
 import json, os, re, sys, time, urllib.request, urllib.error
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib.pesticides import options as registered_options   # noqa: E402
 
 GROQ_KEY   = os.environ.get("GROQ_API_KEY",   "").strip()
 GROQ_MODEL = os.environ.get("GROQ_MODEL",     "qwen/qwen3.8-27b")
@@ -127,7 +129,10 @@ def _scan_facts(mode, s):
     return (f"Food: {s.get('item')} (kind: {s.get('kind')}). Condition: {s.get('condition')}. "
             f"Safe to eat: {s.get('safe')}. Safe for about {s.get('days_left')} more days in a fridge. "
             f"Spoilage signs: {', '.join(s.get('spoilage_signs') or []) or 'none'}. "
-            f"Suggested route: {s.get('route')}.")
+            f"Suggested route: {s.get('route')}."
+            + (f" What the user told us: {s.get('history')}. FSSAI rule applied: {s.get('rule')}." if s.get("history") else
+               " We do not yet know when it was cooked or how it was stored, so do NOT call it safe; tell them to "
+               "answer the two quick questions on screen." if s.get("needs_history") else ""))
 
 
 ANALYZE_SCHEMA = {
@@ -135,18 +140,15 @@ ANALYZE_SCHEMA = {
         '{"summary":"One warm sentence: what the problem is and how serious, in plain words",'
         '"steps":["2 to 4 actions for TODAY, cultural and organic first (remove infected leaves, neem oil, '
         'trichoderma, sticky traps...)"],'
-        '"chemical":{"name":"generic active ingredient and formulation, e.g. Mancozeb 75 WP",'
-        '"dose_value":2.5,"dose_unit":"g","phi_days":7,"note":"one short sentence: when to use it"},'
+        '"chemical_note":"one short sentence: when the registered spray below is worth using, or null",'
         '"prevention":["2 short tips so it does not come back next season"],'
         '"hazard_note":"short safety line for chemicals (gloves, mask, no spraying in wind, keep '
         'children away) or null",'
         '"follow_ups":["3 short questions (max 6 words) the farmer might ask next"],'
         '"speech":"The advice as ONE natural spoken paragraph: problem, what to do first, then next, '
         'and the safety line. Do not say Step 1."}\n'
-        "chemical: ONLY if the problem truly needs it (moderate or severe disease or pest). Use a "
-        "generic, CIB&RC-registered active ingredient commonly sold in India with a realistic dose per "
-        "litre of water (dose_unit g or ml) and its pre-harvest interval in days. Never suggest banned "
-        "pesticides. For healthy plants, nutrient or water problems, or mild cases set chemical to null.\n"
+        "NEVER name a chemical pesticide, brand or dose yourself anywhere (steps, speech or notes). "
+        "Only the REGISTERED OPTIONS given to you may be mentioned, by name only; the app shows the dose.\n"
         "For nutrient problems give the fertiliser or foliar spray in steps instead."
     ),
     "produce": (
@@ -181,6 +183,16 @@ ROLE = {
 }
 
 
+def _reg_block(mode, scan):
+    if mode != "crop":
+        return ""
+    opts = registered_options(scan.get("crop"), scan.get("issue"), scan.get("issue_type"))
+    if not opts or scan.get("severity") not in ("moderate", "severe"):
+        return ("REGISTERED OPTIONS: none for this case. Give only cultural and organic steps, and tell the "
+                "farmer to ask the local KVK or Kisan Call Centre 1800-180-1551 before any chemical spray.\n\n")
+    return "REGISTERED OPTIONS (Government of India CIB&RC list): " + "; ".join(o["name"] for o in opts) + "\n\n"
+
+
 def _sys_analyze(mode, scan, lang_code, place=""):
     lang_name, style_note = LANG_STYLE.get(lang_code, LANG_STYLE["en-IN"])
     where = f" The user is near {place}." if place else ""
@@ -188,6 +200,7 @@ def _sys_analyze(mode, scan, lang_code, place=""):
         f"You are {ROLE[mode]} inside AnnaChakra, an app that keeps food in a loop from seed to plate "
         f"to soil.{where}\n"
         f"What the camera found: {_scan_facts(mode, scan)}\n\n"
+        f"{_reg_block(mode, scan)}"
         f"LANGUAGE: {style_note}\n\n{VOICE_RULES}\n"
         "Every step is ONE short sentence of at most 14 words and a real, specific action. "
         "Name the item explicitly instead of a vague word like 'it' or 'the fruit'. "
@@ -366,23 +379,6 @@ def _strs(v, n):
     return [str(x).strip() for x in v if str(x).strip()][:n] if isinstance(v, list) else []
 
 
-def _clean_chem(c):
-    if not isinstance(c, dict) or not str(c.get("name") or "").strip():
-        return None
-    try:
-        dose = float(c.get("dose_value"))
-    except (TypeError, ValueError):
-        dose = None
-    unit = str(c.get("dose_unit") or "").strip().lower()
-    unit = "ml" if unit.startswith("ml") else "g" if unit.startswith("g") else ""
-    try:
-        phi = max(0, min(90, int(float(c.get("phi_days")))))
-    except (TypeError, ValueError):
-        phi = None
-    return {"name": str(c["name"]).strip(), "dose_value": dose if dose and 0 < dose < 100 else None,
-            "dose_unit": unit or None, "phi_days": phi, "note": str(c.get("note") or "").strip()}
-
-
 def do_analyze(mode, scan, lang, place=""):
     sys_text  = _sys_analyze(mode, scan, lang, str(place)[:60])
     msgs      = [{"role": "user", "content": "Give the advice now."}]
@@ -414,7 +410,12 @@ def do_analyze(mode, scan, lang, place=""):
         "speech": str(p.get("speech") or "").strip(),
     }
     if mode == "crop":
-        out["chemical"]   = _clean_chem(p.get("chemical")) if scan.get("severity") in ("moderate", "severe") else None
+        opts = registered_options(scan.get("crop"), scan.get("issue"), scan.get("issue_type"))
+        serious = scan.get("severity") in ("moderate", "severe")
+        note = str(p.get("chemical_note") or "").strip()
+        out["chemical"] = ({**opts[0], "note": "" if note in ("null", "None") else note, "alternatives": opts[1:]}
+                           if opts and serious else None)
+        out["chemical_gap"] = bool(serious and not opts and scan.get("issue_type") not in ("healthy", "nutrient", "water"))
         out["prevention"] = _strs(p.get("prevention"), 3)
     elif mode == "produce":
         out["route_reason"] = str(p.get("route_reason") or "").strip()

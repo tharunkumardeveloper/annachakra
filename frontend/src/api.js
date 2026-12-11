@@ -19,7 +19,7 @@ export const warmUp = () => {
 
 // The scan result goes back to the advisory brain, which writes localised advice
 const slim = (s) => {
-  const { announce, source, alternatives, status, ...rest } = s || {}
+  const { announce, source, alternatives, status, photoOnly, answers, ...rest } = s || {}
   return rest
 }
 
@@ -39,8 +39,10 @@ export const weather = async (lat, lon) => {
 
 // Farm Passport — signed, database-free trace record
 const priceCache = new Map()
-export const getPrices = (item, state = '', district = '') => {
-  const q = new URLSearchParams({ item, state, district }).toString()
+export const getPrices = (item, state = '', district = '', lat = null, lon = null) => {
+  const p = { item, state, district }
+  if (lat != null && lon != null) { p.lat = lat.toFixed(2); p.lon = lon.toFixed(2) }   // ~1 km is plenty for mandi distances
+  const q = new URLSearchParams(p).toString()
   if (!priceCache.has(q)) {
     priceCache.set(q, fetch(`/api/prices?${q}`).then(r => { if (!r.ok) throw new Error('prices'); return r.json() })
       .catch(e => { priceCache.delete(q); throw e }))

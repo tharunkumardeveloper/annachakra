@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Volume2, Square, AlertTriangle, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
+  Volume2, Square, AlertTriangle, BadgeCheck, HandCoins, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
   PackageCheck, Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun, Thermometer, Snowflake, IndianRupee,
 } from 'lucide-react'
 import { STATUS, SEVERITY, GRADE, PRODUCE_ROUTES, FOOD_ROUTES, HELPLINES } from '../constants.js'
@@ -10,6 +10,9 @@ import Authorities from './Authorities.jsx'
 import { useT } from '../i18n.js'
 import { ROUTE_ICON, STATUS_ICON, Tile } from '../icons.jsx'
 import MandiPrices from './MandiPrices.jsx'
+import SellCheck from './SellCheck.jsx'
+import FoodCheck from './FoodCheck.jsx'
+import { FSSAI_URL } from '../foodRules.js'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }
@@ -41,39 +44,63 @@ function Diagnosis({ cls }) {
 }
 
 const TANKS = [10, 15, 16, 20]
+const fmt = (v) => (v >= 10 ? Math.round(v) : +v.toFixed(1))
+const range = (lo, hi, u) => (lo === hi ? `${fmt(lo)} ${u}` : `${fmt(lo)}–${fmt(hi)} ${u}`)
+
+// Only doses copied from the Government of India's CIB&RC registration list reach this panel.
 function Chemical({ chem, crop, onLog, logged }) {
   const t = useT()
   const [tank, setTank] = useState(15)
   const [acres, setAcres] = useState(1)
   if (!chem) return null
-  const per = chem.dose_value ? +(chem.dose_value * tank).toFixed(1) : null
+  const [lo, hi] = chem.per_litre || []
+  const u = chem.unit
   const tanksPerAcre = Math.ceil(200 / tank)          // ~200 L spray volume per acre (knapsack, field crops)
-  const total = chem.dose_value ? +(chem.dose_value * 200 * acres).toFixed(0) : null
+  const buy = (v) => { const n = v * 200 * acres; return n >= 1000 ? `${+(n / 1000).toFixed(1)} ${u === 'ml' ? 'L' : 'kg'}` : `${Math.round(n)} ${u}` }
   return (
     <div className="panel">
       <div className="panel-h"><FlaskConical size={14} /> {t('keeps_spreading')}</div>
-      <div style={{ fontWeight: 700, fontSize: 15 }}>{chem.name}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>{chem.name}</div>
+        <span className="reg-badge"><BadgeCheck size={12} /> {t('reg_cibrc')}</span>
+      </div>
       {chem.note && <p className="muted" style={{ marginTop: 4 }}>{chem.note}</p>}
-      {per && (
+      {lo != null && (
         <div className="dose">
           <div className="dose-row">
-            <label>Tank <select value={tank} onChange={e => setTank(+e.target.value)}>{TANKS.map(t => <option key={t} value={t}>{t} L</option>)}</select></label>
-            <label>Field <select value={acres} onChange={e => setAcres(+e.target.value)}>{[0.5, 1, 2, 3, 5].map(a => <option key={a} value={a}>{a} acre{a === 1 ? '' : 's'}</option>)}</select></label>
+            <label>{t('tank')} <select value={tank} onChange={e => setTank(+e.target.value)}>{TANKS.map(t => <option key={t} value={t}>{t} L</option>)}</select></label>
+            <label>{t('field')} <select value={acres} onChange={e => setAcres(+e.target.value)}>{[0.5, 1, 2, 3, 5].map(a => <option key={a} value={a}>{a} ac</option>)}</select></label>
           </div>
           <div className="dose-out">
-            <div><b>{per} {chem.dose_unit}</b><span>{t('per_tank')} · {tank} L</span></div>
+            <div><b>{range(lo * tank, hi * tank, u)}</b><span>{t('per_tank')} · {tank} L</span></div>
             <div><b>{Math.ceil(tanksPerAcre * acres)}</b><span>{t('tanks_for')} · {acres} ac</span></div>
-            <div><b>{total >= 1000 ? `${(total / 1000).toFixed(1)} ${chem.dose_unit === 'ml' ? 'L' : 'kg'}` : `${total} ${chem.dose_unit}`}</b><span>{t('to_buy')}</span></div>
+            <div><b>{lo === hi ? buy(lo) : `${buy(lo)}–${buy(hi)}`}</b><span>{t('to_buy')}</span></div>
           </div>
         </div>
       )}
-      {chem.phi_days != null && (
-        <div className="phi"><Timer size={14} style={{ flex: 'none' }} /><span>Wait <b>{chem.phi_days} days</b> after spraying before you harvest (pre-harvest interval).</span></div>
-      )}
+      <div className="phi"><Timer size={14} style={{ flex: 'none' }} />
+        {chem.phi_days != null
+          ? <span>{t('phi_wait')}: <b>{chem.phi_days} {t('days')}</b></span>
+          : <span>{t('phi_unstated')}</span>}
+      </div>
+      <p className="src-line">{t('label_dose')}: {chem.label_dose} · <a href={chem.source_url} target="_blank" rel="noreferrer">{chem.source}</a></p>
+      {chem.alternatives?.length > 0 && <p className="src-line">{t('also_registered')}: {chem.alternatives.map(a => a.name).join(', ')}</p>}
       <button className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: '100%' }} disabled={logged}
-        onClick={() => { haptic(10); onLog({ d: new Date().toISOString().slice(0, 10), what: `${chem.name}${chem.dose_value ? ` ${chem.dose_value} ${chem.dose_unit}/L` : ''}`, organic: false, phi: chem.phi_days || 0, crop }) }}>
+        onClick={() => { haptic(10); onLog({ d: new Date().toISOString().slice(0, 10), what: `${chem.name}${lo != null ? ` ${range(lo, hi, u)}/L` : ''}`, organic: chem.kind === 'bio-insecticide', phi: chem.phi_days || 0, crop }) }}>
         {logged ? <><CheckCircle2 size={15} /> {t('added_log')}</> : <><QrCode size={15} /> {t('sprayed_this')}</>}
       </button>
+    </div>
+  )
+}
+
+// Nothing registered for this exact crop + problem: say so honestly and hand over to a human expert.
+function NoChemical() {
+  const t = useT()
+  return (
+    <div className="panel">
+      <div className="panel-h"><FlaskConical size={14} /> {t('keeps_spreading')}</div>
+      <p style={{ fontSize: 13.5, lineHeight: 1.55 }}>{t('no_reg_match')}</p>
+      <a className="btn btn-primary btn-sm" style={{ marginTop: 10, width: '100%' }} href="tel:18001801551"><Phone size={15} /> {t('call_kcc')}</a>
     </div>
   )
 }
@@ -200,7 +227,7 @@ function LoopCard({ onCrop }) {
 function shareText(cls, ana) {
   const head = cls.mode === 'crop' ? `🌱 ${cls.crop}: ${cls.issue}` : cls.mode === 'produce' ? `🧺 ${cls.item}: Grade ${cls.grade}` : `🍲 ${cls.item}`
   const steps = (ana.steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n')
-  const chem = ana.chemical ? `\n🧪 ${ana.chemical.name}${ana.chemical.dose_value ? ` ${ana.chemical.dose_value} ${ana.chemical.dose_unit}/L` : ''}${ana.chemical.phi_days != null ? ` · wait ${ana.chemical.phi_days} days before harvest` : ''}` : ''
+  const chem = ana.chemical ? `\n🧪 ${ana.chemical.name}${ana.chemical.per_litre ? ` ${range(ana.chemical.per_litre[0], ana.chemical.per_litre[1], ana.chemical.unit)}/L` : ''}${ana.chemical.phi_days != null ? ` · wait ${ana.chemical.phi_days} days before harvest` : ''}` : ''
   return `${head}\n${ana.summary || ''}\n\n${steps}${chem}\n\n— AnnaChakra (${location.origin})`
 }
 
@@ -226,7 +253,7 @@ function Pager({ panels, tab, setTab }) {
         {panels.map(p => (
           <motion.button layout transition={{ type: 'spring', damping: 30, stiffness: 360 }} key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => setTab(p.id)}>
             {p.id === panels[idx].id && <motion.span layoutId="pager-pill" className="pager-pill" transition={{ type: 'spring', damping: 28, stiffness: 340 }} />}
-            <span className="pager-ic">{p.icon}</span>{p.id === panels[idx].id && <motion.span className="pager-l" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>{p.label}</motion.span>}
+            <span className="pager-ic">{p.icon}</span><span className="pager-l">{p.label}</span>
           </motion.button>
         ))}
       </div>
@@ -242,7 +269,7 @@ function Pager({ panels, tab, setTab }) {
   )
 }
 
-export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode }) {
+export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer }) {
   const t = useT()
   const wide = useWide()
   const [tab, setTab] = useState('today')
@@ -260,6 +287,12 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
         <div className="chip-status" style={{ '--st': st.color }}>{React.createElement(STATUS_ICON[cls.status?.type] || STATUS_ICON.watch, { size: 13 })} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? (GRADE[cls.grade]?.label || 'Graded') : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
         <p style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.55, marginTop: 8 }}>{ana.summary}</p>
       </div>
+      {mode === 'food' && cls.needs_history && cls.safe !== 'no' && !cls.answers && <FoodCheck onAnswer={onFoodAnswer} />}
+      {mode === 'food' && cls.answers && (
+        <p className="src-line" style={{ margin: '8px 14px 0' }}>
+          {t(`fc_${cls.answers.when}`)} · {t(`fc_${cls.answers.kept}`)} · <button className="linkish" onClick={() => onFoodAnswer && onFoodAnswer('', '')}>{t('fc_change')}</button> · <a href={FSSAI_URL} target="_blank" rel="noreferrer">FSSAI</a>
+        </p>
+      )}
       {steps.length > 0 && <div style={{ padding: '12px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>}
       <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {steps.map((s, i) => (
@@ -298,15 +331,17 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
     crop: [
       cls.severity !== 'none' && { id: 'a', icon: <Stethoscope size={16} />, label: t('tab_diagnosis'), body: <Diagnosis cls={cls} /> },
       { id: 'b', icon: <CloudSun size={16} />, label: t('tab_weather'), body: <WeatherCard place={place} onPlace={onPlace} /> },
-      ana.chemical && { id: 'c', icon: <FlaskConical size={16} />, label: t('tab_dose'), body: <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> },
+      ana.chemical ? { id: 'c', icon: <FlaskConical size={16} />, label: t('tab_dose'), body: <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> }
+        : ana.chemical_gap && { id: 'c', icon: <FlaskConical size={16} />, label: t('tab_dose'), body: <NoChemical /> },
       ana.prevention?.length && { id: 'd', icon: <Leaf size={16} />, label: t('tab_prevent'), body: <ListPanel icon={<Leaf size={14} />} title={t('prevent')} items={ana.prevention} accent="#22c55e" /> },
       { id: 'e', icon: <Phone size={16} />, label: t('tab_help'), body: both(<Helpline />, <Authorities mode="crop" />) },
     ],
     produce: [
       { id: 'a', icon: <PackageCheck size={16} />, label: t('tab_quality'), body: <Quality cls={cls} /> },
-      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} /> },
+      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: both(<Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} />,
+          ana.value_ideas?.length > 0 && <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" />) },
       { id: 'p', icon: <IndianRupee size={16} />, label: t('tab_prices'), body: <MandiPrices item={cls.item} place={place} /> },
-      ana.value_ideas?.length && { id: 'c', icon: <Lightbulb size={16} />, label: t('tab_ideas'), body: <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" /> },
+      { id: 's', icon: <HandCoins size={16} />, label: t('tab_sell'), body: <SellCheck item={cls.item} place={place} /> },
       { id: 'd', icon: <QrCode size={16} />, label: t('tab_passport'), body: both(<PassportCTA onPassport={onPassport} />, <Authorities mode="produce" />) },
     ],
     food: [

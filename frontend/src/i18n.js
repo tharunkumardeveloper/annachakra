@@ -35,6 +35,21 @@ export const EN = {
   r_sell_now: 'Sell fresh today', r_store_cool: 'Store cool, sell later', r_process: 'Process & add value',
   r_donate: 'Donate', r_compost: 'Compost → back to soil',
   r_eat: 'Eat it today', r_repurpose: 'Cook it into something new', r_share: 'Share or donate', r_discard: 'Discard safely',
+  reg_cibrc: 'Govt. registered (CIB&RC)', tank: 'Tank', field: 'Field', label_dose: 'Label dose', also_registered: 'Also registered',
+  phi_unstated: 'Wait before harvest: not stated in the Govt. list. Follow the product label.',
+  no_reg_match: 'No spray in the Government’s registered list matches this exact crop and problem. Don’t guess a chemical: call the free Kisan Call Centre or your KVK first.',
+  call_kcc: 'Call KCC 1800-180-1551 (free)', sure_high: 'Very sure', sure_mid: 'Fairly sure', sure_low: 'Not sure',
+  fc_when: 'When was it cooked?', fc_lt2h: 'Under 2 hours ago', fc_today: 'Earlier today', fc_yesterday: 'Yesterday', fc_older: '2+ days ago',
+  fc_kept: 'How was it kept?', fc_fridge: 'In the fridge', fc_room: 'Room temperature', fc_hot: 'Kept hot', fc_change: 'change',
+  fc_why: 'A photo can’t show germs. Two taps let us apply FSSAI’s food-safety rules.',
+  auto_read: 'Read results aloud', auto_read_h: 'Speak the advice as soon as it is ready', sunlight: 'Sunlight mode', sunlight_h: 'High-contrast light screen for outdoors',
+  tab_sell: 'Sell', sell_title: 'Before you sell', sell_floor: 'Don’t sell below', sell_offer: 'Trader’s offer', sell_low: 'Below today’s floor. Ask for more or try another mandi',
+  sell_mid: 'Fair, but under the typical price', sell_ok: 'Good offer', sell_net: 'Best mandi after transport', sell_rate: 'Transport cost', sell_retail: 'Shop price near you',
+  sell_share_a: 'You get', sell_share_b: 'of what the shopper pays', sell_km_note: 'distances are approximate road km',
+  al_late_blight: 'Late blight risk (tomato, potato)', al_blast: 'Rice blast risk', al_powdery_mildew: 'Powdery mildew risk', al_sucking_pest: 'Mites, thrips & whitefly risk',
+  lvl_high: 'High', lvl_medium: 'Medium', al_next48: 'next 48 h', alw_smith: 'Long cool, wet spells are forecast.', alw_night_wet: 'Leaves will stay wet through warm nights.',
+  alw_warm_dry: 'Warm, humid days without rain are forecast.', alw_hot_dry: 'A hot, dry spell is forecast.', al_act: 'Check leaves today and act early.',
+  al_none: 'No disease alert', al_humid: 'humid hours ahead', this_month: 'This month', cal_note: 'General guide: dates vary by state. Your KVK knows your area best.',
 }
 
 export function makeT(lang) {

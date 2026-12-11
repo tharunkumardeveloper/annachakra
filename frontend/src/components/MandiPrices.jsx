@@ -20,9 +20,9 @@ export default function MandiPrices({ item, place }) {
   useEffect(() => {
     let live = true
     setData(null); setErr(false)
-    getPrices(item, state, district).then(d => live && setData(d)).catch(() => live && setErr(true))
+    getPrices(item, state, district, place?.lat, place?.lon).then(d => live && setData(d)).catch(() => live && setErr(true))
     return () => { live = false }
-  }, [item, state, district])
+  }, [item, state, district, place?.lat, place?.lon])
 
   return (
     <div className="panel mandi">

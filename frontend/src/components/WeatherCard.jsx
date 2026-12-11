@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { CloudSun, MapPin, Wind, Droplets, Thermometer, LocateFixed, CheckCircle2, Hourglass } from 'lucide-react'
+import { CloudSun, MapPin, Wind, Droplets, Thermometer, LocateFixed, CheckCircle2, Hourglass, BellRing, CalendarDays } from 'lucide-react'
+import { CALENDAR } from '../calendar.js'
 import { weather as apiWeather } from '../api.js'
 import Dots from './Dots.jsx'
 import { useT } from '../i18n.js'
@@ -32,6 +33,18 @@ export async function locate() {
     name = [j.locality || j.city, j.principalSubdivision].filter(Boolean).join(', ')
   } catch {}
   return { lat, lon, name: name || `${lat}, ${lon}` }
+}
+
+function MonthCard() {
+  const t = useT()
+  const m = new Date().getMonth() + 1
+  return (
+    <div className="month-card">
+      <div className="panel-h" style={{ marginBottom: 4 }}><CalendarDays size={13} /> {t('this_month')} · {new Date().toLocaleString('en-IN', { month: 'long' })}</div>
+      <ul className="ticks">{CALENDAR[m].map(x => <li key={x} style={{ '--tick': '#22c55e' }}>{x}</li>)}</ul>
+      <p className="src-line">{t('cal_note')}</p>
+    </div>
+  )
 }
 
 // Weather turned into decisions: can I spray now, and how risky is the week for fungus?
@@ -91,10 +104,18 @@ export default function WeatherCard({ place, onPlace, compact = false }) {
               <div><Wind size={13} /> {Math.round(w.now.wind)} km/h</div>
             </div>
           )}
-          <div className="risk-row">
-            <span className="dot" style={{ background: RISK[w.fungal_risk.level].color, boxShadow: `0 0 10px ${RISK[w.fungal_risk.level].color}` }} />
-            <span><b>{RISK[w.fungal_risk.level].text}</b> · {w.fungal_risk.wet_hours} humid hours ahead · rain {w.rain_24h_mm} mm in 24 h</span>
-          </div>
+          {(w.alerts?.length ? w.alerts.slice(0, compact ? 1 : 3) : [null]).map((a, i) => a ? (
+            <div key={a.id} className={`alert-row ${a.level}`}>
+              <BellRing size={14} style={{ flex: 'none', marginTop: 1 }} />
+              <span><b>{t(`al_${a.id}`)}</b> · {t(`lvl_${a.level}`)} · {t('al_next48')}<small>{t(`alw_${a.basis}`)} {t('al_act')}</small></span>
+            </div>
+          ) : (
+            <div key="none" className="risk-row">
+              <span className="dot" style={{ background: RISK[w.fungal_risk.level].color, boxShadow: `0 0 10px ${RISK[w.fungal_risk.level].color}` }} />
+              <span><b>{t('al_none')}</b> · {w.fungal_risk.wet_hours} {t('al_humid')} · {w.rain_24h_mm} mm / 24 h</span>
+            </div>
+          ))}
+          {!compact && <MonthCard />}
         </div>
       )}
     </div>

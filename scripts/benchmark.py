@@ -1,0 +1,108 @@
+"""
+Accuracy benchmark on real field photos (PlantDoc test set, Singh et al., CODS-COMAD 2020).
+Runs BOTH vision models on every photo through the app's own scan code, then scores:
+  - each model alone, and the app's combined answer
+  - how often the models agree, and how accurate they are when they agree vs disagree
+usage: python scripts/benchmark.py <plantdoc_dir_with_manifest.json> <out.json>
+"""
+import json, os, sys, time, io, base64
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for line in open(os.path.join(ROOT, ".env"), encoding="utf-8"):
+    if "=" in line and not line.startswith("#"):
+        k, v = line.strip().split("=", 1); os.environ.setdefault(k, v)
+sys.path.insert(0, os.path.join(ROOT, "api"))
+import scan as S                                        # noqa: E402
+from _lib.agri import canon_crop, canon_issue           # noqa: E402
+from PIL import Image                                   # noqa: E402
+
+TRUTH = {  # PlantDoc class → (crop, problem, also-accepted problems)
+    "Tomato Early blight leaf": ("tomato", "early_blight", []), "Tomato Septoria leaf spot": ("tomato", "septoria", ["leaf_spot"]),
+    "Tomato leaf bacterial spot": ("tomato", "bacterial_spot", ["leaf_spot"]), "Tomato leaf late blight": ("tomato", "late_blight", []),
+    "Tomato leaf mosaic virus": ("tomato", "mosaic", []), "Tomato leaf yellow virus": ("tomato", "leaf_curl", []),
+    "Tomato leaf": ("tomato", "healthy", []), "Tomato mold leaf": ("tomato", "leaf_mold", []),
+    "Potato leaf early blight": ("potato", "early_blight", []), "Potato leaf late blight": ("potato", "late_blight", []),
+    "Corn Gray leaf spot": ("maize", "gray_leaf_spot", ["leaf_spot"]), "Corn leaf blight": ("maize", "northern_leaf_blight", []),
+    "Corn rust leaf": ("maize", "rust", []), "Bell_pepper leaf spot": ("chilli", "bacterial_spot", ["leaf_spot"]),
+    "Bell_pepper leaf": ("chilli", "healthy", []), "Squash Powdery mildew leaf": ("cucurbit", "powdery_mildew", []),
+    "grape leaf black rot": ("grape", "black_rot", []), "grape leaf": ("grape", "healthy", []),
+    "Apple Scab Leaf": ("apple", "scab", []), "Apple rust leaf": ("apple", "rust", []), "Soyabean leaf": ("soybean", "healthy", []),
+}
+
+
+def data_url(path):
+    im = Image.open(path).convert("RGB"); im.thumbnail((640, 640))
+    b = io.BytesIO(); im.save(b, "JPEG", quality=82)
+    return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+
+
+def call(fn, *a):
+    for wait in (0, 6, 15, 30):
+        time.sleep(wait)
+        try:
+            return fn(*a)
+        except Exception as e:
+            if "429" not in str(e) and "503" not in str(e):
+                return None
+    return None
+
+
+def score(r, label):
+    crop, issue, alts = TRUTH[label]
+    if not r or not r.get("is_target"):
+        return {"crop": False, "dx": False, "health": False}
+    c = canon_crop(r.get("crop"))
+    i = "healthy" if r.get("issue_type") == "healthy" else canon_issue(r.get("issue"), r.get("crop"))
+    return {"crop": c == crop, "dx": c == crop and (i == issue or i in alts), "health": (i == "healthy") == (issue == "healthy")}
+
+
+def main(pd_dir, out):
+    items = json.load(open(os.path.join(pd_dir, "manifest.json")))
+    done = json.load(open(out)) if os.path.exists(out) else []
+    seen = {d["file"] for d in done}
+    prompt = S._prompt("crop", "English")
+    for k, it in enumerate(items):
+        if it["file"] in seen:
+            continue
+        url = data_url(os.path.join(pd_dir, it["file"]))
+        g = call(S._groq_vision, url, prompt); time.sleep(2)
+        m = call(S._gemini_vision, url, prompt, S.REVIEW_MODEL); time.sleep(2)
+        sg = S._shape("crop", g, "groq") if isinstance(g, dict) else None
+        sm = S._shape("crop", m, "gemini") if isinstance(m, dict) else None
+        app = S._combine("crop", sg, sm) if (sg or sm) else None
+        row = {"file": it["file"], "label": it["label"],
+               "groq": sg and {k2: sg.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence")},
+               "gemini": sm and {k2: sm.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence")},
+               "app": app and {k2: app.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence", "verify")}}
+        done.append(row); json.dump(done, open(out, "w"), indent=1)
+        print(f"{k + 1}/{len(items)} {it['label'][:28]:28} groq={sg and sg['issue']!s:28.28} gemini={sm and sm['issue']!s:28.28}", flush=True)
+    report(done)
+
+
+def report(rows):
+    n = len(rows)
+    def acc(key, field):
+        v = [score(r[key], r["label"])[field] for r in rows]
+        return sum(v) / len(v) * 100
+    both = [r for r in rows if r["groq"] and r["gemini"]]
+    agree = [r for r in both if (r["app"] or {}).get("verify", {}).get("agree")]
+    dis = [r for r in both if r not in agree]
+    a_ok = sum(score(r["app"], r["label"])["dx"] for r in agree)
+    d_any = sum(score(r["groq"], r["label"])["dx"] or score(r["gemini"], r["label"])["dx"] for r in dis)
+    rep = {
+        "photos": n, "classes": len({r["label"] for r in rows}),
+        "crop_correct_%": {k: round(acc(k, "crop"), 1) for k in ("groq", "gemini", "app")},
+        "diagnosis_correct_%": {k: round(acc(k, "dx"), 1) for k in ("groq", "gemini", "app")},
+        "healthy_vs_sick_correct_%": {k: round(acc(k, "health"), 1) for k in ("groq", "gemini", "app")},
+        "both_answered": len(both), "agree_%": round(len(agree) / max(1, len(both)) * 100, 1),
+        "accuracy_when_agree_%": round(a_ok / max(1, len(agree)) * 100, 1),
+        "disagree_one_model_right_%": round(d_any / max(1, len(dis)) * 100, 1),
+    }
+    print(json.dumps(rep, indent=1))
+    return rep
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--report":
+        report(json.load(open(sys.argv[2])))
+    else:
+        main(sys.argv[1], sys.argv[2])

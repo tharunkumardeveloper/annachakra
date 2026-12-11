@@ -10,7 +10,8 @@ without it we use data.gov.in's public sample key (10 records per call).
 """
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, urlencode
-import json, os, re, sys, time, urllib.request
+import json, math, os, re, sys, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 KEY = os.environ.get("DATA_GOV_API_KEY", "").strip() or "579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b"
@@ -62,6 +63,35 @@ def _fetch(commodity, state=None, district=None):
     return recs
 
 
+_geo = {}
+GEO = "https://geocoding-api.open-meteo.com/v1/search"
+
+
+def _locate(district, state):
+    """District HQ coordinates (Open-Meteo geocoder, no key). Good enough for 'how far is that mandi'."""
+    key = f"{district}|{state}".lower()
+    if key in _geo:
+        return _geo[key]
+    pt = None
+    try:
+        q = urlencode({"name": district, "count": 10, "countryCode": "IN", "format": "json"})
+        with urllib.request.urlopen(urllib.request.Request(f"{GEO}?{q}", headers={"User-Agent": UA}), timeout=6) as r:
+            res = json.loads(r.read()).get("results") or []
+        st = str(state).lower()
+        hit = next((x for x in res if str(x.get("admin1", "")).lower() == st), None) or (res[0] if res else None)
+        pt = (hit["latitude"], hit["longitude"]) if hit else None
+    except Exception as e:
+        print(f"[prices] geocode {district}: {type(e).__name__}", file=sys.stderr)
+    _geo[key] = pt
+    return pt
+
+
+def _km(a, b):
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return round(6371 * 2 * math.asin(math.sqrt(h)) * 1.25)          # x1.25: roads are not straight lines
+
+
 def _num(v):
     try:
         return float(str(v).replace(",", ""))
@@ -69,7 +99,7 @@ def _num(v):
         return None
 
 
-def prices(item, state="", district=""):
+def prices(item, state="", district="", lat=None, lon=None):
     names = _commodities(item)
     if not names:
         return {"found": False, "item": item}
@@ -126,12 +156,24 @@ def prices(item, state="", district=""):
     median = modals[len(modals) // 2]
     best = max(fresh, key=lambda x: x["modal"])
     near = next((x for x in fresh if x["near"]), None)
+    # Distance from the farm to each mandi, so "best price" can mean best after transport
+    if lat is not None and lon is not None:
+        pairs = {(x["district"], x["state"]) for x in fresh}
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            pts = dict(zip(pairs, ex.map(lambda p: _locate(*p), pairs)))
+        for x in fresh:
+            pt = pts.get((x["district"], x["state"]))
+            x["km"] = _km((lat, lon), pt) if pt else None
+    # The floor: what today's weakest lots still fetched (median of the markets' minimum prices)
+    mins = sorted(x["min"] for x in fresh if x.get("min"))
+    floor = mins[len(mins) // 2] if mins else None
     return {
         "found": True, "item": item, "commodity": used, "scope": scope,
         "state": fresh[0]["state"] if scope == "state" else "", "date": fresh[0]["date"],
         "unit": "Rs/quintal", "markets": fresh[:6], "count": len(fresh),
         "median": median, "median_per_kg": round(median / 100, 1),
-        "best": best, "nearest": near,
+        "best": best, "nearest": near, "floor": floor, "floor_per_kg": round(floor / 100, 1) if floor else None,
+        "all": fresh[:12],
         "source": "Agmarknet · data.gov.in", "source_url": "https://agmarknet.gov.in",
     }
 
@@ -152,7 +194,8 @@ class handler(BaseHTTPRequestHandler):
         if not g("item"):
             return self._send(400, {"error": "item is required"})
         try:
-            self._send(200, prices(g("item"), g("state"), g("district")))
+            f = lambda k: float(g(k)) if re.fullmatch(r"-?\d+(\.\d+)?", g(k)) else None
+            self._send(200, prices(g("item"), g("state"), g("district"), f("lat"), f("lon")))
         except Exception as e:
             print(f"[prices] {type(e).__name__}: {e}", file=sys.stderr)
             self._send(500, {"found": False, "error": "Could not load prices."})
