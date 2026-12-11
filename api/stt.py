@@ -1,0 +1,76 @@
+"""
+POST /api/stt   body: {"audio": "<base64>", "mime": "audio/webm", "lang": "ta-IN"}
+                -> {"text": "...", "lang": "ta-IN"}
+
+Ask-by-voice for farmers who would rather speak than type. The browser records a short clip
+(MediaRecorder) and this forwards it to Sarvam's speech-to-text (Saarika), which understands
+Indian languages and code-mixed speech. Clips are capped at ~30 s to protect credits.
+"""
+from http.server import BaseHTTPRequestHandler
+import base64, json, os, sys, uuid, urllib.request, urllib.error
+
+KEY          = os.environ.get("SARVAM_API_KEY", "").strip()
+KEY_FALLBACK = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
+URL          = "https://api.sarvam.ai/speech-to-text"
+MODEL        = os.environ.get("SARVAM_STT_MODEL", "saarika:v2.5")
+MAX_BYTES    = 1_500_000
+LANGS = {"en-IN", "hi-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "gu-IN", "bn-IN", "pa-IN", "od-IN"}
+EXT   = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}
+
+
+def transcribe(audio: bytes, mime: str, lang: str, key: str) -> dict:
+    boundary = uuid.uuid4().hex
+    base = mime.split(";")[0].strip().lower()
+    fname = f"question.{EXT.get(base, 'webm')}"
+    parts = []
+    for name, value in (("model", MODEL), ("language_code", lang if lang in LANGS else "unknown")):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{fname}"\r\n'
+                 f'Content-Type: {base or "audio/webm"}\r\n\r\n'.encode() + audio + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(URL, data=b"".join(parts), headers={
+        "api-subscription-key": key, "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return json.loads(r.read())
+
+
+class handler(BaseHTTPRequestHandler):
+    def _send(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.send_response(204); self.end_headers()
+
+    def do_POST(self):
+        try:
+            if not KEY and not KEY_FALLBACK:
+                return self._send(503, {"error": "Voice input is not configured.", "disabled": True})
+            n = int(self.headers.get("content-length", 0))
+            d = json.loads(self.rfile.read(n) or b"{}")
+            audio = base64.b64decode(str(d.get("audio") or "").split(",")[-1] or b"")
+            if len(audio) < 800:
+                return self._send(400, {"error": "Didn't catch that — hold the mic and speak."})
+            if len(audio) > MAX_BYTES:
+                return self._send(413, {"error": "That clip is too long — keep it under 30 seconds."})
+            mime, lang = str(d.get("mime") or "audio/webm"), str(d.get("lang") or "unknown")
+            for key in [k for k in (KEY, KEY_FALLBACK) if k]:
+                try:
+                    out = transcribe(audio, mime, lang, key)
+                    return self._send(200, {"text": str(out.get("transcript") or "").strip(),
+                                            "lang": out.get("language_code") or lang})
+                except urllib.error.HTTPError as e:
+                    print(f"[stt] sarvam HTTP {e.code}: {e.read().decode()[:200]}", file=sys.stderr)
+                    if e.code not in (402, 403):
+                        break
+            self._send(502, {"error": "Couldn't understand the audio right now — please type instead."})
+        except Exception as e:
+            print(f"[stt] {type(e).__name__}: {e}", file=sys.stderr)
+            self._send(500, {"error": "Voice input failed."})
+
+    def log_message(self, *_):
+        pass

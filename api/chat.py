@@ -1,0 +1,454 @@
+"""
+POST /api/chat — the advisory brain behind all three lenses (Groq primary, Gemini fallback).
+
+  type="analyze"  scan result -> localised advice JSON (summary, steps, extras per lens, speech)
+  type="chat"     follow-up question about the same scan, answered in the user's language
+
+Every string is written in the chosen language (11 Indian languages, no code-mixing) and phrased
+to be read aloud, because many farmers prefer listening to reading.
+"""
+from http.server import BaseHTTPRequestHandler
+import json, os, re, sys, time, urllib.request, urllib.error
+
+GROQ_KEY   = os.environ.get("GROQ_API_KEY",   "").strip()
+GROQ_MODEL = os.environ.get("GROQ_MODEL",     "qwen/qwen3.8-27b")
+GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
+
+GEMINI_KEY   = os.environ.get("GEMINI_API_KEY",   "").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL",     "gemini-3.5-flash-lite")
+
+UA = "AnnaChakra/1.0"
+
+# Pure native language instructions — no code-mixing
+LANG_STYLE = {
+    "en-IN": (
+        "English",
+        "Write in clear, warm, conversational Indian English. "
+        "Like a knowledgeable friend — casual, direct, helpful. "
+        "Use contractions (it's, don't, you'll). Short sentences. "
+        "No jargon, no passive voice, no textbook language."
+    ),
+    "hi-IN": (
+        "Hindi",
+        "शुद्ध हिंदी में लिखें — सरल, बोलचाल की भाषा में। "
+        "जैसे कोई जानकार दोस्त सीधे बात कर रहा हो। "
+        "छोटे वाक्य रखें। औपचारिक या साहित्यिक हिंदी न लिखें।"
+    ),
+    "ta-IN": (
+        "Tamil",
+        "தமிழில் எழுதுங்கள் — எளிய, இயற்கையான பேச்சு வழக்கில். "
+        "ஒரு அறிவுள்ள நண்பர் நேரடியாக பேசுவது போல் எழுதுங்கள். "
+        "குறுகிய வாக்கியங்கள் பயன்படுத்துங்கள். "
+        "ஆங்கில வார்த்தைகள் கலக்காதீர்கள். இலக்கண நடை வேண்டாம்."
+    ),
+    "te-IN": (
+        "Telugu",
+        "తెలుగులో రాయండి — సులభమైన, సహజమైన మాట్లాడే శైలిలో. "
+        "ఒక నమ్మకమైన స్నేహితుడు నేరుగా చెప్పినట్లు రాయండి. "
+        "చిన్న వాక్యాలు వాడండి. ఆంగ్ల మాటలు కలపవద్దు. "
+        "పుస్తక భాష వాడవద్దు."
+    ),
+    "kn-IN": (
+        "Kannada",
+        "ಕನ್ನಡದಲ್ಲಿ ಬರೆಯಿರಿ — ಸರಳ, ನೈಸರ್ಗಿಕ ಮಾತನಾಡುವ ಶೈಲಿಯಲ್ಲಿ. "
+        "ಒಬ್ಬ ಬುದ್ಧಿವಂತ ಸ್ನೇಹಿತ ನೇರವಾಗಿ ಹೇಳಿದಂತೆ ಬರೆಯಿರಿ. "
+        "ಚಿಕ್ಕ ವಾಕ್ಯಗಳನ್ನು ಬಳಸಿ. ಇಂಗ್ಲಿಷ್ ಮಿಶ್ರ ಮಾಡಬೇಡಿ. "
+        "ಸಾಹಿತ್ಯಿಕ ಭಾಷೆ ಬಳಸಬೇಡಿ."
+    ),
+    "ml-IN": (
+        "Malayalam",
+        "മലയാളത്തിൽ എഴുതുക — ലളിതമായ, സ്വാഭാവിക സംഭാഷണ ഭാഷയിൽ. "
+        "ഒരു അറിവുള്ള സുഹൃത്ത് നേരിട്ട് പറയുന്ന പോലെ. "
+        "ചെറിയ വാക്യങ്ങൾ ഉപയോഗിക്കുക. "
+        "ഇംഗ്ലീഷ് കലർത്തരുത്. ഗ്രന്ഥഭാഷ ഉപയോഗിക്കരുത്."
+    ),
+    "mr-IN": (
+        "Marathi",
+        "मराठीत लिहा — सोप्या, बोलीभाषेत. "
+        "एखाद्या जाणकार मित्राप्रमाणे थेट बोलल्यासारखे लिहा. "
+        "छोटी वाक्ये वापरा. इंग्रजी शब्द मिसळू नका. "
+        "औपचारिक किंवा साहित्यिक मराठी वापरू नका."
+    ),
+    "gu-IN": (
+        "Gujarati",
+        "ગુજરાતીમાં લખો — સરળ, બોલચાલની ભાષામાં. "
+        "એક જ્ઞાની મિત્ર સીધી વાત કરે તે રીતે. "
+        "નાના વાક્યો વાપરો. અંગ્રેજી ભળવ ન ​​કરો. "
+        "ઔપચારિક ભાષા ન વાપરો."
+    ),
+    "bn-IN": (
+        "Bengali",
+        "বাংলায় লিখুন — সহজ, কথ্য ভাষায়। "
+        "একজন জ্ঞানী বন্ধু যেভাবে সরাসরি বলে সেভাবে লিখুন। "
+        "ছোট বাক্য ব্যবহার করুন। ইংরেজি মেশাবেন না। "
+        "আনুষ্ঠানিক বা সাহিত্যিক ভাষা ব্যবহার করবেন না।"
+    ),
+    "pa-IN": (
+        "Punjabi",
+        "ਪੰਜਾਬੀ ਵਿੱਚ ਲਿਖੋ — ਸਰਲ, ਬੋਲਚਾਲ ਦੀ ਭਾਸ਼ਾ ਵਿੱਚ। "
+        "ਜਿਵੇਂ ਕੋਈ ਜਾਣਕਾਰ ਦੋਸਤ ਸਿੱਧਾ ਗੱਲ ਕਰਦਾ ਹੋਵੇ। "
+        "ਛੋਟੇ ਵਾਕ ਵਰਤੋ। ਅੰਗਰੇਜ਼ੀ ਨਾ ਮਿਲਾਓ।"
+    ),
+    "od-IN": (
+        "Odia",
+        "ଓଡ଼ିଆରେ ଲେଖନ୍ତୁ — ସରଳ, ବୋଲିଭାଷାରେ। "
+        "ଜଣେ ଜ୍ଞାନୀ ବନ୍ଧୁ ସିଧା କଥା କହୁଥିବା ଭଳି ଲେଖନ୍ତୁ। "
+        "ଛୋଟ ବାକ୍ୟ ବ୍ୟବହାର କରନ୍ତୁ। ଇଂରାଜୀ ମିଶ୍ରଣ କରନ୍ତୁ ନାହିଁ।"
+    ),
+}
+
+
+
+
+VOICE_RULES = (
+    "VOICE TONE: this text is read aloud by a voice assistant to farmers and families, many of whom "
+    "do not read easily. So:\n"
+    "- Short, natural sentences with commas for breathing pauses. Warm and respectful, like a trusted "
+    "village agronomist or an elder in the kitchen.\n"
+    "- No bullet points, markdown, emojis, symbols, slashes, brackets or abbreviations.\n"
+    "- Write numbers and units as words in the target language inside speech; digits are fine in other fields.\n"
+)
+
+
+def _scan_facts(mode, s):
+    """The vision findings, as plain English facts for the text model."""
+    if mode == "crop":
+        return (f"Crop: {s.get('crop')}. Part photographed: {s.get('plant_part')}. "
+                f"Problem: {s.get('issue')} ({s.get('issue_type')}), cause: {s.get('cause') or 'unknown'}. "
+                f"Severity: {s.get('severity')}, about {s.get('affected_pct', 0)}% of visible tissue affected. "
+                f"Spreads to other plants: {'yes' if s.get('spreads') else 'no'}. "
+                f"Signs seen: {', '.join(s.get('signs') or []) or 'not listed'}.")
+    if mode == "produce":
+        return (f"Produce: {s.get('item')} {('(' + s['variety'] + ')') if s.get('variety') else ''}. "
+                f"Grade {s.get('grade')} (A premium, B good, C fair, R reject). Ripeness: {s.get('ripeness')}. "
+                f"Uniformity: {s.get('uniformity')}. Defects: {', '.join(s.get('defects') or []) or 'none'}. "
+                f"Shelf life: about {s.get('shelf_ambient')} days at room temperature, "
+                f"{s.get('shelf_cool')} days in cool storage. Suggested route: {s.get('route')}.")
+    return (f"Food: {s.get('item')} (kind: {s.get('kind')}). Condition: {s.get('condition')}. "
+            f"Safe to eat: {s.get('safe')}. Safe for about {s.get('days_left')} more days in a fridge. "
+            f"Spoilage signs: {', '.join(s.get('spoilage_signs') or []) or 'none'}. "
+            f"Suggested route: {s.get('route')}.")
+
+
+ANALYZE_SCHEMA = {
+    "crop": (
+        '{"summary":"One warm sentence: what the problem is and how serious, in plain words",'
+        '"steps":["2 to 4 actions for TODAY, cultural and organic first (remove infected leaves, neem oil, '
+        'trichoderma, sticky traps...)"],'
+        '"chemical":{"name":"generic active ingredient and formulation, e.g. Mancozeb 75 WP",'
+        '"dose_value":2.5,"dose_unit":"g","phi_days":7,"note":"one short sentence: when to use it"},'
+        '"prevention":["2 short tips so it does not come back next season"],'
+        '"hazard_note":"short safety line for chemicals (gloves, mask, no spraying in wind, keep '
+        'children away) or null",'
+        '"follow_ups":["3 short questions (max 6 words) the farmer might ask next"],'
+        '"speech":"The advice as ONE natural spoken paragraph: problem, what to do first, then next, '
+        'and the safety line. Do not say Step 1."}\n'
+        "chemical: ONLY if the problem truly needs it (moderate or severe disease or pest). Use a "
+        "generic, CIB&RC-registered active ingredient commonly sold in India with a realistic dose per "
+        "litre of water (dose_unit g or ml) and its pre-harvest interval in days. Never suggest banned "
+        "pesticides. For healthy plants, nutrient or water problems, or mild cases set chemical to null.\n"
+        "For nutrient problems give the fertiliser or foliar spray in steps instead."
+    ),
+    "produce": (
+        '{"summary":"One warm sentence: the grade and what it means for the farmer\'s price",'
+        '"steps":["2 to 3 handling actions now: sorting, cleaning, packing, shade, crates"],'
+        '"route_reason":"One sentence: why the suggested route earns the most and wastes the least",'
+        '"storage":"One sentence: best low-cost storage (zero-energy cool chamber, shade, crates, '
+        'cold storage) and for how long",'
+        '"value_ideas":["2 or 3 ways to earn from lower-grade pieces: pickle, puree, dried chips, sell '
+        'to hotels or juice shops"],'
+        '"follow_ups":["3 short questions (max 6 words) the farmer might ask next"],'
+        '"speech":"The advice as ONE natural spoken paragraph. Do not say Step 1."}'
+    ),
+    "food": (
+        '{"summary":"One warm sentence: is it safe and how long it lasts",'
+        '"steps":["2 to 3 actions now: how to store, check or use it"],'
+        '"uses":["2 or 3 real, well-known Indian dishes made from THIS exact item, e.g. leftover rice: '
+        'lemon rice, curd rice, kanji; overripe banana: banana halwa, appam, milkshake"],'
+        '"storage":"One sentence: the best way to keep it fresh longer",'
+        '"hazard_note":"short warning if it may be unsafe (mould, sour smell, rice left out) or null",'
+        '"follow_ups":["3 short questions (max 6 words) the user might ask next"],'
+        '"speech":"The advice as ONE natural spoken paragraph. Do not say Step 1."}\n'
+        "If unsafe, never suggest eating it: say how to compost it (or discard it if it is mouldy "
+        "meat, dairy or oily food) and how to avoid this next time."
+    ),
+}
+
+ROLE = {
+    "crop": "an experienced Indian agronomist from the local Krishi Vigyan Kendra",
+    "produce": "a post-harvest and market expert who helps small farmers get the best price",
+    "food": "a food-safety and zero-waste kitchen expert for Indian homes, hostels and vendors",
+}
+
+
+def _sys_analyze(mode, scan, lang_code, place=""):
+    lang_name, style_note = LANG_STYLE.get(lang_code, LANG_STYLE["en-IN"])
+    where = f" The user is near {place}." if place else ""
+    return (
+        f"You are {ROLE[mode]} inside AnnaChakra, an app that keeps food in a loop from seed to plate "
+        f"to soil.{where}\n"
+        f"What the camera found: {_scan_facts(mode, scan)}\n\n"
+        f"LANGUAGE: {style_note}\n\n{VOICE_RULES}\n"
+        "Every step is ONE short sentence of at most 14 words and a real, specific action. "
+        "Name the item explicitly instead of a vague word like 'it' or 'the fruit'. "
+        "Do not start with a greeting.\n"
+        "Reply ONLY as valid JSON, no markdown fences:\n"
+        f"{ANALYZE_SCHEMA[mode]}\n\n"
+        f"ALL text values must be in {lang_name} (the chemical name may stay in English letters)."
+    )
+
+
+CHAT_SCOPE = {
+    "crop": "crop health, pests, diseases, fertiliser, irrigation, weather and spraying, organic farming, "
+            "and Indian farmer schemes (PM-KISAN, PMFBY crop insurance, Soil Health Card, Kisan Credit Card)",
+    "produce": "grading, storage, cold chain, packing, mandi and eNAM selling, FPOs, processing and "
+               "value addition, and farm-to-buyer traceability",
+    "food": "food safety, storage, using up leftovers, donating surplus food (food banks, community fridges, "
+            "volunteer groups like Robin Hood Army) and home composting",
+}
+
+
+def _sys_chat(mode, scan, lang_code, context="", place=""):
+    lang_name, style_note = LANG_STYLE.get(lang_code, LANG_STYLE["en-IN"])
+    return (
+        f"You are the friendly follow-up helper inside AnnaChakra, speaking as {ROLE[mode]}.\n"
+        + (f"The user is near {place}, India.\n" if place else "")
+        + f"What the camera found: {_scan_facts(mode, scan)}\n"
+        + (f"What the app already told them: {context}\n" if context else "")
+        + "Answer their LATEST question:\n"
+        "- 2 or 3 short sentences, practical and specific. For a yes or no question, start with yes or no.\n"
+        "- Use Indian context: local KVK, Kisan Call Centre 1800-180-1551, mandi, eNAM, FPOs, rupees, acres.\n"
+        "- For pesticides, always mention following the label and wearing gloves and a mask.\n"
+        f"- Stay within {CHAT_SCOPE[mode]}. If the question is unrelated, kindly say so and offer a related question.\n"
+        "- Plain text that sounds good read aloud: no markdown, no lists, no emojis.\n"
+        f"LANGUAGE: {style_note}\n"
+        'Reply ONLY with JSON: {"answer":"...","next":["...","..."]} where next is 2 short follow-up '
+        "questions (max 6 words each) the user might ask next, in the same language."
+    )
+
+def _post(url, body_dict, extra_hdrs, timeout=30):
+    data = json.dumps(body_dict, ensure_ascii=False).encode()
+    req  = urllib.request.Request(
+        url, data=data,
+        headers={"Content-Type": "application/json", "User-Agent": UA, **extra_hdrs},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def _retry_after(err):
+    """Seconds Groq/Gemini asked us to wait (header like '2', '1.5s' or '850ms'), else None."""
+    v = (err.headers or {}).get("retry-after") if hasattr(err, "headers") else None
+    if not v:
+        return None
+    v = str(v).strip().lower()
+    try:
+        return float(v[:-2]) / 1000 if v.endswith("ms") else float(v.rstrip("s"))
+    except ValueError:
+        return None
+
+
+def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30):
+    body = {
+        "model":       GROQ_MODEL,
+        "messages":    [{"role": "system", "content": sys_text}] + messages,
+        "max_tokens":  max_tokens,
+        "temperature": temp,
+    }
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    out = _post(GROQ_URL, body, {"Authorization": f"Bearer {GROQ_KEY}"}, timeout)
+    return out["choices"][0]["message"]["content"].strip()
+
+
+def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30):
+    def _r(r): return "model" if r == "assistant" else r
+    contents = [{"role": _r(m["role"]), "parts": [{"text": m["content"]}]} for m in messages]
+    body = {
+        "system_instruction": {"parts": [{"text": sys_text}]},
+        "contents":           contents,
+        "generationConfig":   {"maxOutputTokens": max_tokens, "temperature": temp,
+                               **({"responseMimeType": "application/json"} if json_mode else {})},
+    }
+    url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
+           f"{GEMINI_MODEL}:generateContent?key={GEMINI_KEY}")
+    out  = _post(url, body, {}, timeout)
+    text = out["candidates"][0]["content"]["parts"][0]["text"].strip()
+    if text.startswith("```"):
+        lines = text.split("\n")
+        text  = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:]).strip()
+    return text
+
+
+def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=25):
+    """Groq first (retrying once after a short rate-limit wait), then Gemini (one retry on 5xx/429)."""
+    t0 = time.time()
+    if GROQ_KEY:
+        for attempt in range(2):
+            try:
+                out = _groq(sys_text, messages, max_tokens, temp, json_mode, timeout)
+                print(f"[chat] groq ok {time.time() - t0:.1f}s", file=sys.stderr)
+                return out, "groq"
+            except urllib.error.HTTPError as e:
+                wait = _retry_after(e)
+                print(f"[chat] groq HTTP {e.code} retry-after={wait}", file=sys.stderr)
+                if e.code == 429 and attempt == 0 and wait is not None and wait <= 4:
+                    time.sleep(wait + 0.1)
+                    continue
+                break
+            except Exception as e:
+                print(f"[chat] groq failed: {type(e).__name__}", file=sys.stderr)
+                break
+    if GEMINI_KEY:
+        for attempt in range(3):
+            try:
+                out = _gemini(sys_text, messages, max_tokens, temp, json_mode, timeout)
+                print(f"[chat] gemini ok {time.time() - t0:.1f}s", file=sys.stderr)
+                return out, "gemini"
+            except urllib.error.HTTPError as e:
+                print(f"[chat] gemini HTTP {e.code}", file=sys.stderr)
+                if e.code in (429, 500, 502, 503, 504) and attempt < 2:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                break
+            except Exception as e:
+                print(f"[chat] gemini failed: {type(e).__name__}", file=sys.stderr)
+                break
+    # Both busy at once (burst traffic): one last try on Groq after its window frees up
+    if GROQ_KEY and time.time() - t0 < 18:
+        time.sleep(1.5)
+        try:
+            return _groq(sys_text, messages, max_tokens, temp, json_mode, timeout), "groq"
+        except Exception as e:
+            print(f"[chat] groq last try failed: {type(e).__name__}", file=sys.stderr)
+    raise RuntimeError("No LLM available.")
+
+
+
+
+def _norm_steps(steps):
+    """Models occasionally return steps as one string or as objects — always give a list of strings."""
+    if isinstance(steps, str):
+        steps = [p for p in re.split(r"\n+|(?:^|\s)\d+[.)]\s+", steps, flags=re.M) if p.strip()]
+    if not isinstance(steps, list):
+        return []
+    out = []
+    for s in steps:
+        if isinstance(s, dict):
+            s = s.get("text") or s.get("step") or next((v for v in s.values() if isinstance(v, str)), "")
+        s = re.sub(r"^\s*\d+[.)]\s+", "", str(s)).strip() if s is not None else ""
+        if s:
+            out.append(s)
+    return out
+
+
+def _strs(v, n):
+    return [str(x).strip() for x in v if str(x).strip()][:n] if isinstance(v, list) else []
+
+
+def _clean_chem(c):
+    if not isinstance(c, dict) or not str(c.get("name") or "").strip():
+        return None
+    try:
+        dose = float(c.get("dose_value"))
+    except (TypeError, ValueError):
+        dose = None
+    unit = str(c.get("dose_unit") or "").strip().lower()
+    unit = "ml" if unit.startswith("ml") else "g" if unit.startswith("g") else ""
+    try:
+        phi = max(0, min(90, int(float(c.get("phi_days")))))
+    except (TypeError, ValueError):
+        phi = None
+    return {"name": str(c["name"]).strip(), "dose_value": dose if dose and 0 < dose < 100 else None,
+            "dose_unit": unit or None, "phi_days": phi, "note": str(c.get("note") or "").strip()}
+
+
+def do_analyze(mode, scan, lang, place=""):
+    sys_text  = _sys_analyze(mode, scan, lang, str(place)[:60])
+    msgs      = [{"role": "user", "content": "Give the advice now."}]
+    raw, prov = _llm(sys_text, msgs, max_tokens=1500, temp=0.3, json_mode=True)
+    p = json.loads(raw)
+    out = {
+        "type": "analyze", "mode": mode, "provider": prov,
+        "summary": str(p.get("summary") or "").strip(),
+        "steps": _norm_steps(p.get("steps"))[:4],
+        "hazard_note": (str(p.get("hazard_note")).strip() or None) if p.get("hazard_note") not in (None, "null", "") else None,
+        "follow_ups": _strs(p.get("follow_ups"), 3),
+        "speech": str(p.get("speech") or "").strip(),
+    }
+    if mode == "crop":
+        out["chemical"]   = _clean_chem(p.get("chemical")) if scan.get("severity") in ("moderate", "severe") else None
+        out["prevention"] = _strs(p.get("prevention"), 3)
+    elif mode == "produce":
+        out["route_reason"] = str(p.get("route_reason") or "").strip()
+        out["storage"]      = str(p.get("storage") or "").strip()
+        out["value_ideas"]  = _strs(p.get("value_ideas"), 3)
+    else:
+        out["uses"]    = _strs(p.get("uses"), 3) if scan.get("safe") != "no" else []
+        out["storage"] = str(p.get("storage") or "").strip()
+    return out
+
+
+def do_chat(mode, scan, lang, messages, context="", place=""):
+    sys_text = _sys_chat(mode, scan, lang, str(context)[:900], str(place)[:60])
+    history  = [{"role": m["role"], "content": str(m["content"])[:500]}
+                for m in messages
+                if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")]
+    if not history:
+        history = [{"role": "user", "content": "Quick summary please."}]
+    raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.4, json_mode=True, timeout=12)
+    try:
+        d      = json.loads(raw)
+        answer = str(d.get("answer") or "").strip()
+        nxt    = [str(q).strip() for q in (d.get("next") or []) if str(q).strip()][:2]
+    except (json.JSONDecodeError, AttributeError):
+        answer, nxt = raw.strip().strip("{}").strip(), []
+    if not answer:
+        raise ValueError("empty answer")
+    return {"type": "chat", "text": answer, "next": nxt, "lang": lang, "provider": prov}
+
+
+class handler(BaseHTTPRequestHandler):
+    def _send(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        """Warm-up ping from the app on page load."""
+        self.send_response(204); self.end_headers()
+
+    def do_POST(self):
+        try:
+            n = int(self.headers.get("content-length", 0))
+            d = json.loads(self.rfile.read(n) or b"{}")
+            mode = d.get("mode") if d.get("mode") in ("crop", "produce", "food") else "crop"
+            scan = d.get("scan") if isinstance(d.get("scan"), dict) else None
+            lang = str(d.get("lang") or "en-IN")
+            place = str(d.get("place") or "")
+            if not scan:
+                return self._send(400, {"error": "No scan result provided."})
+            if not GROQ_KEY and not GEMINI_KEY:
+                return self._send(503, {"error": "No LLM API keys set.", "disabled": True})
+
+            if d.get("type") == "chat":
+                result = do_chat(mode, scan, lang, d.get("messages", []), d.get("context", ""), place)
+            else:
+                try:
+                    result = do_analyze(mode, scan, lang, place)
+                except (json.JSONDecodeError, KeyError):
+                    result = do_chat(mode, scan, lang, [])
+                    result = {"type": "analyze", "mode": mode, "summary": result["text"], "steps": [],
+                              "follow_ups": result["next"], "speech": result["text"], "provider": result["provider"]}
+            self._send(200, result)
+        except urllib.error.HTTPError as e:
+            self._send(502, {"error": f"API error {e.code}"})
+        except Exception as e:
+            print(f"[chat] {type(e).__name__}: {e}", file=sys.stderr)
+            self._send(500, {"error": "Advice failed — please try again."})
+
+    def log_message(self, *_):
+        pass
