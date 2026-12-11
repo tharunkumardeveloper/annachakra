@@ -55,7 +55,9 @@ A small signed record (HMAC-SHA256) of the crop, farm, harvest date, AI grade an
 - **The whole loop in one app.** Others stop at diagnosis, or at a marketplace, or at food waste.
 - **Voice first, in 11 languages, both ways.** The UI, the answers, read-aloud (Sarvam Bulbul) and **ask-by-voice** (Sarvam Saarika).
 - **Decisions, not data.** "Don't spray now, rain in 3 hours. Next window: tomorrow 6 am – 6 pm", and "37.5 g per 15 L tank, 14 tanks per acre".
-- **Never a dead end.** Groq vision → Gemini → **our own offline ONNX model** (EfficientNetV2-S, trained on Kaggle, 95.5 % test accuracy).
+- **Double-checked by two AI models.** Groq and Gemini look at every photo in parallel. When they agree the result says so; when they don't, the app shows the second opinion instead of hiding it.
+- **Live mandi prices.** Harvest Grade shows today's Agmarknet wholesale rates (Govt. of India, data.gov.in) for the graded item in the farmer's state, with the best-paying market, and the chat quotes only those real numbers.
+- **Never a dead end.** If one AI service is busy the other answers, and the Food lens still works on **our own offline ONNX model** (EfficientNetV2-S, trained on Kaggle, 95.5 % test accuracy).
 - **Built on India's own institutions.** Each lens shows the body that governs it: ICAR/KVK, IMD, CIB&RC, the National Pest Surveillance System, the Kisan Call Centre, AGMARK, eNAM, APEDA, FSSAI and SBM. Built for every state, not one region.
 
 ## How it works

@@ -11,6 +11,7 @@ The whole app (frontend and API) runs on **Vercel**. The React build sits pre-bu
 | `SARVAM_API_KEY` | https://dashboard.sarvam.ai → **API Keys** | Voice: answers read aloud (Bulbul) + ask-by-voice (Saarika) in 11 languages | **Yes**, for voice |
 | `PASSPORT_SECRET` | Make one up: any long random string (e.g. run `python -c "import secrets;print(secrets.token_hex(32))"`) | Signs Farm Passport QR codes | **Yes** (keep it secret and never change it, or old QRs stop verifying) |
 | `SARVAM_API_KEY_FALLBACK` | A second Sarvam account | Used if the first runs out of credits | Optional |
+| `DATA_GOV_API_KEY` | https://data.gov.in → sign up → My Account → API key | Live Agmarknet mandi prices (more than 10 markets per lookup) | Optional (a public sample key is used otherwise) |
 
 Model settings: copy these values as they are.
 
@@ -19,6 +20,7 @@ Model settings: copy these values as they are.
 | `GROQ_MODEL` | `qwen/qwen3.8-27b` |
 | `GROQ_VISION_MODEL` | `qwen/qwen3.8-27b` |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+| `GEMINI_REVIEW_MODEL` | `gemini-3.5-flash-lite` (second opinion on every photo) |
 | `SARVAM_MODEL` | `bulbul:v3` |
 | `SARVAM_SPEAKER` | `shubh` |
 | `SARVAM_STT_MODEL` | `saarika:v2.5` |
