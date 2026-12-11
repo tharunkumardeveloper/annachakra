@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { STATUS, MODE, GRADE, SEVERITY } from '../constants.js'
 import { useT } from '../i18n.js'
+import { AlertTriangle, BadgeCheck, ScanSearch } from 'lucide-react'
+import { LENS_ICON, STATUS_ICON, Tile } from '../icons.jsx'
 
 const isImage = (f) => f && (f.type?.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || ''))
 
@@ -78,13 +80,9 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
           <motion.div
             animate={drag ? { scale: 1.12 } : { scale: [1, 1.05, 1] }}
             transition={drag ? { type: 'spring', damping: 12 } : { repeat: Infinity, duration: 2.6, ease: 'easeInOut' }}
-            style={{
-              width: 76, height: 76, borderRadius: 24, position: 'relative',
-              background: `linear-gradient(135deg, ${m.color}, ${m.color}aa)`, display: 'grid', placeItems: 'center',
-              boxShadow: `0 10px 40px ${m.color}55, inset 0 1px 0 rgba(255,255,255,.25)`, fontSize: 36,
-            }}
+            style={{ position: 'relative', borderRadius: 22, boxShadow: `0 10px 36px ${m.color}33` }}
           >
-            <span aria-hidden>{m.emoji}</span>
+            <Tile icon={LENS_ICON[m.id]} color={m.color} size={72} />
           </motion.div>
           <div style={{ position: 'relative' }}>
             <p style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 19, letterSpacing: '-.02em', color: 'var(--tx)' }}>
@@ -164,7 +162,8 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                 transition={{ type: 'spring', damping: 22, stiffness: 280, delay: .05 }}
                 className="result-strip"
                 style={{
-                  background: `linear-gradient(135deg, ${binInfo.color}f0, ${binInfo.color}b0)`,
+                  background: `linear-gradient(135deg, color-mix(in srgb, ${binInfo.color} 30%, #0c1410), color-mix(in srgb, ${binInfo.color} 12%, #0c1410))`,
+                  borderTop: `1px solid color-mix(in srgb, ${binInfo.color} 55%, transparent)`,
                   padding: '14px 16px 14px',
                   display: 'flex', alignItems: 'flex-start', gap: 14,
                 }}
@@ -172,16 +171,15 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                 <motion.div className="result-emoji"
                   initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
                   transition={{ delay: .15, type: 'spring', damping: 14 }}
-                  style={{ fontSize: 44, lineHeight: 1, flexShrink: 0, filter: 'drop-shadow(0 3px 10px rgba(0,0,0,.35))' }}
+                  style={{ flexShrink: 0 }}
                 >
-                  {clsData.status?.emoji}
+                  <Tile icon={STATUS_ICON[clsData.status?.type] || STATUS_ICON.watch} color={binInfo.color} size={46} solid />
                 </motion.div>
 
                 <div style={{ flex: 1, minWidth: 0, color: '#fff' }}>
                   <div className="result-name" style={{
                     fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 21,
-                    letterSpacing: '-.025em', textTransform: 'capitalize',
-                    textShadow: '0 1px 10px rgba(0,0,0,.3)',
+                    letterSpacing: '-.02em', textTransform: 'capitalize',
                     wordBreak: 'break-word',
                   }}>
                     {title(clsData)}
@@ -211,7 +209,17 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                         borderRadius: 999, padding: '3px 10px', fontSize: 10, fontWeight: 700,
                         letterSpacing: '.04em', textTransform: 'uppercase',
                       }}>
-                        ⚠ Can spread
+                        <AlertTriangle size={11} /> Can spread
+                      </div>
+                    )}
+                    {clsData.verify?.agree && (
+                      <div className="verify-pill" title={`Checked by ${clsData.verify.models.join(' and ')}`}>
+                        <BadgeCheck size={12} /> {t('agree_2')}
+                      </div>
+                    )}
+                    {clsData.verify && !clsData.verify.agree && (
+                      <div className="verify-pill warn" title={`${clsData.verify.models[1]} thinks: ${clsData.verify.other}`}>
+                        <ScanSearch size={12} /> {t('second_opinion')}: {clsData.verify.other}
                       </div>
                     )}
                   </div>

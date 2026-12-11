@@ -1,6 +1,7 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { Languages, QrCode, CloudSun, WifiOff } from 'lucide-react'
+import { Languages, QrCode, CloudSun, ShieldCheck, IndianRupee } from 'lucide-react'
+import { LENS_ICON, Tile } from '../icons.jsx'
 import { MODES, LANGUAGES } from '../constants.js'
 import WeatherCard from './WeatherCard.jsx'
 import { useT } from '../i18n.js'
@@ -13,8 +14,8 @@ const fade = (i) => ({
 const EXTRAS = [
   { Icon: CloudSun,  t: 'Spray window',   d: 'Weather turned into “spray now” or “wait”' },
   { Icon: QrCode,    t: 'Farm Passport',  d: 'Tamper-proof QR from farm to shelf' },
-  { Icon: Languages, t: '11 languages',   d: 'Every answer spoken aloud' },
-  { Icon: WifiOff,   t: 'Never stuck',    d: 'Groq → Gemini → our offline model' },
+  { Icon: IndianRupee, t: 'Live mandi prices', d: 'Today’s Agmarknet rates for your state' },
+  { Icon: ShieldCheck, t: 'Double-checked', d: 'Two AI models review every photo' },
 ]
 
 // Home screen: the loop, the lenses, and today's spray forecast
@@ -40,7 +41,7 @@ export default function HowItWorks({ mode, onMode, place, onPlace }) {
         {MODES.map((m, i) => (
           <motion.button key={m.id} {...fade(i + 1)} onClick={() => onMode(m.id)}
             className={`card lift loop-card${mode === m.id ? ' on' : ''}`} style={{ '--mc': m.color }}>
-            <div className="loop-top"><span className="loop-emoji">{m.emoji}</span><span className="loop-step">{t(`loop_${m.id}`)}</span></div>
+            <div className="loop-top"><Tile icon={LENS_ICON[m.id]} color={m.color} size={34} /><span className="loop-step">{t(`loop_${m.id}`)}</span></div>
             <div className="loop-name">{t(m.id)}</div>
             <div className="loop-who">{m.who}</div>
           </motion.button>

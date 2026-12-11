@@ -1,7 +1,7 @@
 import React, { useRef, useCallback, useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { STATUS, MODE } from './constants.js'
-import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp } from './api.js'
+import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp, priceFacts } from './api.js'
 import { player, buildScript, stepsScript } from './speech.js'
 import { useStore } from './useStore.js'
 import { LangCtx } from './i18n.js'
@@ -265,7 +265,8 @@ function App() {
     setChatLoading(true)
     try {
       const a = store.anaData || {}
-      const context = [a.summary, ...(Array.isArray(a.steps) ? a.steps : []), a.chemical?.name, a.route_reason].filter(Boolean).join(' ')
+      const prices = store.clsData?.mode !== 'food' ? await priceFacts(store.clsData?.item || store.clsData?.crop || '', placeName) : ''
+      const context = [prices, a.summary, ...(Array.isArray(a.steps) ? a.steps : []), a.chemical?.name, a.route_reason].filter(Boolean).join(' ')
       const r = await apiChat(store.clsData.mode, store.clsData, store.lang.code,
         [...base, userMsg].filter(m => !m.failed).map(({ role, content }) => ({ role, content })), context, placeName)
       store.bumpUsage('chat')

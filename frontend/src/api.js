@@ -38,6 +38,28 @@ export const weather = async (lat, lon) => {
 }
 
 // Farm Passport — signed, database-free trace record
+const priceCache = new Map()
+export const getPrices = (item, state = '', district = '') => {
+  const q = new URLSearchParams({ item, state, district }).toString()
+  if (!priceCache.has(q)) {
+    priceCache.set(q, fetch(`/api/prices?${q}`).then(r => { if (!r.ok) throw new Error('prices'); return r.json() })
+      .catch(e => { priceCache.delete(q); throw e }))
+  }
+  return priceCache.get(q)
+}
+
+// One line of facts for the chat, so answers about price quote real numbers
+export const priceFacts = async (item, placeName = '') => {
+  const parts = String(placeName).split(',').map(s => s.trim()).filter(Boolean)
+  try {
+    const d = await getPrices(item, parts.length ? parts[parts.length - 1] : '', parts.length > 1 ? parts[0] : '')
+    if (!d?.found) return ''
+    const kg = (q) => `Rs ${(q / 100).toFixed(1)}/kg`
+    const list = d.markets.slice(0, 4).map(m => `${m.market} (${m.district}) ${kg(m.modal)}`).join('; ')
+    return `Today's Agmarknet wholesale prices for ${d.commodity}${d.state ? ` in ${d.state}` : ' in India'} (${d.date}): typical ${kg(d.median)}; ${list}.`
+  } catch { return '' }
+}
+
 export const issuePassport = (data) => post('/api/passport', { action: 'issue', data })
 export const appendPassport = (token, event) => post('/api/passport', { action: 'append', token, event })
 export const verifyPassport = async (token) => {

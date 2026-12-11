@@ -4,6 +4,7 @@ import { ScanLine, ShieldCheck, Scale, QrCode } from 'lucide-react'
 
 // Personal impact, kept on the device: what the loop has saved so far
 export default function ImpactBar({ impact, savedNow }) {
+  if (!impact.scans && !savedNow) return null      // nothing to show yet: no row of zeros
   const pills = [
     { I: ScanLine,    v: impact.scans,      l: 'scans',     c: 'var(--tx2)' },
     { I: ShieldCheck, v: impact.caught,     l: 'caught',    c: '#22c55e' },

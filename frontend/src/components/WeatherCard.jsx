@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { CloudSun, MapPin, Wind, Droplets, Thermometer, LocateFixed } from 'lucide-react'
+import { CloudSun, MapPin, Wind, Droplets, Thermometer, LocateFixed, CheckCircle2, Hourglass } from 'lucide-react'
 import { weather as apiWeather } from '../api.js'
 import Dots from './Dots.jsx'
 import { useT } from '../i18n.js'
@@ -77,7 +77,7 @@ export default function WeatherCard({ place, onPlace, compact = false }) {
       {w && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className={`spray ${w.spray.ok_now ? 'ok' : 'wait'}`}>
-            <div className="spray-big">{w.spray.ok_now ? `✅ ${t('spray_ok')}` : `⏳ ${t('spray_wait')}`}</div>
+            <div className="spray-big">{w.spray.ok_now ? <CheckCircle2 size={17} /> : <Hourglass size={17} />}<span>{w.spray.ok_now ? t('spray_ok') : t('spray_wait')}</span></div>
             <div className="spray-sub">
               {w.spray.ok_now ? 'Calm, dry and daylight — go ahead.' : `Because ${w.spray.reason}.`}
               {!w.spray.ok_now && w.spray.window && <> {t('next_window')}: <b>{span(w.spray.window.start, w.spray.window.end)}</b></>}

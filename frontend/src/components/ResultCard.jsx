@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Volume2, Square, AlertTriangle, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
-  PackageCheck, Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun,
+  PackageCheck, Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun, Thermometer, Snowflake, IndianRupee,
 } from 'lucide-react'
 import { STATUS, SEVERITY, GRADE, PRODUCE_ROUTES, FOOD_ROUTES, HELPLINES } from '../constants.js'
 import WeatherCard from './WeatherCard.jsx'
 import Authorities from './Authorities.jsx'
 import { useT } from '../i18n.js'
+import { ROUTE_ICON, STATUS_ICON, Tile } from '../icons.jsx'
+import MandiPrices from './MandiPrices.jsx'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }
@@ -116,10 +118,10 @@ function Quality({ cls }) {
         </div>
       </div>
       <div className="shelf">
-        <div><span>🌡️ {t('room_temp')}</span><div className="bar"><motion.i initial={{ width: 0 }} animate={{ width: `${(cls.shelf_ambient / max) * 100}%` }} style={{ background: '#f97316' }} /></div><b>{cls.shelf_ambient} d</b></div>
-        <div><span>❄️ {t('cool_store')}</span><div className="bar"><motion.i initial={{ width: 0 }} animate={{ width: `${(cls.shelf_cool / max) * 100}%` }} style={{ background: '#38bdf8' }} /></div><b>{cls.shelf_cool} d</b></div>
+        <div><span><Thermometer size={13} /> {t('room_temp')}</span><div className="bar"><motion.i initial={{ width: 0 }} animate={{ width: `${(cls.shelf_ambient / max) * 100}%` }} style={{ background: '#f97316' }} /></div><b>{cls.shelf_ambient} d</b></div>
+        <div><span><Snowflake size={13} /> {t('cool_store')}</span><div className="bar"><motion.i initial={{ width: 0 }} animate={{ width: `${(cls.shelf_cool / max) * 100}%` }} style={{ background: '#38bdf8' }} /></div><b>{cls.shelf_cool} d</b></div>
       </div>
-      {cls.defects?.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{cls.defects.map(d => <span key={d} className="chip">⚠ {d}</span>)}</div>}
+      {cls.defects?.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{cls.defects.map(d => <span key={d} className="chip">{d}</span>)}</div>}
     </div>
   )
 }
@@ -135,7 +137,7 @@ function Routes({ routes, pick, reason, title, extra }) {
           return (
             <div key={r.id} className={`route${on ? ' on' : ''}`}>
               <span className="route-n">{i + 1}</span>
-              <span className="route-e">{r.emoji}</span>
+              <Tile icon={ROUTE_ICON[r.id]} color={on ? 'var(--ac)' : 'var(--tx3)'} size={30} />
               <div style={{ minWidth: 0 }}>
                 <div className="route-l">{t(r.k)}{on && <em>{t('recommended')}</em>}</div>
                 <div className="route-s">{r.sub}</div>
@@ -144,7 +146,7 @@ function Routes({ routes, pick, reason, title, extra }) {
           )
         })}
       </div>
-      {reason && <p className="muted" style={{ marginTop: 10 }}>💡 {reason}</p>}
+      {reason && <p className="muted note"><Lightbulb size={14} /> <span>{reason}</span></p>}
       {extra}
     </div>
   )
@@ -175,7 +177,7 @@ function Safety({ cls }) {
           <div className="muted">{cls.safe === 'no' ? 'Keep it away from people and pets' : `About ${cls.days_left} day${cls.days_left === 1 ? '' : 's'} left in the fridge`} · <span style={{ textTransform: 'capitalize' }}>{String(cls.condition).replace('_', ' ')}</span></div>
         </div>
       </div>
-      {cls.spoilage_signs?.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{cls.spoilage_signs.map(d => <span key={d} className="chip">⚠ {d}</span>)}</div>}
+      {cls.spoilage_signs?.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{cls.spoilage_signs.map(d => <span key={d} className="chip">{d}</span>)}</div>}
     </div>
   )
 }
@@ -255,7 +257,7 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
   const today = (
     <div className="ana-main card" style={{ overflow: 'hidden' }}>
       <div style={{ padding: '14px 14px 0' }}>
-        <div className="chip-status" style={{ '--st': st.color }}>{st.emoji} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? (GRADE[cls.grade]?.label || 'Graded') : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
+        <div className="chip-status" style={{ '--st': st.color }}>{React.createElement(STATUS_ICON[cls.status?.type] || STATUS_ICON.watch, { size: 13 })} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? (GRADE[cls.grade]?.label || 'Graded') : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
         <p style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.55, marginTop: 8 }}>{ana.summary}</p>
       </div>
       {steps.length > 0 && <div style={{ padding: '12px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>}
@@ -302,13 +304,14 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
     ],
     produce: [
       { id: 'a', icon: <PackageCheck size={16} />, label: t('tab_quality'), body: <Quality cls={cls} /> },
-      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted" style={{ marginTop: 6 }}>❄️ {ana.storage}</p>} /> },
+      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} /> },
+      { id: 'p', icon: <IndianRupee size={16} />, label: t('tab_prices'), body: <MandiPrices item={cls.item} place={place} /> },
       ana.value_ideas?.length && { id: 'c', icon: <Lightbulb size={16} />, label: t('tab_ideas'), body: <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" /> },
       { id: 'd', icon: <QrCode size={16} />, label: t('tab_passport'), body: both(<PassportCTA onPassport={onPassport} />, <Authorities mode="produce" />) },
     ],
     food: [
       { id: 'a', icon: <ShieldCheck size={16} />, label: t('tab_safety'), body: <Safety cls={cls} /> },
-      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={ana.storage && <p className="muted" style={{ marginTop: 10 }}>❄️ {ana.storage}</p>} /> },
+      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} /> },
       ana.uses?.length && { id: 'c', icon: <Utensils size={16} />, label: t('tab_recipes'), body: <ListPanel icon={<Utensils size={14} />} title={t('use_it_up')} items={ana.uses} accent="#f97316" /> },
       { id: 'd', icon: <Recycle size={16} />, label: t('tab_loop'), body: both(<LoopCard onCrop={() => onSwitchMode('crop')} />, <Authorities mode="food" />) },
     ],

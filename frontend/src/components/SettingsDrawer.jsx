@@ -35,9 +35,9 @@ function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
           width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
           background: active ? 'var(--acg)' : 'var(--s3)',
           border: active ? '2px solid var(--ac)' : '1px solid var(--ln2)',
-          display: 'grid', placeItems: 'center', fontSize: 16,
+          display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, color: active ? 'var(--ac)' : 'var(--tx2)',
         }}>
-          {v.emoji}
+          {v.name.slice(0, 1)}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: active ? 'var(--ac)' : 'var(--tx)', lineHeight: 1.2 }}>{v.name}</div>

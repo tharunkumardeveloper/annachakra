@@ -1,6 +1,7 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { Volume2 } from 'lucide-react'
+import { Volume2, ScanSearch } from 'lucide-react'
+import { LENS_ICON, Tile } from '../icons.jsx'
 import { MODE } from '../constants.js'
 
 const WANT = { crop: 'a crop leaf or plant', produce: 'harvested fruits, vegetables or grain', food: 'food or leftovers' }
@@ -15,7 +16,7 @@ export default function NotTargetCard({ cls, onListen, onSwitch }) {
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
       className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, borderColor: 'rgba(139,92,246,.35)' }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-        <span style={{ fontSize: 30, lineHeight: 1 }}>{cls.status?.emoji || '🤔'}</span>
+        <Tile icon={ScanSearch} color="#a78bfa" size={40} />
         <div>
           <div className="eyebrow" style={{ color: '#a78bfa', marginBottom: 4 }}>{MODE[cls.mode]?.name} needs {want}</div>
           <p style={{ fontSize: 14.5, lineHeight: 1.6, color: 'var(--tx)' }}>{msg}</p>
@@ -25,7 +26,7 @@ export default function NotTargetCard({ cls, onListen, onSwitch }) {
         <button onClick={() => onListen(msg)} className="btn btn-ghost btn-sm"><Volume2 size={16} /> Listen</button>
         {better && better !== cls.mode && (
           <button onClick={() => onSwitch(better)} className="btn btn-primary btn-sm" style={{ flex: 'none' }}>
-            {MODE[better].emoji} Try {MODE[better].name} instead
+            {React.createElement(LENS_ICON[better], { size: 16 })} Try {MODE[better].name} instead
           </button>
         )}
       </div>

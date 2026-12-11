@@ -2,6 +2,7 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import { Clock, Trash2 } from 'lucide-react'
 import { STATUS, MODE } from '../constants.js'
+import { LENS_ICON, Tile } from '../icons.jsx'
 
 export default function ScanHistory({ log, onClear }) {
   if (!log || log.length === 0) return null
@@ -21,7 +22,7 @@ export default function ScanHistory({ log, onClear }) {
               className="hist" style={{ borderColor: `${st.color}55` }}>
               <div className="hist-img">
                 <img src={e.img64} alt="" />
-                <span>{MODE[e.mode]?.emoji}</span>
+                <Tile icon={LENS_ICON[e.mode]} color={MODE[e.mode]?.color} size={22} solid />
               </div>
               <div className="hist-l">{e.label}</div>
             </motion.div>
