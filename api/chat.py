@@ -212,7 +212,7 @@ def _sys_chat(mode, scan, lang_code, context="", place=""):
     lang_name, style_note = LANG_STYLE.get(lang_code, LANG_STYLE["en-IN"])
     return (
         f"You are the friendly follow-up helper inside AnnaChakra, speaking as {ROLE[mode]}.\n"
-        + (f"The user is near {place}, India.\n" if place else "")
+        + (f"The user is near {place}, India. Adapt to that state's crops, the current season (kharif, rabi or zaid), local mandis and state schemes.\n" if place else "Do not assume any one state; give advice that works across India.\n")
         + f"What the camera found: {_scan_facts(mode, scan)}\n"
         + (f"What the app already told them: {context}\n" if context else "")
         + "Answer their LATEST question:\n"
@@ -366,12 +366,23 @@ def _clean_chem(c):
 def do_analyze(mode, scan, lang, place=""):
     sys_text  = _sys_analyze(mode, scan, lang, str(place)[:60])
     msgs      = [{"role": "user", "content": "Give the advice now."}]
-    raw, prov = _llm(sys_text, msgs, max_tokens=1500, temp=0.3, json_mode=True)
-    p = json.loads(raw)
+    def ask():
+        raw, prov = _llm(sys_text, msgs, max_tokens=1500, temp=0.3, json_mode=True)
+        p = json.loads(raw)
+        steps = _norm_steps(p.get("steps") or p.get("actions") or p.get("do_today") or p.get("todo"))
+        return p, prov, steps
+    p, prov, steps = ask()
+    if not steps:  # the model sometimes drops the step list; one more try is cheap
+        try:
+            p2, prov2, steps2 = ask()
+            if steps2:
+                p, prov, steps = p2, prov2, steps2
+        except Exception:
+            pass
     out = {
         "type": "analyze", "mode": mode, "provider": prov,
         "summary": str(p.get("summary") or "").strip(),
-        "steps": _norm_steps(p.get("steps"))[:4],
+        "steps": steps[:4],
         "hazard_note": (str(p.get("hazard_note")).strip() or None) if p.get("hazard_note") not in (None, "null", "") else None,
         "follow_ups": _strs(p.get("follow_ups"), 3),
         "speech": str(p.get("speech") or "").strip(),
