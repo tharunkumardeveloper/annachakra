@@ -8,7 +8,7 @@ export default function Authorities({ mode }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const list = BODIES[mode] || []
-  const shown = open ? list : list.slice(0, 2)
+  const shown = open ? list : list.slice(0, 1)
   return (
     <div className="panel">
       <div className="panel-h"><Landmark size={14} /> {t('governs')}</div>
@@ -24,9 +24,9 @@ export default function Authorities({ mode }) {
           </a>
         ))}
       </div>
-      {list.length > 2 && (
+      {list.length > 1 && (
         <button className="mini-btn" style={{ marginTop: 8 }} onClick={() => setOpen(o => !o)}>
-          <ChevronDown size={11} style={{ transform: open ? 'rotate(180deg)' : 'none' }} /> {open ? 'Show less' : `+${list.length - 2} more`}
+          <ChevronDown size={11} style={{ transform: open ? 'rotate(180deg)' : 'none' }} /> {open ? 'Show less' : `+${list.length - 1} more`}
         </button>
       )}
       <p className="fine">Independent project — not affiliated with or endorsed by these bodies.</p>

@@ -30,6 +30,8 @@ export const EN = {
   read_aloud: 'Read it aloud', stop_reading: 'Stop reading',
   ask_followup: 'Ask a follow-up', ask_placeholder: 'Type or tap the mic to ask…', hold_to_speak: 'Tap to speak', listening: 'Listening… tap to stop',
   share_whatsapp: 'Share on WhatsApp', governs: 'Who governs this in India',
+  tab_today: 'Today', tab_diagnosis: 'Diagnosis', tab_spray: 'Spray & dose', tab_quality: 'Quality', tab_safety: 'Safety', tab_next: 'Next move', tab_ask: 'Ask',
+  tab_weather: 'Weather', tab_dose: 'Dose', tab_prevent: 'Prevent', tab_help: 'Help', tab_ideas: 'Earn more', tab_passport: 'Passport', tab_recipes: 'Recipes', tab_loop: 'Back to soil',
   r_sell_now: 'Sell fresh today', r_store_cool: 'Store cool, sell later', r_process: 'Process & add value',
   r_donate: 'Donate', r_compost: 'Compost → back to soil',
   r_eat: 'Eat it today', r_repurpose: 'Cook it into something new', r_share: 'Share or donate', r_discard: 'Discard safely',

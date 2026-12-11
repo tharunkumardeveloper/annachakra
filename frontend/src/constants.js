@@ -151,7 +151,8 @@ export const BODIES = {
     { logo: '/bodies/icar.svg', name: 'ICAR · Krishi Vigyan Kendras', role: 'Runs 700+ district KVKs that diagnose crop problems and advise farmers in the field.', how: 'Our advice follows KVK practice: cultural & organic first, chemicals last.', url: 'https://icar.org.in' },
     { logo: '/bodies/imd.png', name: 'India Meteorological Dept (IMD)', role: 'Issues district agromet advisories (Gramin Krishi Mausam Sewa) on when to spray and sow.', how: 'Our spray window applies the same rules: no rain, low wind, daylight.', url: 'https://mausam.imd.gov.in' },
     { logo: null, mark: 'CIB&RC', name: 'Central Insecticides Board (CIB&RC, PPQS)', role: 'Registers every pesticide and fixes its label dose and pre-harvest waiting period.', how: 'We suggest only registered generic actives and show the waiting period.', url: 'https://ppqs.gov.in' },
-    { logo: '/bodies/tnau.png', name: 'Tamil Nadu Agricultural University', role: 'TNAU Agritech portal: crop-protection guides for Tamil Nadu crops.', how: 'Crop-specific advice uses state-university style recommendations.', url: 'https://agritech.tnau.ac.in' },
+    { logo: null, mark: 'NPSS', name: 'National Pest Surveillance System', role: 'Govt. of India (DPPQS) AI app for pest detection and expert advice, nationwide.', how: 'Our district-level disease reports can feed the same early-warning loop.', url: 'https://ppqs.gov.in' },
+    { logo: null, mark: 'KCC', name: 'Kisan Call Centre · 1800-180-1551', role: 'Free expert helpline in 22 languages, every state, 6 am – 10 pm.', how: 'One tap from every diagnosis when you want a human expert.', url: 'https://mkisan.gov.in' },
   ],
   produce: [
     { logo: '/bodies/agmark.png', name: 'AGMARK · Directorate of Marketing & Inspection', role: 'Sets national grade standards for fruits, vegetables and grains.', how: 'Our A/B/C grade is an AGMARK-style guide, not an official certificate.', url: 'https://dmi.gov.in' },

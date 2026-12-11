@@ -1,9 +1,10 @@
 import React from 'react'
 import { Settings } from 'lucide-react'
 import LanguagePicker from './LanguagePicker.jsx'
+import { motion } from 'framer-motion'
 import Logo from './Logo.jsx'
 
-export default function Header({ lang, onLangChange, onSettingsOpen }) {
+export default function Header({ lang, onLangChange, onSettingsOpen, logoReady = true }) {
   return (
     <header style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -15,7 +16,15 @@ export default function Header({ lang, onLangChange, onSettingsOpen }) {
     }}>
       {/* Brand */}
       <a href="/" aria-label="AnnaChakra home" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: 'inherit', minWidth: 0 }}>
-        <Logo size={36} style={{ flex: 'none', filter: 'drop-shadow(0 4px 14px rgba(34,197,94,.35))' }} />
+        {/* Receives the logo from the intro animation (shared layoutId) */}
+        <span style={{ width: 36, height: 36, flex: 'none', display: 'inline-flex' }}>
+          {logoReady && (
+            <motion.span layoutId="brand-logo" transition={{ type: 'spring', damping: 26, stiffness: 220 }}
+              style={{ width: 36, height: 36, display: 'inline-flex', filter: 'drop-shadow(0 4px 14px rgba(34,197,94,.35))' }}>
+              <Logo size="100%" />
+            </motion.span>
+          )}
+        </span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span>
           <span className="desktop-only" style={{ fontSize: 11, color: 'var(--tx3)', fontWeight: 500, lineHeight: 1 }}>

@@ -313,7 +313,7 @@ function App() {
         {showIntro && <Splash key="splash" onDone={() => { setShowIntro(false); try { sessionStorage.setItem('ac-intro', '1') } catch {} }} />}
       </AnimatePresence>
 
-      <Header lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
+      <Header logoReady={!showIntro} lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
 
       <main className={`app-main${['classifying', 'analysing', 'result'].includes(store.phase) ? ' has-result' : ''}`}>
         <section className="col-capture" aria-label="Photo">
@@ -324,7 +324,7 @@ function App() {
           <div className="desktop-only"><BottomBar {...barProps} /></div>
         </section>
 
-        <section className="col-results" aria-label="Result" aria-live="polite">
+        <section className={`col-results${store.anaData && store.clsData?.is_target ? ' is-paged' : ''}`} aria-label="Result" aria-live="polite">
           <AnimatePresence>
             {store.error && (
               <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="alert" className="err">{store.error}</motion.div>
@@ -351,7 +351,7 @@ function App() {
 
           <AnimatePresence>
             {store.anaData && store.clsData?.is_target && (
-              <motion.div key="ana" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <motion.div key="ana" className="ana-wrap" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
                 <ResultCard
                   ana={store.anaData} cls={store.clsData}
                   speaking={store.speaking} onReadAloud={handleReadAloud} onStop={store.stopSpeaking}
@@ -375,7 +375,7 @@ function App() {
             </>
           )}
 
-          <Footer />
+          <div className="desktop-only"><Footer /></div>
         </section>
       </main>
 

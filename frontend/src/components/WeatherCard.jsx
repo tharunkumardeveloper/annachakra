@@ -57,7 +57,7 @@ export default function WeatherCard({ place, onPlace, compact = false }) {
   }, [onPlace])
 
   return (
-    <div className="panel">
+    <div className={`panel${compact ? ' wx-compact' : ''}`}>
       <div className="panel-h"><CloudSun size={14} /> {t('spray_weather')}
         {place && <span className="panel-h-right"><MapPin size={11} /> {place.name}</span>}
       </div>

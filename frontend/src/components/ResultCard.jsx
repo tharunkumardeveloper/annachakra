@@ -1,8 +1,8 @@
-import React, { useState } from 'react'
-import { motion } from 'framer-motion'
+import React, { useState, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   Volume2, Square, AlertTriangle, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
-  PackageCheck, Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2,
+  PackageCheck, Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun,
 } from 'lucide-react'
 import { STATUS, SEVERITY, GRADE, PRODUCE_ROUTES, FOOD_ROUTES, HELPLINES } from '../constants.js'
 import WeatherCard from './WeatherCard.jsx'
@@ -203,8 +203,48 @@ function shareText(cls, ana) {
 }
 
 // ── Shared shell ─────────────────────────────────────────────────────────────
+// Wide screens show "Today" + chat in the middle column and tab the rest on the right;
+// everything narrower gets one swipeable pager, so no screen needs a long scroll.
+function useWide() {
+  const q = '(min-width: 1280px) and (min-height: 800px)'
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia(q); const on = () => setWide(m.matches)
+    m.addEventListener('change', on); return () => m.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+function Pager({ panels, tab, setTab }) {
+  const idx = Math.max(0, panels.findIndex(p => p.id === tab))
+  const go = (d) => { const n = panels[idx + d]; if (n) { haptic(8); setTab(n.id) } }
+  return (
+    <div className="pager">
+      <div className="pager-tabs" role="tablist">
+        {panels.map(p => (
+          <motion.button layout transition={{ type: 'spring', damping: 30, stiffness: 360 }} key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => setTab(p.id)}>
+            {p.id === panels[idx].id && <motion.span layoutId="pager-pill" className="pager-pill" transition={{ type: 'spring', damping: 28, stiffness: 340 }} />}
+            <span className="pager-ic">{p.icon}</span>{p.id === panels[idx].id && <motion.span className="pager-l" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>{p.label}</motion.span>}
+          </motion.button>
+        ))}
+      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={panels[idx].id} className="pager-body"
+          initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 }} transition={{ duration: 0.18 }}
+          drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={0.18}
+          onDragEnd={(_, info) => { if (info.offset.x < -70) go(1); else if (info.offset.x > 70) go(-1) }}>
+          {panels[idx].body}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  )
+}
+
 export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode }) {
   const t = useT()
+  const wide = useWide()
+  const [tab, setTab] = useState('today')
+  useEffect(() => { setTab(wide ? '' : 'today') }, [ana, wide])
   if (!ana || !cls) return null
   const mode  = cls.mode
   const st    = STATUS[cls.status?.type] || STATUS.watch
@@ -212,75 +252,80 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
   const logged = mode === 'crop' && ana.chemical && sprayLog?.some(e => e.what.startsWith(ana.chemical.name) && e.d === new Date().toISOString().slice(0, 10))
   const stepsTitle = mode === 'crop' ? t('do_today') : mode === 'produce' ? t('handle_right') : t('do_now')
 
-  return (
-    <motion.div variants={container} initial="hidden" animate="show" className="ana-grid">
-      <div className="ana-col">
-        <motion.div variants={item} className="ana-main card" style={{ overflow: 'hidden' }}>
-          <div style={{ padding: '14px 14px 0' }}>
-            <div className="chip-status" style={{ '--st': st.color }}>{st.emoji} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? (GRADE[cls.grade]?.label || 'Graded') : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
-            <p style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.55, marginTop: 8 }}>{ana.summary}</p>
+  const today = (
+    <div className="ana-main card" style={{ overflow: 'hidden' }}>
+      <div style={{ padding: '14px 14px 0' }}>
+        <div className="chip-status" style={{ '--st': st.color }}>{st.emoji} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? (GRADE[cls.grade]?.label || 'Graded') : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
+        <p style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.55, marginTop: 8 }}>{ana.summary}</p>
+      </div>
+      {steps.length > 0 && <div style={{ padding: '12px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>}
+      <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {steps.map((s, i) => (
+          <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+            <div className="step-n" style={{ background: `linear-gradient(135deg, ${st.color}, ${st.color}bb)`, boxShadow: `0 2px 8px ${st.glow}` }}>{i + 1}</div>
+            <div style={{ fontSize: 13.5, color: 'var(--tx)', lineHeight: 1.55, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
           </div>
-          <div style={{ padding: '14px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>
-          <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 9 }}>
-            {steps.map((s, i) => (
-              <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <div className="step-n" style={{ background: `linear-gradient(135deg, ${st.color}, ${st.color}bb)`, boxShadow: `0 2px 8px ${st.glow}` }}>{i + 1}</div>
-                <div style={{ fontSize: 13.5, color: 'var(--tx)', lineHeight: 1.6, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
-              </div>
-            ))}
-          </div>
-          {ana.hazard_note && (
-            <div className="hazard"><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} /><div>{ana.hazard_note}</div></div>
+        ))}
+      </div>
+      {ana.hazard_note && (
+        <div className="hazard"><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} /><div>{ana.hazard_note}</div></div>
+      )}
+      <div style={{ padding: 14, display: 'flex', gap: 8 }}>
+        <span className="desktop-only" style={{ flex: 1, display: 'flex' }}>
+          {!speaking ? (
+            <button onClick={() => { haptic(10); onReadAloud() }} className="btn btn-ghost btn-sm" style={{ flex: 1, color: st.color }}>
+              <Volume2 size={15} /> {t('read_aloud')}
+            </button>
+          ) : (
+            <button onClick={() => { haptic([10, 50, 10]); onStop() }} className="btn btn-ghost btn-sm" style={{ flex: 1, color: '#fca5a5' }}>
+              <Square size={15} /> {t('stop_reading')}
+            </button>
           )}
-          <div className="desktop-only" style={{ padding: 14, display: 'flex', gap: 8 }}>
-            {!speaking ? (
-              <button onClick={() => { haptic(10); onReadAloud() }} className="btn btn-ghost btn-sm" style={{ flex: 1, color: st.color }}>
-                <Volume2 size={15} /> {t('read_aloud')}
-              </button>
-            ) : (
-              <button onClick={() => { haptic([10, 50, 10]); onStop() }} className="btn btn-ghost btn-sm" style={{ flex: 1, color: '#fca5a5' }}>
-                <Square size={15} /> {t('stop_reading')}
-              </button>
-            )}
-          </div>
-          <div style={{ padding: '0 14px 14px' }}>
-            <a className="btn btn-ghost btn-sm wa" style={{ width: '100%' }} target="_blank" rel="noreferrer"
-               href={`https://wa.me/?text=${encodeURIComponent(shareText(cls, ana))}`}>
-              <Share2 size={15} /> {t('share_whatsapp')}
-            </a>
-          </div>
-        </motion.div>
-        {chat && <motion.div variants={item}>{chat}</motion.div>}
+        </span>
+        <a className="btn btn-ghost btn-sm wa" style={{ flex: 1 }} target="_blank" rel="noreferrer"
+           href={`https://wa.me/?text=${encodeURIComponent(shareText(cls, ana))}`}>
+          <Share2 size={15} /> {t('share_whatsapp')}
+        </a>
       </div>
-
-      <div className="ana-side">
-        {mode === 'crop' && <>
-          {cls.severity !== 'none' && <P><Diagnosis cls={cls} /></P>}
-          <P><WeatherCard place={place} onPlace={onPlace} /></P>
-          <P><Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /></P>
-          <P><ListPanel icon={<Leaf size={14} />} title={t('prevent')} items={ana.prevention} accent="#22c55e" /></P>
-          <P><Helpline /></P>
-          <P><Authorities mode="crop" /></P>
-        </>}
-
-        {mode === 'produce' && <>
-          <P><Quality cls={cls} /></P>
-          <P><Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')}
-                     extra={ana.storage && <p className="muted" style={{ marginTop: 6 }}>❄️ {ana.storage}</p>} /></P>
-          <P><ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" /></P>
-          <P><PassportCTA onPassport={onPassport} /></P>
-          <P><Authorities mode="produce" /></P>
-        </>}
-
-        {mode === 'food' && <>
-          <P><Safety cls={cls} /></P>
-          <P><Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')}
-                     extra={ana.storage && <p className="muted" style={{ marginTop: 10 }}>❄️ {ana.storage}</p>} /></P>
-          <P><ListPanel icon={<Utensils size={14} />} title={t('use_it_up')} items={ana.uses} accent="#f97316" /></P>
-          <P><LoopCard onCrop={() => onSwitchMode('crop')} /></P>
-          <P><Authorities mode="food" /></P>
-        </>}
-      </div>
-    </motion.div>
+    </div>
   )
+
+  const both = (...nodes) => <div className="pager-stack">{nodes.filter(Boolean).map((n, i) => <React.Fragment key={i}>{n}</React.Fragment>)}</div>
+  // One short section per tab, so every tab fits on one screen
+  const mid = ({
+    crop: [
+      cls.severity !== 'none' && { id: 'a', icon: <Stethoscope size={16} />, label: t('tab_diagnosis'), body: <Diagnosis cls={cls} /> },
+      { id: 'b', icon: <CloudSun size={16} />, label: t('tab_weather'), body: <WeatherCard place={place} onPlace={onPlace} /> },
+      ana.chemical && { id: 'c', icon: <FlaskConical size={16} />, label: t('tab_dose'), body: <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> },
+      ana.prevention?.length && { id: 'd', icon: <Leaf size={16} />, label: t('tab_prevent'), body: <ListPanel icon={<Leaf size={14} />} title={t('prevent')} items={ana.prevention} accent="#22c55e" /> },
+      { id: 'e', icon: <Phone size={16} />, label: t('tab_help'), body: both(<Helpline />, <Authorities mode="crop" />) },
+    ],
+    produce: [
+      { id: 'a', icon: <PackageCheck size={16} />, label: t('tab_quality'), body: <Quality cls={cls} /> },
+      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted" style={{ marginTop: 6 }}>❄️ {ana.storage}</p>} /> },
+      ana.value_ideas?.length && { id: 'c', icon: <Lightbulb size={16} />, label: t('tab_ideas'), body: <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" /> },
+      { id: 'd', icon: <QrCode size={16} />, label: t('tab_passport'), body: both(<PassportCTA onPassport={onPassport} />, <Authorities mode="produce" />) },
+    ],
+    food: [
+      { id: 'a', icon: <ShieldCheck size={16} />, label: t('tab_safety'), body: <Safety cls={cls} /> },
+      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={ana.storage && <p className="muted" style={{ marginTop: 10 }}>❄️ {ana.storage}</p>} /> },
+      ana.uses?.length && { id: 'c', icon: <Utensils size={16} />, label: t('tab_recipes'), body: <ListPanel icon={<Utensils size={14} />} title={t('use_it_up')} items={ana.uses} accent="#f97316" /> },
+      { id: 'd', icon: <Recycle size={16} />, label: t('tab_loop'), body: both(<LoopCard onCrop={() => onSwitchMode('crop')} />, <Authorities mode="food" />) },
+    ],
+  }[mode] || []).filter(Boolean)
+
+  if (wide) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="ana-grid ana-wide">
+        <div className="ana-col pager-body">{today}{chat}</div>
+        <Pager panels={mid} tab={tab} setTab={setTab} />
+      </motion.div>
+    )
+  }
+  const panels = [
+    { id: 'today', icon: <CheckCircle2 size={15} />, label: t('tab_today'), body: today },
+    ...mid,
+    ...(chat ? [{ id: 'ask', icon: <MessageCircle size={15} />, label: t('tab_ask'), body: chat }] : []),
+  ]
+  return <Pager panels={panels} tab={tab} setTab={setTab} />
 }

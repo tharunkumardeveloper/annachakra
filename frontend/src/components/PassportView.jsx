@@ -105,7 +105,7 @@ export default function PassportView({ token: initial }) {
                 <label>Your name / business<input required value={form.by} onChange={e => setForm({ ...form, by: e.target.value })} maxLength={40} /></label>
                 <label>Role<select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
               </div>
-              <label>Location<input value={form.at} onChange={e => setForm({ ...form, at: e.target.value })} placeholder="e.g. Koyambedu market, Chennai" maxLength={60} /></label>
+              <label>Location<input value={form.at} onChange={e => setForm({ ...form, at: e.target.value })} placeholder="e.g. Azadpur Mandi, Delhi" maxLength={60} /></label>
               <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? <Dots color="#fff" /> : <><Truck size={15} /> Record handover</>}</button>
               {msg && <p className="muted">{msg}</p>}
             </form>

@@ -58,7 +58,7 @@ export default function HowItWorks({ mode, onMode, place, onPlace }) {
         ))}
       </motion.div>
 
-      <motion.div {...fade(6)} className="card desktop-only" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <motion.div {...fade(6)} className="card desktop-only home-langs" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
           <Languages size={14} color="var(--brand-a)" />
           <span className="eyebrow">Speaks {LANGUAGES.length} Indian languages</span>

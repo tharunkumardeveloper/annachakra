@@ -96,8 +96,8 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
         {!done ? (
           <form onSubmit={submit} className="pform">
             <div className="prow">
-              <label>Farmer / FPO name<input required value={farmer} onChange={e => setFarmer(e.target.value)} placeholder="e.g. Murugan K" maxLength={40} /></label>
-              <label>Village / district<input value={where} onChange={e => setWhere(e.target.value)} placeholder="e.g. Hosur, Krishnagiri" maxLength={60} /></label>
+              <label>Farmer / FPO name<input required value={farmer} onChange={e => setFarmer(e.target.value)} placeholder="e.g. Ramesh Patil" maxLength={40} /></label>
+              <label>Village / district<input value={where} onChange={e => setWhere(e.target.value)} placeholder="e.g. Nashik, Maharashtra" maxLength={60} /></label>
             </div>
             <div className="prow">
               <label>Crop<input required value={crop} onChange={e => setCrop(e.target.value)} maxLength={40} /></label>
