@@ -1,0 +1,58 @@
+# Deploying AnnaChakra
+
+The whole app (frontend and API) runs on **Vercel**. The React build sits pre-built in `public/`, and `api/*.py` become serverless functions. **You don't need a separate backend, so there's no Render server and no keep-awake cron job.**
+
+## 1. Get the API keys (all have free tiers)
+
+| Variable | Where to get it | What it powers | Required? |
+|---|---|---|---|
+| `GROQ_API_KEY` | https://console.groq.com/keys → **Create API Key** | Primary vision + advice (fastest) | **Yes** |
+| `GEMINI_API_KEY` | https://aistudio.google.com/apikey → **Create API key** | Fallback when Groq is busy | **Yes** (strongly recommended) |
+| `SARVAM_API_KEY` | https://dashboard.sarvam.ai → **API Keys** | Voice: answers read aloud (Bulbul) + ask-by-voice (Saarika) in 11 languages | **Yes**, for voice |
+| `PASSPORT_SECRET` | Make one up: any long random string (e.g. run `python -c "import secrets;print(secrets.token_hex(32))"`) | Signs Farm Passport QR codes | **Yes** (keep it secret and never change it, or old QRs stop verifying) |
+| `SARVAM_API_KEY_FALLBACK` | A second Sarvam account | Used if the first runs out of credits | Optional |
+
+Model settings: copy these values as they are.
+
+| Variable | Value |
+|---|---|
+| `GROQ_MODEL` | `qwen/qwen3.8-27b` |
+| `GROQ_VISION_MODEL` | `qwen/qwen3.8-27b` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+| `SARVAM_MODEL` | `bulbul:v3` |
+| `SARVAM_SPEAKER` | `shubh` |
+| `SARVAM_STT_MODEL` | `saarika:v2.5` |
+
+**No key needed** for weather (Open-Meteo) or for turning a location into a place name (BigDataCloud).
+
+## 2. Put the code on GitHub
+```bash
+gh repo create tharunkumardeveloper/annachakra --public --source . --remote origin --push
+```
+(or create an empty repo on github.com and run `git remote add origin https://github.com/tharunkumardeveloper/annachakra.git && git push -u origin main`)
+
+## 3. Deploy on Vercel
+1. Go to https://vercel.com/new and sign in with GitHub.
+2. **Import** `tharunkumardeveloper/annachakra`.
+3. Project settings:
+   - **Framework Preset:** `Other`
+   - **Root Directory:** `./` (leave as is)
+   - **Build Command:** leave empty (override → empty); the frontend is already built in `public/`
+   - **Output Directory:** `public`
+4. Open **Environment Variables** and add every variable from step 1 (Production, Preview and Development).
+5. Click **Deploy**. The first build takes about 2 minutes, because it installs onnxruntime for the offline model.
+
+## 4. Check it works
+- `https://<your-app>.vercel.app/` → the intro plays, then the camera screen.
+- `https://<your-app>.vercel.app/api/quota` → JSON showing which keys are live.
+- Scan a leaf in **Crop Doctor**, tap **Listen** (voice), tap the 🎤 in **Ask** (voice input), grade produce and create a **Farm Passport**, then open its QR link on a phone.
+
+## Updating later
+```bash
+cd frontend && npm run build   # rebuilds into ../public
+cd .. && git add -A && git commit -m "…" && git push   # Vercel redeploys automatically
+```
+If you change a UI label in `frontend/src/i18n.js`, run `python scripts/translate_ui.py` before building.
+
+## Local run (no deploy)
+`install.bat`, then `start.bat` (Windows), or `pip install -r requirements.txt && python dev_server.py` → http://localhost:3001. Put the same keys in a `.env` file (copy `.env.example`).

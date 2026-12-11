@@ -56,7 +56,7 @@ A small signed record (HMAC-SHA256) of the crop, farm, harvest date, AI grade an
 - **Voice first, in 11 languages, both ways.** The UI, the answers, read-aloud (Sarvam Bulbul) and **ask-by-voice** (Sarvam Saarika).
 - **Decisions, not data.** "Don't spray now, rain in 3 hours. Next window: tomorrow 6 am – 6 pm", and "37.5 g per 15 L tank, 14 tanks per acre".
 - **Never a dead end.** Groq vision → Gemini → **our own offline ONNX model** (EfficientNetV2-S, trained on Kaggle, 95.5 % test accuracy).
-- **Built on India's own institutions.** Each lens shows the body that governs it: ICAR/KVK, IMD, CIB&RC, TNAU, AGMARK, eNAM, APEDA, FSSAI, SBM.
+- **Built on India's own institutions.** Each lens shows the body that governs it: ICAR/KVK, IMD, CIB&RC, the National Pest Surveillance System, the Kisan Call Centre, AGMARK, eNAM, APEDA, FSSAI and SBM. Built for every state, not one region.
 
 ## How it works
 ```
@@ -81,7 +81,7 @@ pip install -r requirements.txt && python dev_server.py   # app + API → http:/
 cd frontend && npm install && npm run dev                 # live-reload UI → http://localhost:5173
 python scripts/translate_ui.py                            # regenerate UI translations
 ```
-**Deploy:** `cd frontend && npm run build`, push, import the repo on Vercel, and add the same keys as environment variables.
+**Deploy:** see **[DEPLOY.md](DEPLOY.md)**: which API keys to get, where to get them, and the Vercel steps. The frontend and API both run on Vercel; no separate server is needed.
 
 > ⚠️ Advice is a guide, not a prescription. Always follow the pesticide label and your local KVK. AnnaChakra is an independent project and is not affiliated with or endorsed by the government bodies it cites; their logos only identify them.
 
