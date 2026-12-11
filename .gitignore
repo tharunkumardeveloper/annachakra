@@ -14,3 +14,6 @@ test_apis.py
 # local tooling
 *.log
 scratch/
+
+.vercel
+.env*
