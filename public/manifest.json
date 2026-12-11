@@ -1,0 +1,41 @@
+{
+  "name": "AnnaChakra — seed to plate to soil",
+  "short_name": "AnnaChakra",
+  "description": "Diagnose crop disease, grade a harvest with a tamper-proof Farm Passport, and rescue food before it is wasted — spoken in 11 Indian languages.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070d0a",
+  "theme_color": "#070d0a",
+  "categories": [
+    "productivity",
+    "food",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
