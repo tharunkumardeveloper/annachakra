@@ -32,9 +32,12 @@ export function photoProblem(src) {
   return null
 }
 
+// Bump when the scan logic changes, so a photo is never stuck with an answer from an older version
+// (a rotting brinjal fruit rejected before fruit was supported, for example).
+const SCAN_V = 2
 export async function photoKey(img64, mode, lang) {
   try {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${mode}|${lang}|${img64}`))
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${SCAN_V}|${mode}|${lang}|${img64}`))
     return [...new Uint8Array(buf)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('')
   } catch { return null }        // no WebCrypto (plain http): just scan
 }

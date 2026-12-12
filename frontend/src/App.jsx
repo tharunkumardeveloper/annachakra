@@ -21,7 +21,7 @@ import ImpactBar         from './components/ImpactBar.jsx'
 import Splash            from './components/Splash.jsx'
 import CameraModal       from './components/CameraModal.jsx'
 import HowItWorks        from './components/HowItWorks.jsx'
-import NotTargetCard     from './components/NotTargetCard.jsx'
+import { NotTargetResult } from './components/NotTargetCard.jsx'
 import InstallCard       from './components/InstallCard.jsx'
 import Samples           from './components/Samples.jsx'
 import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
@@ -416,7 +416,7 @@ function App() {
 
       <Header logoReady={!showIntro} lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
 
-      <main className={`app-main${['classifying', 'analysing', 'result'].includes(store.phase) ? ' has-result' : ''}`}>
+      <main className={`app-main${['classifying', 'analysing', 'result'].includes(store.phase) ? ' has-result' : ''}${notTarget && store.phase === 'result' ? ' is-nt' : ''}`}>
         <section className="col-capture" aria-label="Photo">
           <ModeTabs mode={store.mode} onChange={switchMode} disabled={busy} />
           <ImpactBar impact={store.impact} />
@@ -425,7 +425,7 @@ function App() {
           <div className="desktop-only"><BottomBar {...barProps} /></div>
         </section>
 
-        <section className={`col-results${store.anaData && store.clsData?.is_target ? ' is-paged' : ''}`} aria-label="Result" aria-live="polite">
+        <section className={`col-results${(store.anaData && store.clsData?.is_target) || (notTarget && store.phase === 'result') ? ' is-paged' : ''}`} aria-label="Result" aria-live="polite">
           <AnimatePresence>
             {store.error && (
               <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="alert" className="err">{store.error}</motion.div>
@@ -433,7 +433,8 @@ function App() {
           </AnimatePresence>
 
           {notTarget && store.phase === 'result' && (
-            <NotTargetCard cls={store.clsData} onListen={(t) => player.speak(t, ttsOpts(store.lang.code))} onSwitch={switchMode} />
+            <NotTargetResult cls={store.clsData} onListen={(t) => player.speak(t, ttsOpts(store.lang.code))} onSwitch={switchMode}
+              onPick={handleSample} place={store.place} onPlace={store.setPlace} />
           )}
 
           <AnimatePresence>

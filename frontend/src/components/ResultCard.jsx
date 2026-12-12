@@ -275,7 +275,7 @@ function useWide() {
   return wide
 }
 
-function Pager({ panels, tab, setTab, kcc }) {
+export function Pager({ panels, tab, setTab, kcc }) {
   const t = useT()
   const idx = Math.max(0, panels.findIndex(p => p.id === tab))
   const go = (d) => { const n = panels[idx + d]; if (n) { haptic(8); setTab(n.id) } }
