@@ -244,12 +244,13 @@ function App() {
     store.setError(''); store.setHistory([])
     store.setImg64(smp.img)
     const lang = store.lang.code
-    store.setClsData(sampleIn({ ...smp.cls, sample: true, _en: pickLocal(smp.cls), _local: smp.local }, lang))
+    const cls = sampleIn({ ...smp.cls, sample: true, _en: pickLocal(smp.cls), _local: smp.local }, lang)
+    store.setClsData(cls)
     if (lang === 'en-IN' || !smp.ana) { store.setAnaData(smp.ana); store.setPhase('result'); return }
     // Other languages: rewrite the saved advice in the farmer's language; keep the English if that fails
     store.setAnaData(null); store.setPhase('analysing')
     try {
-      const a = await apiAnalyze(smp.mode, smp.cls, lang, placeName)
+      const a = await apiAnalyze(smp.mode, cls, lang, placeName)
       store.bumpUsage('chat')
       store.setAnaData(a && !a.error ? a : smp.ana)
     } catch { store.setAnaData(smp.ana) }

@@ -84,7 +84,7 @@
  "mandi_none": "இன்று சந்தை விலை விவரம் இல்லை. நாளை முயற்சிக்கவும்.",
  "mandi_typical": "வழக்கமான விலை",
  "mandi_unit": "மொத்த விற்பனை, குவிண்டாலுக்கு (100 கிலோ)",
- "agree_2": "2 விவசாய செயலிகள் ஒப்புக்கொள்கின்றன",
+ "agree_2": "2 AI மாடல்கள் ஒப்புக்கொள்கின்றன",
  "second_opinion": "மற்றொரு கருத்து",
  "tab_dose": "அளவு",
  "tab_prevent": "தடுப்பு",
@@ -579,9 +579,9 @@
  "tone_young_energetic": "சுறுசுறுப்பான",
  "tone_youthful_sharp": "வேகமான",
  "smp_tomato_blight": "தக்காளி இலை",
- "smp_potato_blight": "உருளை இலை",
- "smp_tomato_heap": "சின்ன தக்காளி",
- "smp_banana_bunch": "பழங்காய்",
- "smp_leftover_rice": "சோறு, பூட்டு",
- "smp_ripe_bananas": "பழுத்த பழம்"
+ "smp_potato_blight": "உருளைக்கிழங்கு இலை",
+ "smp_tomato_heap": "செர்ரி தக்காளி",
+ "smp_banana_bunch": "வாழைத்தார்",
+ "smp_leftover_rice": "சோறும் சிக்கனும்",
+ "smp_ripe_bananas": "பழுத்த வாழைப்பழம்"
 }

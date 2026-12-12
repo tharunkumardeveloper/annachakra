@@ -122,7 +122,7 @@ React + Vite + Framer Motion (installable PWA) · Python serverless functions on
 
 ## Pitch deck
 
-10 slides: hook, problem statement, proposed solution, features, multilingual voice (Sarvam AI), tech stack, impact and benefits, research, references, and a closing QR code to the live app.
+10 slides: hook, problem statement, proposed solution, features, multilingual voice (Sarvam AI), tech stack, impact and benefits, research (measured accuracy and our own stress test), references, and a closing QR code to the live app.
 
 - [AnnaChakra_SnowCode2026.pptx](docs/AnnaChakra_SnowCode2026.pptx) (PowerPoint, with speaker notes)
 - [AnnaChakra_SnowCode2026.pdf](docs/AnnaChakra_SnowCode2026.pdf)

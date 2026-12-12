@@ -216,6 +216,16 @@ def _reg_block(mode, scan):
             "product only; do not name any other product.\n\n")
 
 
+def _names_line(scan, lang_code, lang_name):
+    """The crop and problem names already shown on screen in the user's language, so the advice uses the
+    same words (a model once wrote "your chilli leaves" in Tamil for a potato)."""
+    if lang_code == "en-IN":
+        return ""
+    names = [f"{k} = {str(scan[f])[:40]}" for k, f in (("crop", "crop_local"), ("name", "name_local")) if scan.get(f)]
+    return (f"NAMES ON SCREEN in {lang_name}: {'; '.join(names)}. Use exactly these words for the crop and the "
+            "problem; never name a different crop.\n\n") if names else ""
+
+
 def _sys_analyze(mode, scan, lang_code, place=""):
     lang_name, style_note = LANG_STYLE.get(lang_code, LANG_STYLE["en-IN"])
     where = f" The user is near {place}." if place else ""
@@ -224,6 +234,7 @@ def _sys_analyze(mode, scan, lang_code, place=""):
         f"to soil.{where}\n"
         f"What the camera found: {_scan_facts(mode, scan)}\n\n"
         f"{_reg_block(mode, scan)}"
+        f"{_names_line(scan, lang_code, lang_name)}"
         f"LANGUAGE: {style_note}\n\n{VOICE_RULES}\n"
         "Every step is ONE short sentence of at most 14 words and a real, specific action. "
         "Name the item explicitly instead of a vague word like 'it' or 'the fruit'. "
