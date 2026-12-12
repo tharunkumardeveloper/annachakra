@@ -58,7 +58,7 @@ const validScan = (e) => e && typeof e.label === 'string' && e.label.trim() &&
   !/^(null|none|undefined|unknown item)$/i.test(e.label.trim()) &&
   typeof e.img64 === 'string' && e.img64.startsWith('data:image/') && e.img64.length > 200
 
-const LS = {
+export const LS = {
   get: (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def } catch { return def } },
   set: (k, v)  => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} },
 }

@@ -132,6 +132,20 @@ class handler(BaseHTTPRequestHandler):
         if not limit.allow(self, "weather", 30):
             return self._send(429, {"error": limit.MESSAGE})
         q = parse_qs(urlparse(self.path).query)
+        if q.get("where"):
+            # Network location: Vercel's edge already knows the rough city of the connection, so the
+            # app can show weather and prices at once, before (or without) asking for GPS.
+            from urllib.parse import unquote
+            h = self.headers
+            try:
+                lat = round(float(h.get("x-vercel-ip-latitude", "")), 2)
+                lon = round(float(h.get("x-vercel-ip-longitude", "")), 2)
+            except ValueError:
+                return self._send(404, {"error": "no network location"})
+            city = unquote(h.get("x-vercel-ip-city", "") or "")
+            region = unquote(h.get("x-vercel-ip-country-region", "") or "")
+            return self._send(200, {"lat": lat, "lon": lon, "name": ", ".join(x for x in (city, region) if x) or f"{lat}, {lon}",
+                                    "approx": True})
         try:
             lat = round(float(q["lat"][0]), 2)       # ~1 km: enough for weather, kinder to privacy
             lon = round(float(q["lon"][0]), 2)

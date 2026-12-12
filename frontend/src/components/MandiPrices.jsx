@@ -5,7 +5,7 @@ import { getPrices } from '../api.js'
 import { useT } from '../i18n.js'
 
 const rs = (n) => n == null || !Number.isFinite(+n) ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`
-const perKg = (q) => `₹${(q / 100).toFixed(q < 1000 ? 1 : 0)}/kg`
+export const perKg = (q) => `₹${(q / 100).toFixed(q < 1000 ? 1 : 0)}/kg`
 
 const where = (place) => {
   const parts = String(place?.name || '').split(',').map(s => s.trim()).filter(Boolean)
@@ -19,6 +19,7 @@ export function usePrices(item, place) {
   const { district, state } = where(place)
   const [res, setRes] = useState({ loading: true, data: null, cached: null })
   useEffect(() => {
+    if (!item) { setRes({ loading: false, data: null, cached: null }); return }
     let live = true
     const key = cacheKey(item, state)
     const saved = (() => { try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null } })()

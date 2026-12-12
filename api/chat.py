@@ -12,6 +12,7 @@ import json, os, re, sys, time, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _lib import limit   # noqa: E402
 from _lib.pesticides import options as registered_options, ROWS   # noqa: E402
+from _lib.treat import plan as treat_plan   # noqa: E402
 from _lib import groqkeys   # noqa: E402
 _PRODUCT_WORDS = {r[0].split()[0].lower() for r in ROWS} | {"copper", "sulphur", "sulfur", "neem"}
 
@@ -133,6 +134,8 @@ def _scan_facts(mode, s):
                 f"Severity: {s.get('severity')}, about {s.get('affected_pct', 0)}% of visible tissue affected. "
                 f"Spreads to other plants: {'yes' if s.get('spreads') else 'no'}. "
                 f"Signs seen: {', '.join(s.get('signs') or []) or 'not listed'}."
+                + (f" The second AI model thinks it may be {(s.get('verify') or {}).get('other')}: say it is one of the two "
+                   "and give steps that help with both." if (s.get('verify') or {}).get('other') and not (s.get('verify') or {}).get('agree') else "")
                 + (" IMPORTANT: the camera could not point to any clear symptom, so this problem is NOT confirmed and "
                    "the plant may well be healthy. Say that first, ask for a close, sharp daylight photo of one "
                    "affected leaf, give only general care, and recommend no spray." if s.get("unconfirmed") else ""))
@@ -153,16 +156,31 @@ def _scan_facts(mode, s):
 
 ANALYZE_SCHEMA = {
     "crop": (
-        '{"summary":"One warm sentence: what the problem is and how serious, in plain words",'
-        '"steps":["2 to 4 actions for TODAY, cultural and organic first (remove infected leaves, neem oil, '
-        'trichoderma, sticky traps...)"],'
+        '{"summary":"One warm sentence: what the problem is, how sure, and how urgent (act today / watch)",'
+        '"check_first":"ONE quick thing the farmer can confirm by eye in the field, max 14 words",'
+        '"act_or_watch":"ONE sentence: walk the field and look at about 10 plants; when removing by hand is '
+        'enough and when the registered spray is worth it, based on how many plants show it",'
+        '"why":"ONE sentence: why it happened (weather, water, spacing, seed, insects carrying it)",'
+        '"steps":["2 to 4 actions for TODAY in this order: by hand, growing conditions, then the WHAT TO USE '
+        'items by name"],'
         '"chemical_note":"one short sentence: when the registered spray below is worth using, or null",'
+        '"dont":["2 or 3 short things NOT to do for THIS problem, e.g. no insect killer for a fungus, no '
+        'mixing chemicals in one tank, no spraying before rain or at midday"],'
+        '"call_if":"ONE sentence: which sign means call the Kisan Call Centre 1800-180-1551 or take a '
+        'sample in a bag to the KVK",'
+        '"recheck":"ONE sentence: what to look for in 3 days to know if it is working or still spreading",'
         '"prevention":["2 short tips so it does not come back next season"],'
-        '"hazard_note":"short safety line for chemicals (gloves, mask, no spraying in wind, keep '
-        'children away) or null",'
+        '"hazard_note":"short safety line if any spray is used: gloves, mask, long sleeves, wash after; rinse '
+        'the empty pack three times, puncture it, never reuse it for water or food; or null",'
         '"follow_ups":["3 short questions (max 6 words) the farmer might ask next"],'
-        '"speech":"The advice as ONE natural spoken paragraph: problem, what to do first, then next, '
-        'and the safety line. Do not say Step 1."}\n'
+        '"speech":"The advice as ONE natural spoken paragraph like a KVK officer in the field: problem and '
+        'urgency, what to check, what to do today, what not to do, when to call. Do not say Step 1."}\n'
+        "For fungal or bacterial diseases say honestly that organic sprays only help a little and are not a "
+        "cure; never call neem a cure for a fungus. A virus cannot be cured: say remove the plant and control "
+        "the insect that carries it.\n"
+        "If any spray is used, say: wait the days written on the packet before harvesting.\n"
+        "Never say 100% cure, never say spray to be safe on a healthy plant, never suggest mixing products, "
+        "double doses or spraying every day, and never sound like you are selling a product.\n"
         "NEVER name a chemical pesticide, brand or dose yourself anywhere (steps, speech or notes). "
         "Only the REGISTERED OPTIONS given to you may be mentioned, by name only; the app shows the dose.\n"
         "For nutrient problems give the fertiliser or foliar spray in steps instead.\n"
@@ -207,9 +225,22 @@ ROLE = {
 }
 
 
+def _treat_items(scan, lang="en-IN"):
+    return treat_plan(scan.get("crop"), scan.get("issue"), scan.get("cause"), scan.get("issue_type"), scan.get("plant_part"), lang)
+
+
 def _reg_block(mode, scan):
     if mode != "crop":
         return ""
+    items = _treat_items(scan)
+    use = ("WHAT TO USE (Government IPM list; the app shows each with its photo and dose, so do not give "
+           f"doses): {'; '.join(i['name'] for i in items)}.\n" if items else "")
+    if scan.get("plant_part") == "fruit":
+        use += "The photo shows the FRUIT: talk about the fruits (pick and bury damaged ones), not only leaves.\n"
+    return use + _reg_only(scan)
+
+
+def _reg_only(scan):
     opts = registered_options(scan.get("crop"), scan.get("issue"), scan.get("issue_type"))
     if not opts or scan.get("severity") not in ("moderate", "severe") or scan.get("unconfirmed"):
         return ("REGISTERED OPTIONS: none for this case. Give only cultural and organic steps, and tell the "
@@ -443,7 +474,7 @@ def _strs(v, n):
 def do_analyze(mode, scan, lang, place=""):
     sys_text  = _sys_analyze(mode, scan, lang, str(place)[:60])
     msgs      = [{"role": "user", "content": "Give the advice now."}]
-    budget = 1500 if lang.startswith("en") else 2400      # Indian scripts take more tokens
+    budget = (2000 if lang.startswith("en") else 3200) if mode == "crop" else (1500 if lang.startswith("en") else 2400)
 
     def ask():
         raw, prov = _llm(sys_text, msgs, max_tokens=budget, temp=0.3, json_mode=True)
@@ -480,6 +511,11 @@ def do_analyze(mode, scan, lang, place=""):
                            if opts and serious else None)
         out["chemical_gap"] = bool(serious and not opts and scan.get("issue_type") not in ("healthy", "nutrient", "water"))
         out["prevention"] = _strs(p.get("prevention"), 3)
+        for k in ("check_first", "act_or_watch", "why", "call_if", "recheck"):
+            v = str(p.get(k) or "").strip()
+            out[k] = "" if v in ("null", "None") else v[:220]
+        out["dont"] = _strs(p.get("dont"), 3)
+        out["treat"] = _treat_items(scan, lang) if scan.get("issue_type") != "healthy" and not scan.get("unconfirmed") else []
     elif mode == "produce":
         out["route_reason"] = str(p.get("route_reason") or "").strip()
         out["storage"]      = str(p.get("storage") or "").strip()

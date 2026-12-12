@@ -1,356 +1,187 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { player } from '../speech.js'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Volume2, Play, Square, MapPin, Gauge, Search, Sun } from 'lucide-react'
+import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { VOICES, LANGUAGES, VOICE_PREVIEWS, TTS_SPEEDS } from '../constants.js'
 import { locate } from './WeatherCard.jsx'
 import LimitsPanel from './LimitsPanel.jsx'
-import InstallCard from './InstallCard.jsx'
+import { useInstall } from '../install.js'
+import { LS } from '../useStore.js'
+import { FARM_CROPS } from './FarmBrief.jsx'
+import { askNotify, canNotify } from '../notify.js'
 
-// ── Single voice card ──────────────────────────────────────────────────────
 export const toneKey = (tone) => `tone_${tone.toLowerCase().replace(/[^a-z]+/g, '_')}`
+const TABS = [['voice', Mic], ['farm', Sprout], ['limits', Gauge], ['app', Smartphone]]
 
-function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
-  const t = useT()
-  const isPlaying = playingId === v.id
+function Toggle({ on, onChange, icon, label }) {
   return (
-    <motion.div
-      whileTap={{ scale: 0.96 }}
-      onClick={() => onSelect(v)}
-      style={{
-        background: active ? 'var(--acs)' : 'var(--s2)',
-        border: `1.5px solid ${active ? 'var(--ac)' : 'var(--ln2)'}`,
-        borderRadius: 14, padding: '10px 11px',
-        cursor: 'pointer', transition: 'border-color .15s, background .15s',
-        display: 'flex', flexDirection: 'column', gap: 7, position: 'relative',
-      }}
-    >
-      {/* Active dot */}
-      {active && (
-        <div style={{
-          position: 'absolute', top: 7, right: 7,
-          width: 7, height: 7, borderRadius: '50%', background: 'var(--ac)',
-        }} />
-      )}
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div style={{
-          width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-          background: active ? 'var(--acg)' : 'var(--s3)',
-          border: active ? '2px solid var(--ac)' : '1px solid var(--ln2)',
-          display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, color: active ? 'var(--ac)' : 'var(--tx2)',
-        }}>
-          {v.name.slice(0, 1)}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: active ? 'var(--ac)' : 'var(--tx)', lineHeight: 1.2 }}>{v.name}</div>
-          <div style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 1 }}>{t(toneKey(v.tone))}</div>
-        </div>
-      </div>
-
-      {/* Preview button — tapping immediately plays */}
-      <button
-        onClick={e => { e.stopPropagation(); onPreview(v) }}
-        style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
-          background: isPlaying ? 'var(--acg)' : 'var(--s3)',
-          border: `1px solid ${isPlaying ? 'var(--ac)' : 'var(--ln2)'}`,
-          borderRadius: 8, padding: '5px 8px',
-          fontSize: 12, fontWeight: 600,
-          color: isPlaying ? 'var(--ac)' : 'var(--tx3)',
-          transition: 'all .15s',
-        }}
-      >
-        {isPlaying
-          ? <><Square size={10} fill="currentColor" /> {t('playing')}</>
-          : <><Play size={10} fill="currentColor" /> {t('preview')}</>
-        }
-      </button>
-    </motion.div>
-  )
-}
-
-function Toggle({ on, onChange, icon, label, hint }) {
-  return (
-    <button className="set-toggle" role="switch" aria-checked={!!on} onClick={() => onChange(!on)}>
-      <span className="st-ic">{icon}</span>
-      <span style={{ flex: 1, textAlign: 'left' }}><b>{label}</b><small>{hint}</small></span>
+    <button className="s-row s-toggle" role="switch" aria-checked={!!on} onClick={() => onChange(!on)}>
+      <span className="s-ic">{icon}</span><span className="s-l">{label}</span>
       <span className={`st-sw${on ? ' on' : ''}`}><i /></span>
     </button>
   )
 }
+function Seg({ value, options, onChange }) {
+  return (
+    <div className="s-seg">
+      {options.map(([v, l]) => (
+        <button key={v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>
+          {value === v && <motion.span layoutId={`seg-${options.map(o => o[0]).join('')}`} className="s-seg-pill" transition={{ type: 'spring', damping: 28, stiffness: 380 }} />}
+          <span>{l}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+const Row = ({ icon, label, children }) => (
+  <div className="s-row"><span className="s-ic">{icon}</span><span className="s-l">{label}</span><span className="s-r">{children}</span></div>
+)
 
-// ── Main drawer ────────────────────────────────────────────────────────────
-export default function SettingsDrawer({
-  open, onClose,
-  voice, onVoiceChange,
-  lang, onLangChange,
-  ttsSpeed, onSpeedChange,
-  autoRead, onAutoRead, sunlight, onSunlight,
-  place, onPlaceChange, sprayLog = [], onRemoveSpray, passports = [],
-  usage,
-}) {
+function VoiceTab({ voice, onVoiceChange, lang, onLangChange, ttsSpeed, onSpeedChange, autoRead, onAutoRead }) {
   const t = useT()
-  const [tab, setTab]           = useState('voice')
-  const [genderTab, setGender]  = useState('all')   // all | Male | Female
-  const [search, setSearch]     = useState('')
-  const [playingId, setPlayingId] = useState(null)
-
-  // ── Preview: plays immediately via the shared player (cached → free replays)
-  const handlePreview = async (v) => {
-    if (playingId === v.id) { player.stop(); setPlayingId(null); return }  // toggle off
-    setPlayingId(v.id)
-    await player.speak(VOICE_PREVIEWS[lang.code] || VOICE_PREVIEWS['en-IN'], {
-      lang: lang.code, voice: v.id, speed: ttsSpeed?.pace ?? 1, id: `preview:${v.id}`,
-    })
-    setPlayingId(cur => (cur === v.id ? null : cur))
+  const [playing, setPlaying] = useState(false)
+  const preview = async () => {
+    if (playing) { player.stop(); setPlaying(false); return }
+    setPlaying(true)
+    await player.speak(VOICE_PREVIEWS[lang.code] || VOICE_PREVIEWS['en-IN'], { lang: lang.code, voice: voice.id, speed: ttsSpeed?.pace ?? 1, id: `preview:${voice.id}` })
+    setPlaying(false)
   }
+  return (
+    <>
+      <Row icon={<Languages size={15} />} label={t('out_lang')}>
+        <select className="s-select" value={lang.code} onChange={e => onLangChange(LANGUAGES.find(l => l.code === e.target.value))}>
+          {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}{l.label !== l.name ? ` · ${l.name}` : ''}</option>)}
+        </select>
+      </Row>
+      <Row icon={<Mic size={15} />} label={t('voice_l')}>
+        <select className="s-select" value={voice.id} onChange={e => { player.stop(); setPlaying(false); onVoiceChange(VOICES.find(v => v.id === e.target.value)) }}>
+          {['Female', 'Male'].map(g => (
+            <optgroup key={g} label={t(g === 'Male' ? 'g_male' : 'g_female')}>
+              {VOICES.filter(v => v.gender === g).map(v => <option key={v.id} value={v.id}>{v.name} · {t(toneKey(v.tone))}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <button className="s-icon-btn" onClick={preview} aria-label={t('preview')}>{playing ? <Square size={13} /> : <Play size={13} />}</button>
+      </Row>
+      <Row icon={<Gauge size={15} />} label={t('speed')}>
+        <Seg value={ttsSpeed?.id} onChange={id => onSpeedChange(TTS_SPEEDS.find(s => s.id === id))} options={TTS_SPEEDS.map(s => [s.id, t(`speed_${s.id}`)])} />
+      </Row>
+      <Toggle on={autoRead} onChange={onAutoRead} icon={<Volume2 size={15} />} label={t('auto_read')} />
+      <a className="s-by" href="https://www.sarvam.ai" target="_blank" rel="noreferrer">
+        <img src="/brand/sarvam.png" alt="" /> <span>{t('voice_by')} <b>Sarvam AI</b> · Bulbul · Saarika</span>
+      </a>
+    </>
+  )
+}
 
-  // Only stop if a preview is what's playing — closing the drawer must not cut off "Read aloud"
-  const stopPreview = () => {
-    if (player.state.id?.startsWith('preview:')) player.stop()
-    setPlayingId(null)
+function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
+  const t = useT()
+  const [farm, setFarm] = useState(() => LS.get('farm', null) || { crop: 'tomato', sown: '' })
+  const [busy, setBusy] = useState(false)
+  const [alerts, setAlerts] = useState(() => canNotify() && LS.get('alertsOn', false))
+  const save = (f) => { setFarm(f); LS.set('farm', f); window.dispatchEvent(new Event('farm-change')) }
+  return (
+    <>
+      <Row icon={<MapPin size={15} />} label={t('farm_loc')}>
+        <span className="s-val" title={place?.name}>{place ? place.name : t('loc_unset')}{place?.approx && <em className="s-tag">{t('approx')}</em>}</span>
+        <button className="s-icon-btn" disabled={busy} aria-label={t('loc_use')} onClick={async () => { setBusy(true); try { onPlaceChange(await locate()) } catch {} setBusy(false) }}>
+          <LocateFixed size={14} className={busy ? 'spin' : ''} /></button>
+      </Row>
+      <Row icon={<Sprout size={15} />} label={t('farm_crop')}>
+        <select className="s-select" value={farm.crop} onChange={e => save({ ...farm, crop: e.target.value })}>
+          {FARM_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}
+        </select>
+        <input className="s-date" type="date" value={farm.sown || ''} max={new Date().toISOString().slice(0, 10)} onChange={e => save({ ...farm, sown: e.target.value })} aria-label={t('farm_sown')} />
+      </Row>
+      <Toggle on={alerts} icon={<Bell size={15} />} label={t('alerts_l')}
+        onChange={async (on) => { const ok = on ? await askNotify() : false; setAlerts(ok); LS.set('alertsOn', ok); window.dispatchEvent(new Event('farm-change')) }} />
+      <div className="s-list">
+        <div className="s-list-h"><FlaskConical size={13} /> {t('spray_log', { n: sprayLog.length })}</div>
+        {sprayLog.length === 0 ? <p className="s-empty">{t('spray_none')}</p> : sprayLog.slice(0, 2).map(e => (
+          <div key={e.ts} className="s-item"><span>{e.what}</span><small>{e.d}{e.phi ? ` · ${t('day_wait', { n: e.phi })}` : ''}</small>
+            <button className="s-x" onClick={() => onRemoveSpray(e.ts)} aria-label={t('remove')}><X size={12} /></button></div>
+        ))}
+      </div>
+      <div className="s-list">
+        <div className="s-list-h"><QrCode size={13} /> {t('pp_issued', { n: passports.length })}</div>
+        {passports.length === 0 ? <p className="s-empty">{t('pp_none')}</p> : passports.slice(0, 2).map(p => (
+          <a key={p.id} href={`/p/${p.token}`} target="_blank" rel="noreferrer" className="s-item"><span>{p.crop}{p.grade ? ` · ${t('grade_n', { g: p.grade })}` : ''}</span><small>{new Date(p.ts).toLocaleDateString()}</small><ExternalLink size={12} /></a>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function AppTab({ sunlight, onSunlight }) {
+  const t = useT()
+  const { canPrompt, installed, ios, install } = useInstall()
+  const [size, setSize] = useState(() => LS.get('textSize', 'm'))
+  const [sure, setSure] = useState(false)
+  useEffect(() => { document.documentElement.dataset.ts = size; LS.set('textSize', size) }, [size])
+  const clear = () => {
+    if (!sure) { setSure(true); setTimeout(() => setSure(false), 4000); return }
+    ;['scanLog', 'ac-scancache', 'refPhotos', 'fieldWalks', 'lookalike', 'impact'].forEach(k => { try { localStorage.removeItem(k) } catch {} })
+    location.reload()
   }
+  return (
+    <>
+      <Row icon={<Download size={15} />} label={t('inst_app')}>
+        {installed ? <span className="s-ok"><CheckCircle2 size={14} /> {t('inst_done_s')}</span>
+          : canPrompt ? <button className="s-btn" onClick={install}>{t('inst_btn')}</button>
+          : <span className="s-val s-wrap">{t(ios ? 'inst_ios_s' : 'inst_and_s')}</span>}
+      </Row>
+      <Row icon={<Type size={15} />} label={t('text_size')}>
+        <Seg value={size} onChange={setSize} options={[['s', 'A−'], ['m', 'A'], ['l', 'A+']]} />
+      </Row>
+      <Toggle on={sunlight} onChange={onSunlight} icon={<Sun size={15} />} label={t('sunlight')} />
+      <Row icon={<Trash2 size={15} />} label={t('clear_data')}>
+        <button className={`s-btn${sure ? ' warn' : ''}`} onClick={clear}>{sure ? t('clear_sure') : t('clear')}</button>
+      </Row>
+      <a className="s-row s-link" href="/accuracy"><span className="s-ic"><ShieldCheck size={15} /></span><span className="s-l">{t('acc_link')}</span><ExternalLink size={13} /></a>
+      <p className="s-foot">{t('privacy_line')}</p>
+    </>
+  )
+}
 
-  // Filter voices
-  const filtered = VOICES.filter(v => {
-    const matchGender = genderTab === 'all' || v.gender === genderTab
-    const matchSearch = !search || v.name.toLowerCase().includes(search.toLowerCase()) || v.tone.toLowerCase().includes(search.toLowerCase()) || t(toneKey(v.tone)).toLowerCase().includes(search.toLowerCase())
-    return matchGender && matchSearch
-  })
-
-  const tabStyle = (t) => ({
-    flex: 1, padding: '8px 0', fontSize: 13, fontWeight: 600, borderRadius: 8,
-    background: tab === t ? 'var(--s3)' : 'transparent',
-    color: tab === t ? 'var(--tx)' : 'var(--tx3)',
-    border: tab === t ? '1px solid var(--ln2)' : '1px solid transparent',
-    transition: 'all .2s',
-  })
-
-  const gTabStyle = (t) => ({
-    flex: 1, padding: '6px 0', fontSize: 12, fontWeight: 600, borderRadius: 7,
-    background: genderTab === t ? 'var(--acs)' : 'transparent',
-    color: genderTab === t ? 'var(--ac)' : 'var(--tx3)',
-    border: genderTab === t ? '1px solid var(--acg)' : '1px solid transparent',
-    transition: 'all .15s',
-  })
-
+export default function SettingsDrawer(props) {
+  const { open, onClose, usage } = props
+  const t = useT()
+  const [tab, setTab] = useState('voice')
+  const close = () => { if (player.state.id?.startsWith('preview:')) player.stop(); onClose() }
+  useEffect(() => {
+    if (!open) return
+    const k = (e) => e.key === 'Escape' && close()
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <AnimatePresence>
       {open && (
-        <motion.div
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-          onClick={e => { if (e.target === e.currentTarget) { stopPreview(); onClose() } }}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 200,
-            background: 'rgba(0,0,0,.65)',
-            backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
-            display: 'flex', alignItems: 'flex-end',
-          }}
-        >
-          <motion.div
-            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            onClick={e => e.stopPropagation()}
-            style={{
-              width: '100%', maxWidth: 430, margin: '0 auto',
-              background: 'var(--s1)', borderRadius: '20px 20px 0 0',
-              border: '1px solid var(--ln2)', borderBottom: 'none',
-              maxHeight: '92svh', display: 'flex', flexDirection: 'column',
-              paddingBottom: `calc(16px + env(safe-area-inset-bottom))`,
-            }}
-          >
-            {/* Handle */}
-            <div style={{ padding: '12px 16px 0', flexShrink: 0 }}>
-              <div style={{ width: 36, height: 4, borderRadius: 999, background: 'var(--ln2)', margin: '0 auto 12px' }} />
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <span style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 17 }}>{t('set_title')}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <button
-                    onClick={() => { stopPreview(); onClose() }}
-                    style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--s3)', display: 'grid', placeItems: 'center' }}
-                    aria-label={t('close')}
-                  >
-                    <X size={15} color="var(--tx2)" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Main tabs */}
-              <div style={{ display: 'flex', gap: 5, background: 'var(--s2)', borderRadius: 10, padding: 4, marginBottom: 2 }}>
-                <button style={tabStyle('voice')} onClick={() => setTab('voice')}>🎙 {t('set_voice')}</button>
-                <button style={tabStyle('farm')}  onClick={() => setTab('farm')}>🌾 {t('set_farm')}</button>
-                <button style={tabStyle('limits')} onClick={() => setTab('limits')}>📊 {t('set_limits')}</button>
-                <button style={tabStyle('app')}    onClick={() => setTab('app')}>📲 {t('set_app')}</button>
-              </div>
+        <motion.div className="s-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={e => e.target === e.currentTarget && close()}>
+          <motion.div className="s-sheet" role="dialog" aria-label={t('set_title')}
+            initial={{ y: 40, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 40, opacity: 0, scale: 0.98 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 320 }}>
+            <div className="s-head">
+              <b>{t('set_title')}</b>
+              <button className="s-icon-btn" onClick={close} aria-label={t('close')}><X size={15} /></button>
             </div>
-
-            {/* Scrollable content */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px 0' }}>
-
-              {/* ── VOICE TAB ─────────────────────────────────── */}
-              {tab === 'voice' && (
-                <>
-                  {/* Language grid */}
-                  <div style={{ marginBottom: 14 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)', marginBottom: 8 }}>
-                      {t('out_lang')}
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
-                      {LANGUAGES.map(l => (
-                        <button key={l.code} onClick={() => onLangChange(l)} style={{
-                          padding: '7px 4px', borderRadius: 10, fontSize: 12, fontWeight: 600,
-                          background: lang.code === l.code ? 'var(--acs)' : 'var(--s2)',
-                          border: `1.5px solid ${lang.code === l.code ? 'var(--ac)' : 'var(--ln2)'}`,
-                          color: lang.code === l.code ? 'var(--ac)' : 'var(--tx2)',
-                          transition: 'all .15s', textAlign: 'center',
-                        }}>
-                          <div>{l.short}</div>
-                          <div style={{ fontSize: 12, opacity: .7, marginTop: 1 }}>{l.label}</div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Reading + display */}
-                  <div className="set-toggles">
-                    <Toggle on={autoRead} onChange={onAutoRead} icon={<Volume2 size={15} />} label={t('auto_read')} hint={t('auto_read_h')} />
-                    <Toggle on={sunlight} onChange={onSunlight} icon={<Sun size={15} />} label={t('sunlight')} hint={t('sunlight_h')} />
-                  </div>
-
-                  {/* Speed */}
-                  <div style={{ marginBottom: 14 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7 }}>
-                      <Gauge size={11} color="var(--tx3)" />
-                      <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>{t('speed')}</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 7 }}>
-                      {TTS_SPEEDS.map(s => (
-                        <button key={s.id} onClick={() => onSpeedChange(s)} style={{
-                          flex: 1, padding: '8px 0', borderRadius: 10, fontSize: 13, fontWeight: 600,
-                          background: ttsSpeed?.id === s.id ? 'var(--acs)' : 'var(--s2)',
-                          border: `1.5px solid ${ttsSpeed?.id === s.id ? 'var(--ac)' : 'var(--ln2)'}`,
-                          color: ttsSpeed?.id === s.id ? 'var(--ac)' : 'var(--tx2)',
-                          transition: 'all .15s',
-                        }}>{t(`speed_${s.id}`)}</button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Voice section header */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>
-                      {t('voice_selected', { name: voice.name })}
-                    </span>
-                    <span style={{ fontSize: 12, color: 'var(--tx3)' }}>{t('n_voices', { n: filtered.length })}</span>
-                  </div>
-
-                  {/* Gender filter + search row */}
-                  <div style={{ display: 'flex', gap: 7, marginBottom: 10, alignItems: 'center' }}>
-                    <div style={{ display: 'flex', flex: 1, gap: 5, background: 'var(--s2)', borderRadius: 9, padding: 3 }}>
-                      {['all', 'Male', 'Female'].map(g => (
-                        <button key={g} style={gTabStyle(g)} onClick={() => setGender(g)}>
-                          {g === 'all' ? t('g_all') : g === 'Male' ? `👨 ${t('g_male')}` : `👩 ${t('g_female')}`}
-                        </button>
-                      ))}
-                    </div>
-                    <div style={{ position: 'relative', flexShrink: 0 }}>
-                      <Search size={12} color="var(--tx3)" style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)' }} />
-                      <input
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        placeholder={t('search')} aria-label={t('search')}
-                        style={{
-                          background: 'var(--s2)', border: '1px solid var(--ln2)',
-                          borderRadius: 9, padding: '7px 10px 7px 26px',
-                          fontSize: 13, color: 'var(--tx)', width: 90, outline: 'none',
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Voice grid — 2 col */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingBottom: 8 }}>
-                    {filtered.map(v => (
-                      <VoiceCard
-                        key={v.id} v={v}
-                        active={voice.id === v.id}
-                        onSelect={(v) => { onVoiceChange(v); stopPreview() }}
-                        onPreview={handlePreview}
-                        playingId={playingId}
-                      />
-                    ))}
-                    {filtered.length === 0 && (
-                      <div style={{ gridColumn: '1/-1', textAlign: 'center', color: 'var(--tx3)', fontSize: 13, padding: '20px 0' }}>
-                        {t('no_voices', { q: search })}
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* ── FARM TAB ──────────────────────────────────── */}
-              {tab === 'farm' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  <div>
-                    <div className="eyebrow" style={{ marginBottom: 8 }}>{t('farm_loc')}</div>
-                    <div className="card" style={{ padding: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <MapPin size={15} color="var(--brand-a)" />
-                      <div style={{ flex: 1, fontSize: 13.5 }}>{place ? place.name : t('loc_unset')}</div>
-                      <button className="btn btn-ghost btn-sm" onClick={async () => { try { onPlaceChange(await locate()) } catch {} }}>{place ? t('loc_update') : t('loc_use')}</button>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="eyebrow" style={{ marginBottom: 8 }}>{t('spray_log', { n: sprayLog.length })}</div>
-                    {sprayLog.length === 0 && <p className="muted">{t('spray_none')}</p>}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {sprayLog.map(e => (
-                        <div key={e.ts} className="card" style={{ padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <span>🧪</span>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600 }}>{e.what}</div>
-                            <div className="muted">{e.crop ? `${e.crop} · ` : ''}{e.d}{e.phi ? ` · ${t('day_wait', { n: e.phi })}` : ''}</div>
-                          </div>
-                          <button className="mini-btn" onClick={() => onRemoveSpray(e.ts)} aria-label={t('remove')}><X size={12} /></button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="eyebrow" style={{ marginBottom: 8 }}>{t('pp_issued', { n: passports.length })}</div>
-                    {passports.length === 0 && <p className="muted">{t('pp_none')}</p>}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {passports.map(p => (
-                        <a key={p.id} href={`/p/${p.token}`} target="_blank" rel="noreferrer" className="card" style={{ padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 10, color: 'inherit', textDecoration: 'none' }}>
-                          <span>🧾</span>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600 }}>{p.crop}{p.grade ? ` · ${t('grade_n', { g: p.grade })}` : ''}</div>
-                            <div className="muted">{p.id} · {new Date(p.ts).toLocaleDateString()}</div>
-                          </div>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ── LIMITS TAB ─────────────────────────────────── */}
-              {tab === 'limits' && <LimitsPanel usage={usage} />}
-
-              {/* ── APP TAB ────────────────────────────────────── */}
-              {tab === 'app' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 8 }}>
-                  <InstallCard variant="card" />
-                  <div className="card" style={{ padding: '14px 16px' }}>
-                    <div style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 15, marginBottom: 10 }}>{t('howto')}</div>
-                    <ol className="howto">
-                      {[1, 2, 3, 4, 5, 6, 7].map(i => <li key={i}>{t(`howto_${i}`)}</li>)}
-                    </ol>
-                  </div>
-                </div>
-              )}
-
+            <nav className="s-tabs" role="tablist">
+              {TABS.map(([id, Icon]) => (
+                <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+                  {tab === id && <motion.span layoutId="s-tab-pill" className="s-tab-pill" transition={{ type: 'spring', damping: 28, stiffness: 360 }} />}
+                  <Icon size={15} /><span>{t(`set_${id}`)}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="s-body">
+              <AnimatePresence mode="wait">
+                <motion.div key={tab} className="s-pane" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.16 }}>
+                  {tab === 'voice' && <VoiceTab {...props} />}
+                  {tab === 'farm' && <FarmTab {...props} sprayLog={props.sprayLog || []} passports={props.passports || []} />}
+                  {tab === 'limits' && <LimitsPanel usage={usage} />}
+                  {tab === 'app' && <AppTab {...props} />}
+                </motion.div>
+              </AnimatePresence>
             </div>
           </motion.div>
         </motion.div>

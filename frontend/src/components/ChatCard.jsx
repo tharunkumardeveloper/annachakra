@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Send, Volume2, RotateCcw, MessageCircle, Mic, Square } from 'lucide-react'
+import { ArrowUp, Volume2, RotateCcw, Mic, Square, Sprout, Copy, Check } from 'lucide-react'
 import { PROV_LABEL } from '../constants.js'
 import Dots from './Dots.jsx'
 import { stt as apiStt } from '../api.js'
@@ -34,12 +34,12 @@ function useVoice(lang, onText, onError) {
         const r = await apiStt(await blobToB64(blob), blob.type, lang).catch(() => null)
         setBusy(false)
         if (r?.text) onText(r.text)
-        else onError(r?.error || 'Could not hear that — try again or type.')
+        else onError('cant_hear')
       }
       mr.start()
       setRec(mr)
       setTimeout(() => mr.state === 'recording' && mr.stop(), 25000)
-    } catch { onError('Microphone blocked — allow mic access, or type your question.') }
+    } catch { onError('mic_blocked') }
   }
   return { recording: !!rec, busy, toggle: () => (rec ? stop() : start()), supported: !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder) }
 }
@@ -48,29 +48,37 @@ function Chips({ items, onPick, disabled }) {
   if (!items?.length) return null
   return (
     <div className="chat-chips">
-      {items.map(q => (
-        <button key={q} className="chat-chip" onClick={() => onPick(q)} disabled={disabled}>{q}</button>
+      {items.map((q, i) => (
+        <motion.button key={q} className="chat-chip" onClick={() => onPick(q)} disabled={disabled}
+          initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 * i }}>{q}</motion.button>
       ))}
     </div>
   )
 }
 
 function Bubble({ msg, onListen, onRetry }) {
+  const t = useT()
   const me = msg.role === 'user'
+  const [copied, setCopied] = useState(false)
+  const copy = () => { navigator.clipboard?.writeText(msg.content).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400) }).catch(() => {}) }
   return (
-    <motion.div initial={{ opacity: 0, y: 8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+    <motion.div layout initial={{ opacity: 0, y: 10, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', damping: 24, stiffness: 300 }}
       className={`chat-msg ${me ? 'me' : 'bot'}`}>
-      <div className={`chat-bubble${msg.failed ? ' failed' : ''}`}>{msg.content}</div>
-      {!me && (
-        <div className="chat-meta">
-          {msg.failed ? (
-            <button onClick={() => onRetry(msg.retry)} className="chat-act"><RotateCcw size={12} /> Try again</button>
-          ) : (
-            <button onClick={() => onListen(msg.content)} className="chat-act"><Volume2 size={12} /> Listen</button>
-          )}
-          {msg.provider && PROV_LABEL[msg.provider] && <span className="chat-prov">{PROV_LABEL[msg.provider]}</span>}
-        </div>
-      )}
+      {!me && <span className="chat-av" aria-hidden><Sprout size={13} /></span>}
+      <div className="chat-col">
+        <div className={`chat-bubble${msg.failed ? ' failed' : ''}`}>{msg.content}</div>
+        {!me && (
+          <div className="chat-meta">
+            {msg.failed ? (
+              <button onClick={() => onRetry(msg.retry)} className="chat-act"><RotateCcw size={12} /> {t('try_again')}</button>
+            ) : (<>
+              <button onClick={() => onListen(msg.content)} className="chat-act" aria-label={t('listen')}><Volume2 size={13} /></button>
+              <button onClick={copy} className="chat-act" aria-label={t('copy')}>{copied ? <Check size={13} /> : <Copy size={13} />}</button>
+            </>)}
+            {msg.provider && PROV_LABEL[msg.provider] && <span className="chat-prov">{PROV_LABEL[msg.provider]}</span>}
+          </div>
+        )}
+      </div>
     </motion.div>
   )
 }
@@ -105,11 +113,11 @@ export default function ChatCard({ history, loading, starters, lang = 'en-IN', o
   return (
     <div className="chat card">
       <div className="chat-head">
-        <MessageCircle size={14} color="var(--ac)" />
-        <span>{t('ask_followup')}</span>
-        <span className="chat-head-hint">answers in your language</span>
+        <span className="chat-av big" aria-hidden><Sprout size={15} /></span>
+        <span className="chat-title"><b>{t('ask_followup')}</b><small><i className="live-dot" /> {t('chat_hint')}</small></span>
       </div>
 
+      {history.length === 0 && !loading && <p className="chat-empty">{t('chat_empty')}</p>}
       {(history.length > 0 || loading) && (
         <div className="chat-thread">
           <AnimatePresence initial={false}>
@@ -118,8 +126,9 @@ export default function ChatCard({ history, loading, starters, lang = 'en-IN', o
             ))}
           </AnimatePresence>
           {loading && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="chat-msg bot">
-              <div className="chat-bubble"><Dots /></div>
+            <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="chat-msg bot">
+              <span className="chat-av" aria-hidden><Sprout size={13} /></span>
+              <div className="chat-col"><div className="chat-bubble typing"><Dots /></div></div>
             </motion.div>
           )}
         </div>
@@ -128,7 +137,7 @@ export default function ChatCard({ history, loading, starters, lang = 'en-IN', o
       <Chips items={chips} onPick={(q) => send(q)} disabled={loading} />
       <div ref={endRef} />
 
-      {voiceErr && <p className="muted" style={{ color: '#fca5a5', padding: '0 14px' }}>{voiceErr}</p>}
+      {voiceErr && <p className="chat-err">{t(voiceErr)}</p>}
       <form className="chat-composer" onSubmit={(e) => { e.preventDefault(); send(input) }}>
         {voice.supported && (
           <button type="button" className={`mic${voice.recording ? ' rec' : ''}`} onClick={() => { setVoiceErr(''); voice.toggle() }}
@@ -141,12 +150,12 @@ export default function ChatCard({ history, loading, starters, lang = 'en-IN', o
           onChange={e => setInput(e.target.value)}
           enterKeyHint="send"
           maxLength={300}
-          aria-label="Ask a follow-up question"
+          aria-label={t('ask_followup')}
           placeholder={voice.recording ? t('listening') : t('ask_placeholder')}
           autoComplete="off"
         />
-        <button type="submit" disabled={!input.trim() || loading} aria-label="Send">
-          <Send size={17} />
+        <button type="submit" className="send" disabled={!input.trim() || loading} aria-label={t('send')}>
+          <ArrowUp size={18} />
         </button>
       </form>
     </div>

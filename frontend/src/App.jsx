@@ -4,7 +4,7 @@ import { STATUS, MODE } from './constants.js'
 import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
 import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp, priceFacts } from './api.js'
 import { player, buildScript, stepsScript } from './speech.js'
-import { useStore } from './useStore.js'
+import { useStore, LS } from './useStore.js'
 import { LangCtx, makeT } from './i18n.js'
 
 import Header            from './components/Header.jsx'
@@ -26,7 +26,9 @@ import InstallCard       from './components/InstallCard.jsx'
 import Samples           from './components/Samples.jsx'
 import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
 // Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
-import BottleCheck from './components/BottleCheck.jsx'
+import FarmBrief from './components/FarmBrief.jsx'
+import { locate } from './components/WeatherCard.jsx'
+import { whereAmI } from './api.js'
 const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
 const PassportModal  = lazy(() => import('./components/PassportModal.jsx'))
 const PassportView   = lazy(() => import('./components/PassportView.jsx'))
@@ -57,15 +59,31 @@ function App() {
   const [passportOpen, setPassportOpen] = useState(false)
   const [settingsUsed, setSettingsUsed] = useState(false)     // mount the drawer only after it is first opened
   useEffect(() => { if (store.settingsOpen) setSettingsUsed(true) }, [store.settingsOpen])
-  // The 4-second intro tells the story once; returning visitors go straight to the camera
-  const [showIntro, setShowIntro] = useState(() => { try { return !localStorage.getItem('ac-intro') } catch { return false } })
+  // The intro plays on every load (it is short and can be tapped away)
+  const [showIntro, setShowIntro] = useState(() => !/[?&]nointro/.test(location.search))
   const autoScan = useRef(false)    // a freshly chosen photo is scanned without an extra tap
   const tr = makeT(store.lang.code)
   const langSeq = useRef(0)     // drops stale responses when language is switched quickly
   const busy = store.phase === 'classifying' || store.phase === 'analysing'
   const placeName = store.place?.name || ''
 
-  useEffect(() => { warmUp() }, [])
+  useEffect(() => { warmUp(); document.documentElement.dataset.ts = LS.get('textSize', 'm') }, [])
+
+  // Location without asking: the network's city first, then a quiet upgrade to GPS when it is allowed
+  useEffect(() => {
+    let on = true
+    const gps = () => locate().then(p => on && store.setPlace(p)).catch(() => {})
+    if (!store.place) whereAmI().then(p => on && p?.lat && !LS.get('place', null) && store.setPlace(p)).catch(() => {})
+    if (store.place && !store.place.approx) return () => { on = false }
+    const t = setTimeout(async () => {
+      try {
+        const st = await navigator.permissions?.query({ name: 'geolocation' })
+        if (st?.state === 'denied') return
+        if (st?.state === 'granted' || !LS.get('gpsAsked', false)) { LS.set('gpsAsked', true); gps() }
+      } catch { gps() }
+    }, 5000)
+    return () => { on = false; clearTimeout(t) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Accent follows the result status, or the active lens before a result ──
   const st = store.clsData ? (STATUS[store.clsData.status?.type] || STATUS.watch) : null
@@ -393,7 +411,7 @@ function App() {
     <LangCtx.Provider value={store.lang.code}>
     <div className="app">
       <AnimatePresence>
-        {showIntro && <Splash key="splash" onDone={() => { setShowIntro(false); try { localStorage.setItem('ac-intro', '1') } catch {} }} />}
+        {showIntro && <Splash key="splash" onDone={() => setShowIntro(false)} />}
       </AnimatePresence>
 
       <Header logoReady={!showIntro} lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
@@ -419,7 +437,8 @@ function App() {
           )}
 
           <AnimatePresence>
-            {store.clsData?.is_target && store.clsData.confidence < 0.6 && store.phase === 'result' && (
+            {store.clsData?.is_target && store.clsData.confidence < 0.6 && store.phase === 'result'
+              && !(store.clsData.mode === 'crop' && store.clsData.verify && !store.clsData.verify.agree && store.clsData.verify.other) && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <ConfidenceWarning clsData={store.clsData} onConfirm={handleConfirm} />
               </motion.div>
@@ -441,6 +460,7 @@ function App() {
                   place={store.place} onPlace={store.setPlace}
                   sprayLog={store.sprayLog} onLogSpray={store.addSpray}
                   onPassport={() => setPassportOpen(true)} onSwitchMode={switchMode} onFoodAnswer={handleFoodAnswer}
+                  onConfirm={handleConfirm} onRetake={openCamera}
                   chat={store.phase === 'result' && (
                     <ChatCard history={store.history} loading={chatLoading} starters={store.anaData.follow_ups}
                       lang={store.lang.code} onSend={handleChatSend} onListen={(text) => triggerTTS(text)} />
@@ -452,9 +472,8 @@ function App() {
 
           {(idle || store.phase === 'loaded') && !store.anaData && (
             <>
+              {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}
-              {idle && store.mode === 'crop' && <BottleCheck />}
-              {idle && <InstallCard variant="banner" />}
               {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
               <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} />
             </>
@@ -465,6 +484,7 @@ function App() {
       </main>
 
       <div className="mobile-only"><BottomBar {...barProps} /></div>
+      {!showIntro && idle && <InstallCard />}
 
       <input ref={captureRef} {...inputProps} capture="environment" />
       <input ref={uploadRef}  {...inputProps} />

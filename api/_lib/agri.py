@@ -41,20 +41,25 @@ ISSUES = [
     ("sheath_blight", [r"sheath blight", r"rhizoctonia"]),
     ("purple_blotch", [r"purple blotch"]),
     ("canker", [r"canker"]),
+    ("phomopsis", [r"phomopsis"]),
     ("anthracnose", [r"anthracnose", r"colletotrichum", r"fruit rot", r"die-?back", r"ripe rot"]),
     ("leaf_spot", [r"leaf spot", r"cercospora"]),
+    ("damping_off", [r"damping", r"collar rot", r"root rot", r"pythium"]),
+    ("nematode", [r"nematode", r"root.?knot", r"meloidogyne"]),
     ("wilt", [r"\bwilt\b", r"fusarium", r"ralstonia"]),
+    ("fruit_fly", [r"fruit ?fl(y|ies)", r"bactrocera", r"dacus"]),
+    ("fruit_rot", [r"\brot\b", r"rotting", r"mou?ld on (the )?fruit", r"botrytis", r"rhizopus"]),
     ("mites", [r"\bmites?\b", r"spider mite"]),
     ("sucking_pest", [r"aphid", r"whitefl", r"jassid", r"thrips", r"mealybug", r"leafhopper", r"planthopper",
                       r"\bhoppers?\b", r"scale insect", r"\bbugs?\b"]),
     ("borer", [r"borer", r"caterpillar", r"armyworm", r"helicoverpa", r"spodoptera", r"\blarva", r"looper",
-               r"leaf ?miner", r"beetle", r"weevil", r"grasshopper", r"locust", r"\bworms?\b", r"fruit ?fly"]),
+               r"leaf ?miner", r"beetle", r"weevil", r"grasshopper", r"locust", r"\bworms?\b"]),
     ("deficiency", [r"deficien", r"chlorosis"]),
 ]
 
 
 # Problems caused by animals, not microbes: a model that types these as "disease" is corrected to pest
-PEST_ISSUES = {"mites", "sucking_pest", "borer"}
+PEST_ISSUES = {"mites", "sucking_pest", "borer", "fruit_fly", "nematode"}
 
 
 def canon_crop(name):

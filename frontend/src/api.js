@@ -22,7 +22,7 @@ export const warmUp = () => {
 
 // The scan result goes back to the advisory brain, which writes localised advice
 const slim = (s) => {
-  const { announce, source, alternatives, status, photoOnly, answers, _en, _local, boxes, attest, ...rest } = s || {}
+  const { announce, source, alternatives, status, photoOnly, answers, _en, _local, boxes, box_labels, attest, ...rest } = s || {}
   return rest
 }
 
@@ -38,6 +38,13 @@ export const weather = async (lat, lon) => {
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`)
   return j
+}
+
+// Rough location from the network (Vercel edge headers): no prompt, city level
+export const whereAmI = async () => {
+  const r = await fetch('/api/weather?where=1')
+  if (!r.ok) throw new Error('no network location')
+  return r.json()
 }
 
 // Farm Passport — signed, database-free trace record

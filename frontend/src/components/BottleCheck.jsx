@@ -1,5 +1,5 @@
 import React, { useContext, useRef, useState } from 'react'
-import { ScanText, ShieldAlert, ShieldCheck, ShieldQuestion, AlertTriangle, Phone, RotateCcw, Timer } from 'lucide-react'
+import { ScanText, ShieldAlert, ShieldCheck, ShieldQuestion, AlertTriangle, Phone, RotateCcw, Timer, X } from 'lucide-react'
 import { useT, LangCtx } from '../i18n.js'
 import { photoProblem } from '../photo.js'
 import { checkBottle } from '../api.js'
@@ -37,7 +37,7 @@ function toJpeg(file) {
 const CROPS = ['tomato', 'potato', 'chilli', 'brinjal', 'okra', 'onion', 'cabbage', 'cauliflower', 'cucumber', 'rice', 'wheat', 'maize',
   'jowar', 'cotton', 'groundnut', 'soybean', 'sugarcane', 'banana', 'mango', 'grape', 'apple', 'citrus', 'guava', 'tea']
 
-export default function BottleCheck({ crop: given = '', issue = '', cropLabel = '', compact = false }) {
+export default function BottleCheck({ crop: given = '', issue = '', cropLabel = '', compact = false, onClose }) {
   const t = useT(), lang = useContext(LangCtx)
   const input = useRef(null)
   const [busy, setBusy] = useState(false)
@@ -65,7 +65,7 @@ export default function BottleCheck({ crop: given = '', issue = '', cropLabel = 
 
   return (
     <div className={`panel bottle${compact ? ' bottle-compact' : ''}`}>
-      <div className="panel-h"><ScanText size={14} /> {t('bt_title')}</div>
+      <div className="panel-h"><ScanText size={14} /> {t('bt_title')}{onClose && <button className="panel-x" onClick={onClose} aria-label={t('close')}><X size={14} /></button>}</div>
       {!res && <p className="muted" style={{ fontSize: 13.5, lineHeight: 1.5 }}>{t('bt_sub')}</p>}
       {!given && (
         <label className="bt-crop">{t('bt_crop')}

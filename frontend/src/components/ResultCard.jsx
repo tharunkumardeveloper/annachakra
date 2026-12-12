@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   Volume2, Square, AlertTriangle, BadgeCheck, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
   Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun, Thermometer, Snowflake, Store,
+  Eye, Ban, LifeBuoy, RefreshCw, CloudRain, Pill,
 } from 'lucide-react'
 import { STATUS, SEVERITY, PRODUCE_ROUTES, FOOD_ROUTES } from '../constants.js'
 import WeatherCard from './WeatherCard.jsx'
@@ -14,7 +15,9 @@ import SellCheck from './SellCheck.jsx'
 import FoodCheck from './FoodCheck.jsx'
 import { FSSAI_URL } from '../foodRules.js'
 import { PanelBoundary } from './ErrorBoundary.jsx'
-import BottleCheck from './BottleCheck.jsx'
+import { TreatList, BottleOption } from './TreatPanel.jsx'
+import FieldWalk from './FieldWalk.jsx'
+import LookAlike from './LookAlike.jsx'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const KCC = 'tel:18001801551'
@@ -22,7 +25,7 @@ const KCC = 'tel:18001801551'
 export const localName = (cls, lang, field = 'issue') => (lang !== 'en-IN' && cls.name_local) ? cls.name_local : cls[field]
 
 // ── Crop Doctor ──────────────────────────────────────────────────────────────
-function Diagnosis({ cls }) {
+function Diagnosis({ cls, why }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const sev = SEVERITY[cls.severity] || SEVERITY.moderate
@@ -36,12 +39,13 @@ function Diagnosis({ cls }) {
         {cls.cause && <><span>{t('cause')}</span><b>{cls.cause}</b></>}
       </div>
       <div style={{ marginTop: 12 }}>
-        <div className="meter-label"><span>{t('severity')}: <b style={{ color: col }}>{t(`sev_${cls.severity}`)}</b></span><span>{t('leaf_area').replace('{n}', cls.affected_pct)}</span></div>
+        <div className="meter-label"><span>{t('severity')}: <b style={{ color: col }}>{t(`sev_${cls.severity}`)}</b></span><span>{t(cls.plant_part === 'fruit' ? 'fruit_area' : cls.plant_part && cls.plant_part !== 'leaf' ? 'part_area' : 'leaf_area').replace('{n}', cls.affected_pct)}</span></div>
         <div className="meter"><motion.span initial={{ width: 0 }} animate={{ width: `${sev.pct}%` }} transition={{ duration: .8, ease: [0.22, 1, 0.36, 1] }} style={{ background: `linear-gradient(90deg, #22c55e, #eab308, ${col})` }} /></div>
       </div>
       {cls.signs?.length > 0 && (
-        <div className="chips" style={{ marginTop: 10 }}>{cls.signs.map(s => <span key={s} className="chip">🔎 {s}</span>)}</div>
+        <div className="chips" style={{ marginTop: 10 }}>{cls.signs.map(s => <span key={s} className="chip">{s}</span>)}</div>
       )}
+      {why && <p className="why-line"><CloudRain size={14} /> <span><b>{t('why_l')}</b> {why}</span></p>}
       {cls.boxes?.length > 0 && <p className="src-line" style={{ marginTop: 8 }}>{t('marked_spots')}</p>}
       <a className="acc-link" href="/accuracy" style={{ marginTop: 8 }}><ShieldCheck size={13} /> {t('acc_link')}</a>
     </div>
@@ -86,7 +90,7 @@ function Chemical({ chem, crop, onLog, logged }) {
       <div className="phi"><Timer size={14} style={{ flex: 'none' }} />
         {chem.phi_days != null
           ? <span>{t('phi_wait')}: <b>{chem.phi_days} {t('days')}</b></span>
-          : <span>{t('phi_unstated')}</span>}
+          : <span>{t('phi_packet')}</span>}
       </div>
       <p className="src-line">{t('label_dose')}: {chem.label_dose}{chem.alternatives?.length > 0 && <> · {t('also_registered')}: {chem.alternatives.map(a => a.name).join(', ')}</>} · <a href={chem.source_url} target="_blank" rel="noreferrer">CIB&amp;RC</a></p>
       <button className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: '100%' }} disabled={logged}
@@ -105,6 +109,33 @@ function NoChemical() {
       <div className="panel-h"><FlaskConical size={14} /> {t('keeps_spreading')}</div>
       <p style={{ fontSize: 14, lineHeight: 1.55 }}>{t('no_reg_match')}</p>
       <a className="btn btn-primary btn-sm" style={{ marginTop: 10, width: '100%' }} href={KCC}><Phone size={15} /> {t('call_kcc')}</a>
+    </div>
+  )
+}
+
+// What not to do, and how to stay safe and dispose of the pack: the lines that prevent the most real harm
+function DontPanel({ dont, hazard }) {
+  const t = useT()
+  if (!dont?.length && !hazard) return null
+  return (
+    <div className="panel">
+      <div className="panel-h"><Ban size={14} /> {t('dont_title')}</div>
+      {dont?.length > 0 && <ul className="ticks dont">{dont.map((d, i) => <li key={i} style={{ '--tick': '#ef4444' }}>{d}</li>)}</ul>}
+      {hazard && <div className="hazard" style={{ margin: '10px 0 0' }}><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} /><div>{hazard}</div></div>}
+    </div>
+  )
+}
+
+// When to stop and get a person, and what to look for when checking again in 3 days
+function HelpPanel({ callIf, recheck }) {
+  const t = useT()
+  if (!callIf && !recheck) return null
+  return (
+    <div className="panel">
+      <div className="panel-h"><LifeBuoy size={14} /> {t('help_title')}</div>
+      {recheck && <p className="help-line"><RefreshCw size={14} /> <span><b>{t('recheck_l')}</b> {recheck}</span></p>}
+      {callIf && <p className="help-line"><Phone size={14} /> <span><b>{t('call_if_l')}</b> {callIf}</span></p>}
+      <a className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: '100%' }} href={KCC}><Phone size={15} /> {t('call_kcc')}</a>
     </div>
   )
 }
@@ -274,7 +305,7 @@ function Pager({ panels, tab, setTab, kcc }) {
   )
 }
 
-export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer }) {
+export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const wide = useWide()
@@ -296,6 +327,15 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
         <p style={{ fontSize: 15, color: 'var(--tx)', lineHeight: 1.45, marginTop: 8 }}>{awaitingFood ? t('fc_need') : ana.summary}</p>
       </div>
       {mode === 'produce' && <div style={{ padding: '8px 14px 0' }}><ShelfRow cls={cls} /></div>}
+      {mode === 'crop' && (
+        <div className="today-crop">
+          {cls.verify && !cls.verify.agree && cls.verify.other && <LookAlike cls={cls} onConfirm={onConfirm} onRetake={onRetake} />}
+          {ana.check_first && <div className="check-first"><Eye size={15} /><span><b>{t('check_first_l')}</b> {ana.check_first}</span></div>}
+          {cls.severity !== 'none' && !cls.unconfirmed && (
+            <FieldWalk crop={cls.crop} issue={cls.issue} advice={ana.act_or_watch} hasSpray={!!ana.chemical} onTreat={() => setTab(wide ? 'treat' : 'treat')} />
+          )}
+        </div>
+      )}
       {awaitingFood && <FoodCheck onAnswer={onFoodAnswer} />}
       {mode === 'food' && cls.answers && (
         <p className="src-line" style={{ margin: '8px 14px 0' }}>
@@ -306,12 +346,12 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
       <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {steps.map((s, i) => (
           <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-            <div className="step-n" style={{ background: `linear-gradient(135deg, ${st.color}, ${st.color}bb)`, boxShadow: `0 2px 8px ${st.glow}` }}>{i + 1}</div>
+            <div className="step-n" style={{ '--sc': st.color }}>{i + 1}</div>
             <div style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.42, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
           </div>
         ))}
       </div>
-      {ana.hazard_note && (
+      {ana.hazard_note && mode !== 'crop' && (
         <div className="hazard"><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} /><div>{ana.hazard_note}</div></div>
       )}
       <div style={{ padding: 14, display: 'flex', gap: 8 }}>
@@ -336,27 +376,32 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
 
   const both = (...nodes) => <div className="pager-stack">{nodes.filter(Boolean).map((n, i) => <React.Fragment key={i}>{n}</React.Fragment>)}</div>
   // Four tabs per lens: Today · two lens tabs · Ask
-  const chemOnly = ana.chemical ? <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> : ana.chemical_gap ? <NoChemical /> : null
-  // Before spraying anything: photograph the bottle the farmer actually has
-  const chemPanel = chemOnly && <>{chemOnly}<BottleCheck crop={cls.crop} issue={cls.issue} cropLabel={(lang !== 'en-IN' && cls.crop_local) || cls.crop} compact /></>
+  const chemPanel = ana.chemical ? <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> : ana.chemical_gap ? <NoChemical /> : null
+  const sick = cls.severity !== 'none' && cls.issue_type !== 'healthy'
   const mid = ({
     crop: [
+      // Treat: what to use (photos + doses), the registered spray, what not to do, and the bottle check as an option
+      ...(sick ? [{ id: 'treat', icon: <Pill size={16} />, label: t('tab_treat'), body: both(
+          <TreatList items={ana.treat} />, chemPanel,
+          <DontPanel dont={ana.dont} hazard={ana.hazard_note} />,
+          <BottleOption crop={cls.crop} issue={cls.issue} cropLabel={(lang !== 'en-IN' && cls.crop_local) || cls.crop} />) }] : []),
       { id: 'a', icon: <Stethoscope size={16} />, label: t('tab_details'), body: both(
-          cls.severity !== 'none' && <Diagnosis cls={cls} />, chemPanel,
+          sick && <Diagnosis cls={cls} why={ana.why} />,
+          <HelpPanel callIf={ana.call_if} recheck={ana.recheck} />,
           <ListPanel icon={<Leaf size={14} />} title={t('prevent')} items={ana.prevention} accent="#22c55e" />,
-          <Authorities mode="crop" />) },
+          <Authorities cls={cls} ana={ana} place={place} />) },
       { id: 'b', icon: <CloudSun size={16} />, label: t('tab_weather'), body: <WeatherCard place={place} onPlace={onPlace} /> },
     ],
     produce: [
       { id: 'm', icon: <Store size={16} />, label: t('tab_market'), body: <Market cls={cls} ana={ana} place={place} /> },
-      { id: 'd', icon: <QrCode size={16} />, label: t('tab_passport'), body: both(<PassportCTA onPassport={onPassport} />, <Authorities mode="produce" />) },
+      { id: 'd', icon: <QrCode size={16} />, label: t('tab_passport'), body: both(<PassportCTA onPassport={onPassport} />, <Authorities cls={cls} ana={ana} place={place} />) },
     ],
     food: [
       { id: 'a', icon: <ShieldCheck size={16} />, label: t('tab_safety'), body: both(<Safety cls={cls} />,
           <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} />) },
       { id: 'c', icon: <Utensils size={16} />, label: t('tab_recipes'), body: both(
           <ListPanel icon={<Utensils size={14} />} title={t('use_it_up')} items={ana.uses} accent="#f97316" />,
-          <LoopCard onCrop={() => onSwitchMode('crop')} />, <Authorities mode="food" />) },
+          <LoopCard onCrop={() => onSwitchMode('crop')} />, <Authorities cls={cls} ana={ana} place={place} />) },
     ],
   }[mode] || [])
   const kcc = mode === 'crop'

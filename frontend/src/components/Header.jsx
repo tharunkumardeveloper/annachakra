@@ -8,21 +8,20 @@ import { useT } from '../i18n.js'
 export default function Header({ lang, onLangChange, onSettingsOpen, logoReady = true }) {
   const t = useT()
   return (
-    <header style={{
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '12px 16px', margin: '0 -0px',
+    <header className="app-hdr" style={{
       position: 'sticky', top: 0, zIndex: 40,
       background: 'rgba(7,13,10,.74)',
       backdropFilter: 'blur(16px) saturate(140%)', WebkitBackdropFilter: 'blur(16px) saturate(140%)',
       borderBottom: '1px solid rgba(37,56,45,.55)',
     }}>
+      <div className="hdr-in">
       {/* Brand */}
       <a href="/" aria-label="AnnaChakra home" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: 'inherit', minWidth: 0 }}>
         {/* Receives the logo from the intro animation (shared layoutId) */}
         <span style={{ width: 36, height: 36, flex: 'none', display: 'inline-flex' }}>
           {logoReady && (
             <motion.span layoutId="brand-logo" transition={{ type: 'spring', damping: 26, stiffness: 220 }}
-              style={{ width: 36, height: 36, display: 'inline-flex', filter: 'drop-shadow(0 4px 14px rgba(34,197,94,.35))' }}>
+              style={{ width: 36, height: 36, display: 'inline-flex' }}>
               <Logo size="100%" />
             </motion.span>
           )}
@@ -52,6 +51,7 @@ export default function Header({ lang, onLangChange, onSettingsOpen, logoReady =
         >
           <Settings size={17} color="var(--tx2)" />
         </button>
+      </div>
       </div>
     </header>
   )

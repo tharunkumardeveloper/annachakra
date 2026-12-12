@@ -95,17 +95,20 @@ COMMON_TAIL = (
 PROMPTS = {
     "crop": (
         "You are an experienced Indian agronomist (KVK plant-protection expert). Look at the photo of a "
-        "crop plant, leaf, stem, fruit on the plant or field.\n\n"
+        "crop plant, leaf, stem, root, field, or a fruit, vegetable or tuber with a disease, rot, pest "
+        "damage or a hole, on the plant or just picked.\n\n"
         "Reply ONLY with JSON:\n"
         '{"subject":"<plant|produce|food|object|person|animal|document|scene|unclear>",'
         '"photo_type":"<photo|illustration|screenshot|microscope|other>","text_in_photo":<true|false>,"quality_claim_in_photo":<true|false>,'
-        '"crop":"<crop>","plant_part":"<leaf|stem|fruit|whole plant|field>",'
+        '"crop":"<crop>","plant_part":"<leaf|stem|fruit|root|whole plant|field>",'
         '"issue_type":"<disease|pest|nutrient|water_stress|weed|healthy>","issue":"<name of the problem, or Healthy>",'
         '"cause":"<pathogen, insect or reason>","severity":"<none|mild|moderate|severe>",'
         '"affected_pct":<0-100>,"spreads":<true|false>,"signs":["<a symptom you can see in this photo>"],'
-        '"boxes":[[<ymin>,<xmin>,<ymax>,<xmax>]],"confidence":<0-1>,"alternatives":[{"issue":"<other possible problem>","confidence":<0-1>}],'
+        '"boxes":[[<ymin>,<xmin>,<ymax>,<xmax>]],"box_labels":["<2-4 words: what is in that box>"],"confidence":<0-1>,"alternatives":[{"issue":"<other possible problem>","confidence":<0-1>}],'
         '"name_local":"<...>","crop_local":"<...>","announce":"<...>"}\n\n'
-        "subject: plant if a crop or plant is visible; otherwise produce (harvested fruit/veg), food, "
+        "subject: plant if a crop or plant is visible, AND also for a single fruit, vegetable or tuber that "
+        "shows a disease, rot, mould, pest hole or insect (a rotting brinjal or a bored tomato is plant, "
+        "with plant_part fruit); otherwise produce (a heap or crate of harvested fruit/veg to grade), food, "
         "object, person, animal, document (screenshot/text), scene, or unclear (dark/blurry).\n"
         "issue_type: one of disease, pest, nutrient, water_stress, weed, healthy. Insects, mites, worms and "
         "caterpillars are pest, not disease. If you cannot point to a clear symptom on the plant, it is "
@@ -121,6 +124,8 @@ PROMPTS = {
         "boxes: up to 4 tight boxes around the most clearly affected spots, lesions or pests that YOU can see "
         "in THIS photo, each [ymin, xmin, ymax, xmax] as whole numbers scaled 0-1000 over the whole image "
         "(0,0 is the top-left corner); [] if healthy or nothing is visible. Never copy example numbers.\n"
+        "box_labels: one label per box, same order, 2-4 plain words in {lang} saying what that spot is "
+        "(e.g. ring spot, rot patch, borer hole, whitefly group, yellow halo).\n"
     ),
     "produce": (
         "You are a produce quality inspector at an Indian APMC mandi (AGMARK-style grading). Look at the "
@@ -172,7 +177,7 @@ PROMPTS = {
 
 
 def _prompt(mode: str, lang_name: str) -> str:
-    return PROMPTS[mode] + COMMON_TAIL.format(lang=lang_name)
+    return PROMPTS[mode].replace("{lang}", lang_name) + COMMON_TAIL.format(lang=lang_name)
 
 
 def _txt(v, default=""):
@@ -187,17 +192,20 @@ def _num(v, default, lo=0.0, hi=1.0):
         return default
 
 
-def _boxes(v):
-    """Up to 4 [ymin, xmin, ymax, xmax] boxes on a 0-1000 grid; anything malformed is dropped."""
-    out = []
-    for b in (v if isinstance(v, list) else [])[:6]:
+def _boxes(v, labels=None):
+    """Up to 4 [ymin, xmin, ymax, xmax] boxes on a 0-1000 grid; anything malformed is dropped.
+    Returns (boxes, labels) kept in step, so each mark on the photo says what it marks."""
+    out, names = [], []
+    labels = labels if isinstance(labels, list) else []
+    for k, b in enumerate((v if isinstance(v, list) else [])[:6]):
         try:
             y0, x0, y1, x1 = (max(0, min(1000, int(float(n)))) for n in b)
         except (TypeError, ValueError):
             continue
         if y1 - y0 >= 15 and x1 - x0 >= 15 and (y1 - y0) * (x1 - x0) < 900_000:   # not a sliver, not the whole photo
             out.append([y0, x0, y1, x1])
-    return out[:4]
+            names.append(_txt(labels[k] if k < len(labels) else "")[:28])
+    return out[:4], names[:4]
 
 
 def _list(v, n=3):
@@ -364,7 +372,9 @@ def _shape(mode, v, source):
         out["photo_type"] = ptype
         return out
     # Produce photographed in the food lens (or vice versa) is still food — be lenient.
+    sick = _txt(v.get("issue_type")).lower() in ("disease", "pest") or _txt(v.get("severity")).lower() in ("mild", "moderate", "severe")
     ok = subject == EXPECTED[mode] or (mode == "food" and subject == "produce") \
+        or (mode == "crop" and subject == "produce" and sick) \
         or (mode == "produce" and subject == "food" and _txt(v.get("item")))
     if not ok:
         return _not_target(mode, subject, v, conf, source)
@@ -392,7 +402,8 @@ def _shape(mode, v, source):
                 "plant_part": _txt(v.get("plant_part"), "leaf"),
                 "affected_pct": int(_num(v.get("affected_pct"), 0, 0, 100)),
                 "spreads": bool(v.get("spreads")), "signs": _list(v.get("signs")),
-                "boxes": [] if sev == "none" else _boxes(v.get("boxes")), "crop_local": _txt(v.get("crop_local"))[:30],
+                **dict(zip(("boxes", "box_labels"), ([], []) if sev == "none" else _boxes(v.get("boxes"), v.get("box_labels")))),
+                "crop_local": _txt(v.get("crop_local"))[:30],
                 "status": _status(_status_crop(itype, sev)), "alternatives": alts}
 
     if mode == "produce":
@@ -495,6 +506,7 @@ def _with_boxes(out, *srcs):
     if out and out.get("mode") == "crop" and out.get("severity") != "none":
         ranked = sorted([x for x in srcs if x and x.get("boxes")], key=lambda x: x.get("source") == "groq")
         out["boxes"] = ranked[0]["boxes"] if ranked else []
+        out["box_labels"] = ranked[0].get("box_labels", []) if ranked else []
     return out
 
 

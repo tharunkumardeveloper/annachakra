@@ -26,6 +26,12 @@ function subline(c, t, lang) {
   if (c.needs_history && !c.answers && c.safe !== 'no') return t('check_first')
   return c.safe === 'no' ? t('unsafe') : c.safe === 'check' ? t('check_first') : t('sub_safe_days').replace('{n}', c.days_left)
 }
+// What each numbered mark on the photo is: "1 ring spot · 2 rot patch" (labels come in the scan's language)
+function legend(c) {
+  if (c?.mode !== 'crop' || !c.boxes?.length || c.severity === 'none') return ''
+  const l = (c.box_labels || []).slice(0, c.boxes.length)
+  return l.some(Boolean) ? l.map((x, i) => `${i + 1} ${x || '…'}`).join(' · ') : ''
+}
 // Why the AI said so, in one glance: the first signs it saw (they come in the scan's language)
 function why(c) {
   if (!c?.is_target || c.unconfirmed) return ''
@@ -43,7 +49,7 @@ const title = (c, lang, t) => !c ? '' : c.is_target && c.unconfirmed ? t('maybe_
 
 // The spots the AI based its answer on, drawn over the photo (boxes on a 0-1000 grid of the image).
 // The photo is letterboxed (object-fit: contain), so boxes are placed on the image's on-screen rectangle.
-function Marks({ boxes, frame }) {
+function Marks({ boxes, labels = [], frame }) {
   const t = useT()
   const [rect, setRect] = useState(null)
   const [show, setShow] = useState(true)
@@ -67,9 +73,11 @@ function Marks({ boxes, frame }) {
       {show && (
         <div className="marks" style={rect} aria-hidden="true">
           {boxes.map(([y0, x0, y1, x1], i) => (
-            <motion.span key={i} className="mark" initial={{ opacity: 0, scale: 1.25 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 + i * 0.12 }}
+            <motion.span key={i} className={`mark${y0 > 880 ? ' low' : ''}`} initial={{ opacity: 0, scale: 1.25 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 + i * 0.12 }}
               style={{ top: `${y0 / 10}%`, left: `${x0 / 10}%`, height: `${(y1 - y0) / 10}%`, width: `${(x1 - x0) / 10}%` }}>
               <i>{i + 1}</i>
+              {/* On a big photo the box says what it is; on a small one the legend under the name does */}
+              {rect.width >= 260 && labels[i] && <em>{labels[i]}</em>}
             </motion.span>
           ))}
         </div>
@@ -115,12 +123,10 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
           className="drop-zone"
           style={{
             margin: '4px 16px 0', borderRadius: 26, position: 'relative', overflow: 'hidden',
-            background: drag
-              ? `radial-gradient(circle at 50% 45%, ${m.color}38, rgba(12,20,16,.95) 70%)`
-              : `radial-gradient(circle at 50% 40%, ${m.color}1c, rgba(12,20,16,.92) 70%)`,
+            background: `color-mix(in srgb, ${m.color} ${drag ? 14 : 5}%, #0c1410)`,
             border: `1.5px ${drag ? 'solid' : 'dashed'} ${drag ? 'var(--ac)' : 'var(--ln2)'}`,
             cursor: 'pointer', display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28, textAlign: 'center',
+            alignItems: 'center', justifyContent: 'center', gap: 12, padding: '20px 22px', textAlign: 'center',
             transition: 'border-color .2s, background .3s',
           }}
         >
@@ -132,19 +138,18 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
             animate={{ top: ['18%', '82%', '18%'] }}
             transition={{ repeat: Infinity, duration: 4.5, ease: 'easeInOut' }}
             style={{ position: 'absolute', left: '14%', right: '14%', height: 2, borderRadius: 2,
-              background: `linear-gradient(90deg, transparent, ${m.color}cc, rgba(234,179,8,.7), transparent)`,
-              boxShadow: `0 0 18px ${m.color}88`, opacity: .55 }}
+              background: m.color, opacity: .35 }}
           />
 
           <motion.div
-            animate={drag ? { scale: 1.12 } : { scale: [1, 1.05, 1] }}
-            transition={drag ? { type: 'spring', damping: 12 } : { repeat: Infinity, duration: 2.6, ease: 'easeInOut' }}
-            className="drop-icon" style={{ position: 'relative', borderRadius: 22, boxShadow: `0 10px 36px ${m.color}33` }}
+            key={m.id} initial={{ scale: .6, opacity: 0, rotate: -12 }} animate={drag ? { scale: 1.12, opacity: 1, rotate: 0 } : { scale: 1, opacity: 1, rotate: 0 }}
+            transition={{ type: 'spring', damping: 14, stiffness: 220 }}
+            className="drop-icon" style={{ position: 'relative' }}
           >
-            <Tile icon={LENS_ICON[m.id]} color={m.color} size={72} />
+            <Tile icon={LENS_ICON[m.id]} color={m.color} size={60} />
           </motion.div>
           <div style={{ position: 'relative' }}>
-            <p style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 19, letterSpacing: '-.02em', color: 'var(--tx)' }}>
+            <p className="drop-title" style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 18, letterSpacing: '-.02em', color: 'var(--tx)' }}>
               {drag ? t('drop_here') : t(`prompt_${m.id}`)}
             </p>
             <p className="drop-hint" style={{ color: 'var(--tx2)', fontSize: 13.5, maxWidth: '30ch', lineHeight: 1.55, marginTop: 6 }}>
@@ -181,7 +186,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
               style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'contain' }}
             />
 
-            {hasResult && clsData?.mode === 'crop' && <Marks boxes={clsData.boxes} frame={frame} />}
+            {hasResult && clsData?.mode === 'crop' && <Marks boxes={clsData.boxes} labels={clsData.box_labels} frame={frame} />}
 
             {/* Classifying spinner */}
             <AnimatePresence>
@@ -224,7 +229,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                 transition={{ type: 'spring', damping: 22, stiffness: 280, delay: .05 }}
                 className="result-strip"
                 style={{
-                  background: `linear-gradient(135deg, color-mix(in srgb, ${binInfo.color} 30%, #0c1410), color-mix(in srgb, ${binInfo.color} 12%, #0c1410))`,
+                  background: `color-mix(in srgb, ${binInfo.color} 16%, #0c1410)`,
                   borderTop: `1px solid color-mix(in srgb, ${binInfo.color} 55%, transparent)`,
                   padding: '14px 16px 14px',
                   display: 'flex', alignItems: 'flex-start', gap: 14,
@@ -249,7 +254,9 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                   <div style={{ fontSize: 13, fontWeight: 600, opacity: .93, marginTop: 3, textTransform: 'none' }}>
                     {subline(clsData, t, lang)}
                   </div>
-                  {why(clsData) && (
+                  {legend(clsData) ? (
+                    <div className="result-why"><span className="legend-k">{t('marked')}</span> {legend(clsData)}</div>
+                  ) : why(clsData) && (
                     <div className="result-why">{t('seen')}: {why(clsData)}</div>
                   )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
