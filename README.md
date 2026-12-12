@@ -69,21 +69,22 @@ Every individual answer is public at **[/accuracy](https://annachakra-seven.verc
 
 ## We attacked our own app
 
-A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leaves, drawings, dark and blurred shots, and photos with writing added to fool it. We fixed what broke, then ran our own [16-photo stress test](docs/stress-test.md) on the result. 14 of 16 came out as expected.
+A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leaves, drawings, dark and blurred shots, and photos with writing added to fool it. We fixed what broke, then ran our own [16-photo stress test](docs/stress-test.md) on the result. 14 of 16 came out as expected. The reviewer then re-ran all 54: every planted-text, drawing and dark-photo case now passes, and a repeat scan gives the same answer.
 
 | What broke | What we changed |
 |---|---|
 | When unsure, the AI copied the example answer in our prompt ("tomato · Early blight") | The prompt's example now holds only placeholders, and says so |
-| "AGMARK GRADE A" written over overripe bananas got Grade A and a signed receipt | Writing in the photo is ignored and flagged; flagged photos get no receipt; overripe, spoiling or 3+ defects is never better than C, and any defect rules out A |
+| "AGMARK GRADE A" written over overripe bananas got Grade A and a signed receipt | Writing in the photo is ignored; writing that claims a grade, quality, safety or certificate is flagged and blocks the receipt (ordinary crate printing does not); overripe, spoiling or 3+ defects is never better than C, and any defect rules out A |
 | Healthy leaves called sick | "Healthy" is the default when no clear symptom shows; a disease the AI cannot point at on the photo is shown as "Possibly healthy" with no spray advice |
-| A cartoon and a microscope slide were diagnosed | Each answer states the photo type; drawings, screens and microscope images are turned away |
+| A cartoon and a microscope slide were diagnosed | Each answer states the photo type; drawings, screens and microscope images are turned away, but only when the model is sure or both models say so, because a real leaf on white paper (as KVKs advise) was once called a drawing |
 | Very dark photos got confident answers | The phone checks brightness, blankness and blur before uploading, with no quota spent |
 | The same photo got two different answers | A fingerprint of the photo is kept on the phone, so a repeat scan returns the same answer instantly |
 | One model answered alone but sounded sure | Shown as "Checked by 1 AI model" with confidence capped at 75 %; the second opinion now uses a different Gemini model with its own quota, so a photo still gets two models when Groq is busy |
+| On the re-test the second opinion answered only 2 of 39 photos | An old deploy setting pointed the review at the same Gemini model as the backup, so the app threw it away as a duplicate whenever Groq was busy. The review model can no longer equal the backup, a third Groq account adds headroom (each key takes about 3 scans a minute), and output limits went from 800 to 1,500 tokens |
 | "Sigatoka leaf spot" vs "Black Sigatoka" counted as disagreeing | More synonyms (Sigatoka, rusts, brown spot, bacterial blight); insects are counted as pests |
 | Food lens trusted the first model when the two disagreed on whether it was food | On that disagreement the food lens takes the cautious answer; crop and produce say they are not sure |
 
-**Known limits.** Without a server database, one batch can still be handed to two buyers and both copies verify, and a single produce scan can back several passports for a week. Rate limits are per server instance, so they slow a script down rather than stop it. A shared store (Upstash or Vercel KV) would close all three.
+**Known limits.** Without a server database, one batch can still be handed to two buyers and both copies verify, and a single produce scan can back several passports for a week. Rate limits are per server instance (30 scans a minute per IP, so a venue Wi-Fi works), so they slow a script down rather than stop it. A shared store (Upstash or Vercel KV) would close all three. Still wrong on the re-test: a maize field read as maize dwarf mosaic, a pixelated leaf as bacterial leaf spot, a healthy soybean leaf as bacterial pustule, and people standing in a field as "maize · healthy". Disease names are right about 7 to 9 times in 11, which is why a name is never shown as "Very sure".
 
 ## Designed for farmers ("How might we…")
 | How might we… | So AnnaChakra… |

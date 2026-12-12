@@ -5,13 +5,13 @@
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
-const KEYS = ['GROQ_API_KEY', 'GROQ_API_KEY_2', 'GROQ_MODEL', 'GROQ_VISION_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_REVIEW_MODEL',
+const KEYS = ['GROQ_API_KEY', 'GROQ_API_KEY_2', 'GROQ_API_KEY_3', 'GROQ_MODEL', 'GROQ_VISION_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_REVIEW_MODEL',
   'SARVAM_API_KEY', 'SARVAM_API_KEY_FALLBACK', 'SARVAM_MODEL', 'SARVAM_SPEAKER', 'SARVAM_STT_MODEL', 'PASSPORT_SECRET', 'DATA_GOV_API_KEY']
 const SECRET = /KEY|SECRET/
 const env = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/)
   .filter(l => l.includes('=') && !l.trim().startsWith('#'))
   .map(l => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).split(' #')[0].trim()] }))
-if (!env.GEMINI_REVIEW_MODEL) env.GEMINI_REVIEW_MODEL = 'gemini-3.5-flash-lite'
+if (!env.GEMINI_REVIEW_MODEL) env.GEMINI_REVIEW_MODEL = 'gemini-3.1-flash-lite'   // must differ from GEMINI_MODEL
 
 // The CLI prints hint and banner lines on stderr; show the first line that is an actual error
 const why = (r) => (`${r.stderr || ''}\n${r.stdout || ''}`).split('\n').map(s => s.trim())

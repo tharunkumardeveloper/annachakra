@@ -192,13 +192,17 @@ function App() {
     let c
     try {
       // The same photo always gets the same answer: a repeat scan comes from this phone, instantly and free
+      // A one-model answer is asked again (a second opinion may answer now), but if it still comes back
+      // one-model, the first answer is shown again so the same photo never flips between results.
       const key = await photoKey(store.img64, store.mode, lang)
-      c = key && scanCache.get(key)
+      const hit = key && scanCache.get(key)
+      c = hit && (hit.verify || !hit.is_target) ? hit : null
       if (!c) {
-        c = await apiScan(store.img64, lang, store.mode)
+        const fresh = await apiScan(store.img64, lang, store.mode)
         store.bumpUsage('classify')
-        if (!c || c.error || !c.status) throw new Error(c?.error || 'scan failed')
-        if (key && (c.verify || !c.is_target)) scanCache.put(key, c)   // keep only settled answers
+        if (!fresh || fresh.error || !fresh.status) throw new Error(fresh?.error || 'scan failed')
+        c = hit && !fresh.verify ? hit : fresh
+        if (key && c !== hit) scanCache.put(key, c)
       }
     } catch (err) {
       console.error(err)

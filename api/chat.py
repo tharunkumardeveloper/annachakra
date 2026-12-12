@@ -28,7 +28,9 @@ GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_KEY   = os.environ.get("GEMINI_API_KEY",   "").strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL",     "gemini-3.5-flash-lite")
 # Google's free quota is per model: when the main one is used up for the day, a second model carries on
-GEMINI_SPARE = os.environ.get("GEMINI_REVIEW_MODEL", "gemini-3.1-flash-lite")
+GEMINI_SPARE = os.environ.get("GEMINI_REVIEW_MODEL", "").strip() or "gemini-3.1-flash-lite"
+if GEMINI_SPARE == GEMINI_MODEL:     # a spare that is the same model is no spare
+    GEMINI_SPARE = "gemini-3.1-flash-lite" if GEMINI_MODEL != "gemini-3.1-flash-lite" else "gemini-3.5-flash-lite"
 
 UA = "AnnaChakra/1.0"
 
