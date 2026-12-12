@@ -26,6 +26,12 @@ function subline(c, t, lang) {
   if (c.needs_history && !c.answers && c.safe !== 'no') return t('check_first')
   return c.safe === 'no' ? t('unsafe') : c.safe === 'check' ? t('check_first') : t('sub_safe_days').replace('{n}', c.days_left)
 }
+// Why the AI said so, in one glance: the first signs it saw (they come in the scan's language)
+function why(c) {
+  if (!c?.is_target || c.unconfirmed) return ''
+  const list = c.mode === 'crop' ? (c.severity === 'none' ? [] : c.signs) : c.mode === 'produce' ? c.defects : c.spoilage_signs
+  return (list || []).filter(Boolean).slice(0, 2).join(' · ')
+}
 // Plain words instead of a percentage: farmers act on "very sure / not sure", not on 73 %.
 // Calibrated on 93 real field photos: even when both models agree on a crop disease they are right about
 // half the time, so a disease name is never shown as "very sure" (see README, Measured accuracy).
@@ -243,6 +249,9 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                   <div style={{ fontSize: 13, fontWeight: 600, opacity: .93, marginTop: 3, textTransform: 'none' }}>
                     {subline(clsData, t, lang)}
                   </div>
+                  {why(clsData) && (
+                    <div className="result-why">{t('seen')}: {why(clsData)}</div>
+                  )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
                     {clsData.is_target && (
                       <div className="sure-pill" title={`${Math.round(clsData.confidence * 100)}%`}>

@@ -913,4 +913,6 @@ a.extra:hover .extra-t { color: var(--acl); }
 .pv-facts .ev-chip { max-width: 100%; }
 
 /* Mandi: the list under the typical price is the highest payers, so say so */
+.result-why { font-size: 12.5px; font-weight: 500; opacity: .88; margin-top: 3px; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mandi-sub { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tx3); margin: 10px 0 4px; }
