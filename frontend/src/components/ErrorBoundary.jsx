@@ -24,3 +24,14 @@ export default class ErrorBoundary extends React.Component {
     )
   }
 }
+
+// One card failing (a bad price row, an odd AI reply) must not take the whole app down with it
+export class PanelBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false } }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(err, info) { console.error('[AnnaChakra] card error', err, info?.componentStack) }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <div className="panel" role="alert"><p className="muted" style={{ fontSize: 14 }}>{this.props.message}</p></div>
+  }
+}

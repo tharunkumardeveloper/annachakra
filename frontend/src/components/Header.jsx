@@ -3,8 +3,10 @@ import { Settings } from 'lucide-react'
 import LanguagePicker from './LanguagePicker.jsx'
 import { motion } from 'framer-motion'
 import Logo from './Logo.jsx'
+import { useT } from '../i18n.js'
 
 export default function Header({ lang, onLangChange, onSettingsOpen, logoReady = true }) {
+  const t = useT()
   return (
     <header style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -28,7 +30,7 @@ export default function Header({ lang, onLangChange, onSettingsOpen, logoReady =
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span>
           <span className="desktop-only" style={{ fontSize: 12, color: 'var(--tx3)', fontWeight: 500, lineHeight: 1 }}>
-            Crop doctor · Farm passport · Food saver
+            {t('tagline')}
           </span>
         </div>
       </a>
@@ -46,7 +48,7 @@ export default function Header({ lang, onLangChange, onSettingsOpen, logoReady =
             display: 'grid', placeItems: 'center',
             transition: 'border-color .2s, background .2s',
           }}
-          aria-label="Settings"
+          aria-label={t('set_title')}
         >
           <Settings size={17} color="var(--tx2)" />
         </button>

@@ -9,7 +9,10 @@ import LimitsPanel from './LimitsPanel.jsx'
 import InstallCard from './InstallCard.jsx'
 
 // ── Single voice card ──────────────────────────────────────────────────────
+export const toneKey = (tone) => `tone_${tone.toLowerCase().replace(/[^a-z]+/g, '_')}`
+
 function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
+  const t = useT()
   const isPlaying = playingId === v.id
   return (
     <motion.div
@@ -42,7 +45,7 @@ function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: active ? 'var(--ac)' : 'var(--tx)', lineHeight: 1.2 }}>{v.name}</div>
-          <div style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 1 }}>{v.tone}</div>
+          <div style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 1 }}>{t(toneKey(v.tone))}</div>
         </div>
       </div>
 
@@ -60,8 +63,8 @@ function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
         }}
       >
         {isPlaying
-          ? <><Square size={10} fill="currentColor" /> Playing</>
-          : <><Play size={10} fill="currentColor" /> Preview</>
+          ? <><Square size={10} fill="currentColor" /> {t('playing')}</>
+          : <><Play size={10} fill="currentColor" /> {t('preview')}</>
         }
       </button>
     </motion.div>
@@ -113,7 +116,7 @@ export default function SettingsDrawer({
   // Filter voices
   const filtered = VOICES.filter(v => {
     const matchGender = genderTab === 'all' || v.gender === genderTab
-    const matchSearch = !search || v.name.toLowerCase().includes(search.toLowerCase()) || v.tone.toLowerCase().includes(search.toLowerCase())
+    const matchSearch = !search || v.name.toLowerCase().includes(search.toLowerCase()) || v.tone.toLowerCase().includes(search.toLowerCase()) || t(toneKey(v.tone)).toLowerCase().includes(search.toLowerCase())
     return matchGender && matchSearch
   })
 
@@ -162,11 +165,12 @@ export default function SettingsDrawer({
             <div style={{ padding: '12px 16px 0', flexShrink: 0 }}>
               <div style={{ width: 36, height: 4, borderRadius: 999, background: 'var(--ln2)', margin: '0 auto 12px' }} />
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <span style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 17 }}>Settings</span>
+                <span style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 17 }}>{t('set_title')}</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <button
                     onClick={() => { stopPreview(); onClose() }}
-                    style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--s3)', display: 'grid', placeItems: 'center' }}
+                    style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--s3)', display: 'grid', placeItems: 'center' }}
+                    aria-label={t('close')}
                   >
                     <X size={15} color="var(--tx2)" />
                   </button>
@@ -175,10 +179,10 @@ export default function SettingsDrawer({
 
               {/* Main tabs */}
               <div style={{ display: 'flex', gap: 5, background: 'var(--s2)', borderRadius: 10, padding: 4, marginBottom: 2 }}>
-                <button style={tabStyle('voice')} onClick={() => setTab('voice')}>🎙 Voice</button>
-                <button style={tabStyle('farm')}  onClick={() => setTab('farm')}>🌾 Farm</button>
-                <button style={tabStyle('limits')} onClick={() => setTab('limits')}>📊 Limits</button>
-                <button style={tabStyle('app')}    onClick={() => setTab('app')}>📲 App</button>
+                <button style={tabStyle('voice')} onClick={() => setTab('voice')}>🎙 {t('set_voice')}</button>
+                <button style={tabStyle('farm')}  onClick={() => setTab('farm')}>🌾 {t('set_farm')}</button>
+                <button style={tabStyle('limits')} onClick={() => setTab('limits')}>📊 {t('set_limits')}</button>
+                <button style={tabStyle('app')}    onClick={() => setTab('app')}>📲 {t('set_app')}</button>
               </div>
             </div>
 
@@ -191,7 +195,7 @@ export default function SettingsDrawer({
                   {/* Language grid */}
                   <div style={{ marginBottom: 14 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)', marginBottom: 8 }}>
-                      Output language
+                      {t('out_lang')}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
                       {LANGUAGES.map(l => (
@@ -219,7 +223,7 @@ export default function SettingsDrawer({
                   <div style={{ marginBottom: 14 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7 }}>
                       <Gauge size={11} color="var(--tx3)" />
-                      <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>Speed</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>{t('speed')}</span>
                     </div>
                     <div style={{ display: 'flex', gap: 7 }}>
                       {TTS_SPEEDS.map(s => (
@@ -229,7 +233,7 @@ export default function SettingsDrawer({
                           border: `1.5px solid ${ttsSpeed?.id === s.id ? 'var(--ac)' : 'var(--ln2)'}`,
                           color: ttsSpeed?.id === s.id ? 'var(--ac)' : 'var(--tx2)',
                           transition: 'all .15s',
-                        }}>{s.label}</button>
+                        }}>{t(`speed_${s.id}`)}</button>
                       ))}
                     </div>
                   </div>
@@ -237,9 +241,9 @@ export default function SettingsDrawer({
                   {/* Voice section header */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                     <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>
-                      Voice · {voice.name} selected
+                      {t('voice_selected', { name: voice.name })}
                     </span>
-                    <span style={{ fontSize: 12, color: 'var(--tx3)' }}>{filtered.length} voices</span>
+                    <span style={{ fontSize: 12, color: 'var(--tx3)' }}>{t('n_voices', { n: filtered.length })}</span>
                   </div>
 
                   {/* Gender filter + search row */}
@@ -247,7 +251,7 @@ export default function SettingsDrawer({
                     <div style={{ display: 'flex', flex: 1, gap: 5, background: 'var(--s2)', borderRadius: 9, padding: 3 }}>
                       {['all', 'Male', 'Female'].map(g => (
                         <button key={g} style={gTabStyle(g)} onClick={() => setGender(g)}>
-                          {g === 'all' ? 'All' : g === 'Male' ? '👨 Male' : '👩 Female'}
+                          {g === 'all' ? t('g_all') : g === 'Male' ? `👨 ${t('g_male')}` : `👩 ${t('g_female')}`}
                         </button>
                       ))}
                     </div>
@@ -256,7 +260,7 @@ export default function SettingsDrawer({
                       <input
                         value={search}
                         onChange={e => setSearch(e.target.value)}
-                        placeholder="Search…"
+                        placeholder={t('search')} aria-label={t('search')}
                         style={{
                           background: 'var(--s2)', border: '1px solid var(--ln2)',
                           borderRadius: 9, padding: '7px 10px 7px 26px',
@@ -279,7 +283,7 @@ export default function SettingsDrawer({
                     ))}
                     {filtered.length === 0 && (
                       <div style={{ gridColumn: '1/-1', textAlign: 'center', color: 'var(--tx3)', fontSize: 13, padding: '20px 0' }}>
-                        No voices match "{search}"
+                        {t('no_voices', { q: search })}
                       </div>
                     )}
                   </div>
@@ -290,38 +294,38 @@ export default function SettingsDrawer({
               {tab === 'farm' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                   <div>
-                    <div className="eyebrow" style={{ marginBottom: 8 }}>Farm location</div>
+                    <div className="eyebrow" style={{ marginBottom: 8 }}>{t('farm_loc')}</div>
                     <div className="card" style={{ padding: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
                       <MapPin size={15} color="var(--brand-a)" />
-                      <div style={{ flex: 1, fontSize: 13.5 }}>{place ? place.name : 'Not set — used for the spray window'}</div>
-                      <button className="btn btn-ghost btn-sm" onClick={async () => { try { onPlaceChange(await locate()) } catch {} }}>{place ? 'Update' : 'Use my location'}</button>
+                      <div style={{ flex: 1, fontSize: 13.5 }}>{place ? place.name : t('loc_unset')}</div>
+                      <button className="btn btn-ghost btn-sm" onClick={async () => { try { onPlaceChange(await locate()) } catch {} }}>{place ? t('loc_update') : t('loc_use')}</button>
                     </div>
                   </div>
                   <div>
-                    <div className="eyebrow" style={{ marginBottom: 8 }}>Spray &amp; input log ({sprayLog.length})</div>
-                    {sprayLog.length === 0 && <p className="muted">Nothing logged yet. In Crop Doctor, tap “I sprayed this”.</p>}
+                    <div className="eyebrow" style={{ marginBottom: 8 }}>{t('spray_log', { n: sprayLog.length })}</div>
+                    {sprayLog.length === 0 && <p className="muted">{t('spray_none')}</p>}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {sprayLog.map(e => (
                         <div key={e.ts} className="card" style={{ padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span>🧪</span>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 13, fontWeight: 600 }}>{e.what}</div>
-                            <div className="muted">{e.crop ? `${e.crop} · ` : ''}{e.d}{e.phi ? ` · ${e.phi}-day wait` : ''}</div>
+                            <div className="muted">{e.crop ? `${e.crop} · ` : ''}{e.d}{e.phi ? ` · ${t('day_wait', { n: e.phi })}` : ''}</div>
                           </div>
-                          <button className="mini-btn" onClick={() => onRemoveSpray(e.ts)} aria-label="Remove"><X size={12} /></button>
+                          <button className="mini-btn" onClick={() => onRemoveSpray(e.ts)} aria-label={t('remove')}><X size={12} /></button>
                         </div>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <div className="eyebrow" style={{ marginBottom: 8 }}>Farm Passports issued ({passports.length})</div>
-                    {passports.length === 0 && <p className="muted">Grade a harvest, then tap “Create Farm Passport”.</p>}
+                    <div className="eyebrow" style={{ marginBottom: 8 }}>{t('pp_issued', { n: passports.length })}</div>
+                    {passports.length === 0 && <p className="muted">{t('pp_none')}</p>}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {passports.map(p => (
                         <a key={p.id} href={`/p/${p.token}`} target="_blank" rel="noreferrer" className="card" style={{ padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 10, color: 'inherit', textDecoration: 'none' }}>
                           <span>🧾</span>
                           <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600 }}>{p.crop}{p.grade ? ` · Grade ${p.grade}` : ''}</div>
+                            <div style={{ fontSize: 13, fontWeight: 600 }}>{p.crop}{p.grade ? ` · ${t('grade_n', { g: p.grade })}` : ''}</div>
                             <div className="muted">{p.id} · {new Date(p.ts).toLocaleDateString()}</div>
                           </div>
                         </a>
@@ -339,15 +343,9 @@ export default function SettingsDrawer({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 8 }}>
                   <InstallCard variant="card" />
                   <div className="card" style={{ padding: '14px 16px' }}>
-                    <div style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 15, marginBottom: 10 }}>How to use it</div>
+                    <div style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 15, marginBottom: 10 }}>{t('howto')}</div>
                     <ol className="howto">
-                      <li>Pick a <b>lens</b>: Crop Doctor, Harvest Grade or Food Saver.</li>
-                      <li><b>One subject per photo</b>, close up and in daylight.</li>
-                      <li>Tap <b>Scan</b> — you’ll hear the finding straight away, then what to do.</li>
-                      <li>Not sure? Pick the right answer from the suggestions, or <b>ask a follow-up</b>.</li>
-                      <li>Change the <b>language</b> at the top — the result and voice switch too.</li>
-                      <li>Grade a harvest and create a <b>Farm Passport</b> QR so buyers can trace it.</li>
-                      <li>Your photo is shrunk and sent only to analyse it; your scans, spray log and location stay on this device.</li>
+                      {[1, 2, 3, 4, 5, 6, 7].map(i => <li key={i}>{t(`howto_${i}`)}</li>)}
                     </ol>
                   </div>
                 </div>

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { HandCoins, Truck, Store, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import { useT } from '../i18n.js'
 
-const kg = (v) => `₹${v >= 100 ? Math.round(v) : v.toFixed(1)}`
+const kg = (v) => (v == null || !Number.isFinite(+v)) ? '—' : `₹${v >= 100 ? Math.round(v) : (+v).toFixed(1)}`
 
 // Before a farmer says yes to a trader: is the offer fair, which mandi pays most after transport,
 // and how much of the shop price actually reaches the farm?
@@ -11,7 +11,7 @@ export default function SellCheck({ data, cached, place }) {
   const [offer, setOffer] = useState('')
   const [retail, setRetail] = useState('')
   const [rate, setRate] = useState(0.04)          // ₹ per kg per km: a shared pickup/tempo, roughly
-  if (!data?.found) return null
+  if (!data?.found || data.median_per_kg == null) return null
 
   const floor = data.floor_per_kg
   const typical = data.median_per_kg
@@ -23,15 +23,15 @@ export default function SellCheck({ data, cached, place }) {
   return (
     <div className="panel sell">
       <div className="panel-h"><HandCoins size={14} /> {t('sell_title')}</div>
-      <div className="sell-floor"><ShieldAlert size={15} /><span>{t('sell_floor')} <b>{kg(floor)}/kg</b></span></div>
+      {floor != null && <div className="sell-floor"><ShieldAlert size={15} /><span>{t('sell_floor')} <b>{kg(floor)}/kg</b></span></div>}
 
       <label className="sell-in">{t('sell_offer')}
         <span><i>₹</i><input inputMode="decimal" value={offer} onChange={e => setOffer(e.target.value.replace(/[^\d.]/g, ''))} placeholder={String(typical)} /><i>/kg</i></span>
       </label>
       {o > 0 && (
-        <div className={`sell-verdict ${o < floor ? 'bad' : o < typical ? 'mid' : 'ok'}`}>
-          {o < floor ? <ShieldAlert size={14} /> : <CheckCircle2 size={14} />}
-          <span>{o < floor ? t('sell_low') : o < typical ? t('sell_mid') : t('sell_ok')} ({kg(typical)} {t('mandi_typical').toLowerCase()})</span>
+        <div className={`sell-verdict ${floor != null && o < floor ? 'bad' : o < typical ? 'mid' : 'ok'}`}>
+          {floor != null && o < floor ? <ShieldAlert size={14} /> : <CheckCircle2 size={14} />}
+          <span>{floor != null && o < floor ? t('sell_low') : o < typical ? t('sell_mid') : t('sell_ok')} ({kg(typical)} {t('mandi_typical').toLowerCase()})</span>
         </div>
       )}
 

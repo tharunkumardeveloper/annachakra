@@ -15,6 +15,7 @@ import json, os, re, sys, time, urllib.request, urllib.error
 
 GROQ_KEY      = os.environ.get("GROQ_API_KEY", "").strip()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit   # noqa: E402
 from _lib import groqkeys   # noqa: E402
 GROQ_MODEL    = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
 GROQ_VISION   = os.environ.get("GROQ_VISION_MODEL", GROQ_MODEL)
@@ -152,8 +153,10 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not limit.allow(self, "quota", 10):
+            return self._send(429, {"error": limit.MESSAGE})
         try:
-            fresh = "fresh=1" in (self.path or "")
+            fresh = "fresh=1" in (self.path or "") and time.time() - _cache["at"] > 20   # no hammering the providers
             if fresh or not _cache["data"] or time.time() - _cache["at"] > 60:
                 _cache["data"] = {"groq": check_groq(), "gemini": check_gemini(), "sarvam": check_sarvam(),
                                   "checked_at": int(time.time())}

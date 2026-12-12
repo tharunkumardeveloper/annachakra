@@ -14,7 +14,7 @@ export default function ScanHistory({ log, onClear }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Clock size={12} color="var(--tx3)" /><span className="eyebrow">{t('recent_scans')}</span>
         </div>
-        <button onClick={onClear} className="mini-btn"><Trash2 size={10} /> Clear</button>
+        <button onClick={onClear} className="mini-btn"><Trash2 size={12} /> {t('clear')}</button>
       </div>
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, scrollbarWidth: 'none' }}>
         {log.map((e, i) => {
@@ -26,7 +26,7 @@ export default function ScanHistory({ log, onClear }) {
                 <img src={e.img64} alt="" />
                 <Tile icon={LENS_ICON[e.mode]} color={MODE[e.mode]?.color} size={22} solid />
               </div>
-              <div className="hist-l">{e.label}</div>
+              <div className="hist-l" title={e.label}>{e.label}</div>
             </motion.div>
           )
         })}

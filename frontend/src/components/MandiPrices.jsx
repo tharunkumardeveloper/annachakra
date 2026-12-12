@@ -4,7 +4,7 @@ import { IndianRupee, MapPin, TrendingUp, ExternalLink, History } from 'lucide-r
 import { getPrices } from '../api.js'
 import { useT } from '../i18n.js'
 
-const rs = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`
+const rs = (n) => n == null || !Number.isFinite(+n) ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`
 const perKg = (q) => `₹${(q / 100).toFixed(q < 1000 ? 1 : 0)}/kg`
 
 const where = (place) => {
@@ -48,7 +48,7 @@ export default function MandiPrices({ data, cached }) {
       <div className="mandi-top">
         <div>
           <div className="mandi-big">{perKg(data.median)}</div>
-          <div className="muted">{t('mandi_typical')} · {data.scope === 'state' ? data.state : 'India'} · {data.date}</div>
+          <div className="muted">{t('mandi_typical')} · {t('mandi_across', { n: data.count || data.markets.length })} · {data.scope === 'state' ? data.state : t('india')} · {data.date}</div>
         </div>
         {data.best && (
           <div className="mandi-best">
@@ -57,7 +57,8 @@ export default function MandiPrices({ data, cached }) {
           </div>
         )}
       </div>
-      <div className="mandi-list" role="table" aria-label={t('mandi_title')}>
+      <div className="mandi-sub">{t('mandi_highest')}</div>
+      <div className="mandi-list" role="table" aria-label={t('mandi_highest')}>
         {data.markets.slice(0, 4).map((m, i) => (
           <motion.div key={m.market + i} role="row" className={`mandi-row${m.near ? ' near' : ''}`}
             initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>

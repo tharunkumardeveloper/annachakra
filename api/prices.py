@@ -19,6 +19,8 @@ from urllib.parse import urlparse, parse_qs, urlencode
 import json, math, os, re, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit   # noqa: E402
 
 KEY = os.environ.get("DATA_GOV_API_KEY", "").strip() or "579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b"
 URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
@@ -219,6 +221,8 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not limit.allow(self, "prices", 30):
+            return self._send(429, {"error": limit.MESSAGE})
         global _blocked_until
         q = parse_qs(urlparse(self.path).query)
         g = lambda k: (q.get(k, [""])[0] or "")[:60]
@@ -239,6 +243,8 @@ class handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         """The browser's half of the relay: raw data.gov.in records in, the usual answer out."""
+        if not limit.allow(self, "prices", 30):
+            return self._send(429, {"error": limit.MESSAGE})
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if not 0 < n <= 800_000:

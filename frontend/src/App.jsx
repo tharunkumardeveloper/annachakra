@@ -24,6 +24,7 @@ import HowItWorks        from './components/HowItWorks.jsx'
 import NotTargetCard     from './components/NotTargetCard.jsx'
 import InstallCard       from './components/InstallCard.jsx'
 import Samples           from './components/Samples.jsx'
+import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
 // Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
 const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
 const PassportModal  = lazy(() => import('./components/PassportModal.jsx'))
@@ -102,6 +103,8 @@ function App() {
         ctx.fillRect(0, 0, cv.width, cv.height)
         ctx.imageSmoothingQuality = 'high'
         ctx.drawImage(im, 0, 0, cv.width, cv.height)
+        const bad = photoProblem(cv)                 // too dark, blank or blurred: say so now, spend no quota
+        if (bad) { cv.width = cv.height = 0; return fail(bad) }
         const data = cv.toDataURL('image/jpeg', .88)
         cv.width = cv.height = 0                     // release canvas memory immediately
         if (!data || data.length < 1000) throw new Error('blank')
@@ -188,13 +191,19 @@ function App() {
 
     let c
     try {
-      c = await apiScan(store.img64, lang, store.mode)
-      store.bumpUsage('classify')
-      if (!c || c.error || !c.status) throw new Error(c?.error || 'scan failed')
+      // The same photo always gets the same answer: a repeat scan comes from this phone, instantly and free
+      const key = await photoKey(store.img64, store.mode, lang)
+      c = key && scanCache.get(key)
+      if (!c) {
+        c = await apiScan(store.img64, lang, store.mode)
+        store.bumpUsage('classify')
+        if (!c || c.error || !c.status) throw new Error(c?.error || 'scan failed')
+        if (key && (c.verify || !c.is_target)) scanCache.put(key, c)   // keep only settled answers
+      }
     } catch (err) {
       console.error(err)
       store.setPhase('loaded')
-      store.setError(tr('err_scan'))
+      store.setError(/too many/i.test(err?.message || '') ? tr('err_busy') : tr('err_scan'))
       haptic([50, 100, 50])
       return
     }
@@ -234,8 +243,8 @@ function App() {
     if (smp.mode !== store.mode) store.setMode(smp.mode)
     store.setError(''); store.setHistory([])
     store.setImg64(smp.img)
-    store.setClsData(smp.cls)
     const lang = store.lang.code
+    store.setClsData(sampleIn({ ...smp.cls, sample: true, _en: pickLocal(smp.cls), _local: smp.local }, lang))
     if (lang === 'en-IN' || !smp.ana) { store.setAnaData(smp.ana); store.setPhase('result'); return }
     // Other languages: rewrite the saved advice in the farmer's language; keep the English if that fails
     store.setAnaData(null); store.setPhase('analysing')
@@ -297,8 +306,9 @@ function App() {
     store.stopSpeaking()
     store.setLang(newLang)
     const seq = ++langSeq.current
+    if (store.clsData?.sample) store.setClsData(sampleIn(store.clsData, newLang.code))
     if (!(store.clsData?.is_target && store.anaData)) return
-    const cls = store.clsData
+    const cls = store.clsData?.sample ? sampleIn(store.clsData, newLang.code) : store.clsData
     store.setAnaData(null)
     try {
       const a = await apiAnalyze(cls.mode, cls, newLang.code, placeName)

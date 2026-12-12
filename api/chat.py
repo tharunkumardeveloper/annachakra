@@ -10,6 +10,7 @@ to be read aloud, because many farmers prefer listening to reading.
 from http.server import BaseHTTPRequestHandler
 import json, os, re, sys, time, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit   # noqa: E402
 from _lib.pesticides import options as registered_options, ROWS   # noqa: E402
 from _lib import groqkeys   # noqa: E402
 _PRODUCT_WORDS = {r[0].split()[0].lower() for r in ROWS} | {"copper", "sulphur", "sulfur", "neem"}
@@ -26,6 +27,8 @@ GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 
 GEMINI_KEY   = os.environ.get("GEMINI_API_KEY",   "").strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL",     "gemini-3.5-flash-lite")
+# Google's free quota is per model: when the main one is used up for the day, a second model carries on
+GEMINI_SPARE = os.environ.get("GEMINI_REVIEW_MODEL", "gemini-3.1-flash-lite")
 
 UA = "AnnaChakra/1.0"
 
@@ -127,7 +130,10 @@ def _scan_facts(mode, s):
                 f"Problem: {s.get('issue')} ({s.get('issue_type')}), cause: {s.get('cause') or 'unknown'}. "
                 f"Severity: {s.get('severity')}, about {s.get('affected_pct', 0)}% of visible tissue affected. "
                 f"Spreads to other plants: {'yes' if s.get('spreads') else 'no'}. "
-                f"Signs seen: {', '.join(s.get('signs') or []) or 'not listed'}.")
+                f"Signs seen: {', '.join(s.get('signs') or []) or 'not listed'}."
+                + (" IMPORTANT: the camera could not point to any clear symptom, so this problem is NOT confirmed and "
+                   "the plant may well be healthy. Say that first, ask for a close, sharp daylight photo of one "
+                   "affected leaf, give only general care, and recommend no spray." if s.get("unconfirmed") else ""))
     if mode == "produce":
         return (f"Produce: {s.get('item')} {('(' + s['variety'] + ')') if s.get('variety') else ''}. "
                 f"Grade {s.get('grade')} (A premium, B good, C fair, R reject). Ripeness: {s.get('ripeness')}. "
@@ -157,7 +163,9 @@ ANALYZE_SCHEMA = {
         'and the safety line. Do not say Step 1."}\n'
         "NEVER name a chemical pesticide, brand or dose yourself anywhere (steps, speech or notes). "
         "Only the REGISTERED OPTIONS given to you may be mentioned, by name only; the app shows the dose.\n"
-        "For nutrient problems give the fertiliser or foliar spray in steps instead."
+        "For nutrient problems give the fertiliser or foliar spray in steps instead.\n"
+        "Never tell them to burn infected leaves, plants or crop residue (India is cutting crop burning): "
+        "say pick them off, put them in a bag or bury them deep, away from the field."
     ),
     "produce": (
         '{"summary":"One warm sentence: the grade and what it means for the farmer\'s price",'
@@ -183,8 +191,10 @@ ANALYZE_SCHEMA = {
         '"speech":"The advice as ONE natural spoken paragraph. Do not say Step 1."}\n'
         "Never tell anyone to taste or sniff-test food to decide if it is safe: germs that make people ill "
         "often have no taste or smell. Follow the FSSAI facts given; when unsure, say do not eat it.\n"
-        "If unsafe, never suggest eating it: say how to compost it (or discard it if it is mouldy "
-        "meat, dairy or oily food) and how to avoid this next time."
+        "If unsafe, never suggest eating it. Only plant scraps, peels and plain rice or bread go in compost. "
+        "Anything with meat, fish, egg, dairy or lots of oil (curries, stews, biryani with chicken) goes "
+        "in the wet-waste bin or is thrown away, never in home compost, because it draws rats and flies. "
+        "Say how to avoid this next time."
     ),
 }
 
@@ -199,7 +209,7 @@ def _reg_block(mode, scan):
     if mode != "crop":
         return ""
     opts = registered_options(scan.get("crop"), scan.get("issue"), scan.get("issue_type"))
-    if not opts or scan.get("severity") not in ("moderate", "severe"):
+    if not opts or scan.get("severity") not in ("moderate", "severe") or scan.get("unconfirmed"):
         return ("REGISTERED OPTIONS: none for this case. Give only cultural and organic steps, and tell the "
                 "farmer to ask the local KVK or Kisan Call Centre 1800-180-1551 before any chemical spray.\n\n")
     return (f"REGISTERED OPTION (Government of India CIB&RC list): {opts[0]['name']}. chemical_note must be about this "
@@ -248,7 +258,10 @@ def _sys_chat(mode, scan, lang_code, context="", place=""):
         "fungicide or dose that the app did not already show them; for anything else send them to the KVK or Kisan Call Centre.\n"
         "- Never call cooked food, dairy or meat safe unless the facts above include when it was cooked and how it was kept "
         "and the FSSAI rule says so. Food left at room temperature over 2 hours, or cooked 2 or more days ago, is not safe.\n"
-        "- Never advise washing produce before crating or storage unless it is dried fully first.\n"        "- Never tell anyone to taste food to check whether it is safe.\n"
+        "- Never advise washing produce before crating or storage unless it is dried fully first.\n"
+        "- Never tell anyone to taste food to check whether it is safe.\n"
+        "- Never advise burning leaves, plants or crop residue: say bag them or bury them away from the field.\n"
+        "- Never put meat, fish, egg, dairy or oily cooked food in home compost: it goes in the wet-waste bin.\n"
         "- Prices: quote only the Agmarknet mandi prices given above and name the market; never invent a price. "
         "If none are given, say you do not have today's rate and suggest eNAM or the nearest APMC.\n"
         f"- Stay within {CHAT_SCOPE[mode]}. If the question is unrelated, kindly say so and offer a related question.\n"
@@ -304,7 +317,7 @@ def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout
     raise last or RuntimeError("no Groq key")
 
 
-def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30):
+def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30, model=None):
     def _r(r): return "model" if r == "assistant" else r
     contents = [{"role": _r(m["role"]), "parts": [{"text": m["content"]}]} for m in messages]
     body = {
@@ -313,7 +326,7 @@ def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeo
         "generationConfig":   {"maxOutputTokens": max_tokens, "temperature": temp,
                                **({"responseMimeType": "application/json"} if json_mode else {})},
     }
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model or GEMINI_MODEL}:generateContent"
     out  = _post(url, body, {"x-goog-api-key": GEMINI_KEY}, timeout)
     parts = out["candidates"][0]["content"]["parts"]
     text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
@@ -342,20 +355,27 @@ def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=
             except Exception as e:
                 print(f"[chat] groq failed: {type(e).__name__}", file=sys.stderr)
                 break
-    if GEMINI_KEY:
-        for attempt in range(3):
+    for model in ([GEMINI_MODEL] + ([GEMINI_SPARE] if GEMINI_SPARE != GEMINI_MODEL else [])) if GEMINI_KEY else []:
+        for attempt in range(3 if model == GEMINI_MODEL else 2):
             try:
-                out = _gemini(sys_text, messages, max_tokens, temp, json_mode, timeout)
-                print(f"[chat] gemini ok {time.time() - t0:.1f}s", file=sys.stderr)
+                out = _gemini(sys_text, messages, max_tokens, temp, json_mode, timeout, model)
+                print(f"[chat] {model} ok {time.time() - t0:.1f}s", file=sys.stderr)
                 return out, "gemini"
             except urllib.error.HTTPError as e:
-                print(f"[chat] gemini HTTP {e.code}", file=sys.stderr)
+                print(f"[chat] {model} HTTP {e.code}", file=sys.stderr)
+                body = ""
+                try:
+                    body = e.read().decode("utf-8", "ignore")
+                except Exception:
+                    pass
+                if e.code == 429 and "PerDay" in body:
+                    break                      # this model is spent for today: go to the next one
                 if e.code in (429, 500, 502, 503, 504) and attempt < 2:
                     time.sleep(0.8 * (attempt + 1))
                     continue
                 break
             except Exception as e:
-                print(f"[chat] gemini failed: {type(e).__name__}", file=sys.stderr)
+                print(f"[chat] {model} failed: {type(e).__name__}", file=sys.stderr)
                 break
     # Both busy at once (burst traffic): one last try on Groq after its window frees up
     if groqkeys.keys() and time.time() - t0 < 18:
@@ -439,7 +459,7 @@ def do_analyze(mode, scan, lang, place=""):
     }
     if mode == "crop":
         opts = registered_options(scan.get("crop"), scan.get("issue"), scan.get("issue_type"))
-        serious = scan.get("severity") in ("moderate", "severe")
+        serious = scan.get("severity") in ("moderate", "severe") and not scan.get("unconfirmed")
         note = str(p.get("chemical_note") or "").strip()
         if opts and _names_other_product(note, opts[0]["name"]):
             note = ""          # the note may only talk about the product we actually show
@@ -490,6 +510,8 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(204); self.end_headers()
 
     def do_POST(self):
+        if not limit.allow(self, "chat", 20):
+            return self._send(429, {"error": limit.MESSAGE})
         try:
             n = int(self.headers.get("content-length", 0))
             d = json.loads(self.rfile.read(n) or b"{}")

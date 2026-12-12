@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { VOICES, LANGUAGES, TTS_SPEEDS, MODE } from './constants.js'
 import { player } from './speech.js'
+import { loadLang } from './i18n.js'
 
 // Downscale to a 64px JPEG thumbnail. Waits for the image to decode first —
 // drawing synchronously after setting src produced blank thumbnails.
@@ -83,7 +84,8 @@ export function useStore() {
   const [ttsSpeed, setSpeedRaw] = useState(() => TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || TTS_SPEEDS[1])
 
   const setVoice = useCallback((v) => { setVoiceRaw(v); LS.set('voice', v.id) }, [])
-  const setLang  = useCallback((l) => { setLangRaw(l);  LS.set('lang',  l.code) }, [])
+  // Fetch the language's labels first, then switch, so the screen changes language in one go
+  const setLang  = useCallback((l) => { LS.set('lang', l.code); loadLang(l.code).finally(() => setLangRaw(l)) }, [])
   const setSpeed = useCallback((s) => { setSpeedRaw(s); LS.set('ttsSpeed', s.id) }, [])
   // read results aloud on their own (default on: many users read slowly or not at all)
   const [autoRead, setAutoReadRaw] = useState(() => { const v = LS.get('autoRead', null); return v === null ? defaultAutoRead() : v !== false })

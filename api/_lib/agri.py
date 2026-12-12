@@ -27,9 +27,14 @@ ISSUES = [
     ("leaf_mold", [r"leaf mou?ld", r"fulvia", r"passalora", r"cladosporium"]),
     ("powdery_mildew", [r"powdery mildew", r"erysiphe", r"podosphaera", r"oidium"]),
     ("downy_mildew", [r"downy mildew", r"plasmopara", r"peronospora"]),
+    ("sigatoka", [r"sigatoka", r"black leaf streak", r"mycosphaerella", r"pseudocercospora"]),
+    ("brown_spot", [r"brown spot", r"bipolaris", r"helminthosporium", r"cochliobolus"]),
+    ("bacterial_blight", [r"bacterial (leaf )?blight", r"\bblb\b", r"xanthomonas oryzae"]),
+    ("tungro", [r"tungro"]),
     ("gray_leaf_spot", [r"gr[ae]y leaf spot", r"cercospora zeae"]),
     ("northern_leaf_blight", [r"northern (corn )?leaf blight", r"turcicum", r"exserohilum", r"\bleaf blight\b.*(corn|maize)", r"(corn|maize).*\bleaf blight\b"]),
-    ("rust", [r"\brust\b", r"puccinia", r"gymnosporangium"]),
+    # leaf rust = brown rust, stripe rust = yellow rust, stem rust = black rust: all one family here
+    ("rust", [r"\brust\b", r"puccinia", r"gymnosporangium", r"phakopsora", r"hemileia"]),
     ("scab", [r"\bscab\b", r"venturia"]),
     ("black_rot", [r"black rot", r"guignardia"]),
     ("blast", [r"\bblast\b", r"pyricularia", r"magnaporthe"]),
@@ -40,10 +45,16 @@ ISSUES = [
     ("leaf_spot", [r"leaf spot", r"cercospora"]),
     ("wilt", [r"\bwilt\b", r"fusarium", r"ralstonia"]),
     ("mites", [r"\bmites?\b", r"spider mite"]),
-    ("sucking_pest", [r"aphid", r"whitefl", r"jassid", r"thrips", r"mealybug"]),
-    ("borer", [r"borer", r"caterpillar", r"armyworm", r"helicoverpa", r"spodoptera"]),
+    ("sucking_pest", [r"aphid", r"whitefl", r"jassid", r"thrips", r"mealybug", r"leafhopper", r"planthopper",
+                      r"\bhoppers?\b", r"scale insect", r"\bbugs?\b"]),
+    ("borer", [r"borer", r"caterpillar", r"armyworm", r"helicoverpa", r"spodoptera", r"\blarva", r"looper",
+               r"leaf ?miner", r"beetle", r"weevil", r"grasshopper", r"locust", r"\bworms?\b", r"fruit ?fly"]),
     ("deficiency", [r"deficien", r"chlorosis"]),
 ]
+
+
+# Problems caused by animals, not microbes: a model that types these as "disease" is corrected to pest
+PEST_ISSUES = {"mites", "sucking_pest", "borer"}
 
 
 def canon_crop(name):

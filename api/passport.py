@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import datetime as dt, json, os, re, secrets, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit   # noqa: E402
 from _lib.seal import seal, unseal, unb64, short_hash, key_id, p256_verify   # noqa: E402
 
 ROLES = ("farmer", "fpo", "aggregator", "transporter", "retailer", "processor", "food_bank", "consumer")
@@ -159,6 +160,8 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not limit.allow(self, "passport", 60):
+            return self._send(429, {"error": limit.MESSAGE})
         t = parse_qs(urlparse(self.path).query).get("t", [""])[0]
         if not t:
             return self.send_response(204) or self.end_headers()
@@ -169,6 +172,8 @@ class handler(BaseHTTPRequestHandler):
         self._send(200, {"valid": ok, "passport": pp, "held_kg": held_kg(pp), "prev": short_hash(ev[-1])})
 
     def do_POST(self):
+        if not limit.allow(self, "passport", 30):
+            return self._send(429, {"error": limit.MESSAGE})
         try:
             n = int(self.headers.get("content-length", 0))
             d = json.loads(self.rfile.read(n) or b"{}")

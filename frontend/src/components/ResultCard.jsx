@@ -13,6 +13,7 @@ import MandiPrices, { usePrices } from './MandiPrices.jsx'
 import SellCheck from './SellCheck.jsx'
 import FoodCheck from './FoodCheck.jsx'
 import { FSSAI_URL } from '../foodRules.js'
+import { PanelBoundary } from './ErrorBoundary.jsx'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const KCC = 'tel:18001801551'
@@ -265,7 +266,7 @@ function Pager({ panels, tab, setTab, kcc }) {
           initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 }} transition={{ duration: 0.18 }}
           drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={0.18}
           onDragEnd={(_, info) => { if (info.offset.x < -70) go(1); else if (info.offset.x > 70) go(-1) }}>
-          {panels[idx].body}
+          <PanelBoundary key={panels[idx].id} message={t('card_failed')}>{panels[idx].body}</PanelBoundary>
         </motion.div>
       </AnimatePresence>
     </div>
@@ -360,7 +361,7 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
   if (wide) {
     return (
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="ana-grid ana-wide">
-        <div className="ana-col pager-body">{today}{chat}</div>
+        <div className="ana-col pager-body"><PanelBoundary message={t('card_failed')}>{today}</PanelBoundary><PanelBoundary message={t('card_failed')}>{chat}</PanelBoundary></div>
         <Pager panels={mid} tab={tab} setTab={setTab} kcc={kcc} />
       </motion.div>
     )

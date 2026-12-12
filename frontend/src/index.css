@@ -536,11 +536,11 @@ select { appearance: none; -webkit-appearance: none; }
 .extra-i { width: 28px; height: 28px; border-radius: 9px; background: var(--brand); display: grid; place-items: center; color: #fff; flex: none; }
 .extra-t { font-weight: 700; font-size: 13px; }
 .extra-d { font-size: 12px; color: var(--tx2); line-height: 1.4; }
-.hist { flex-shrink: 0; width: 70px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 5px; border-radius: 12px; background: var(--s2); border: 1px solid; }
+.hist { flex-shrink: 0; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 5px; border-radius: 12px; background: var(--s2); border: 1px solid; }
 .hist-img { position: relative; width: 42px; height: 42px; }
 .hist-img img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
 .hist-img span { position: absolute; right: -6px; bottom: -6px; font-size: 13px; }
-.hist-l { font-size: 12px; font-weight: 600; color: var(--tx2); max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
+.hist-l { font-size: 12px; font-weight: 600; line-height: 1.25; color: var(--tx2); max-width: 76px; overflow: hidden; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; text-transform: capitalize; }
 
 /* Passport sheet */
 .sheet-bg { position: fixed; inset: 0; z-index: 120; background: rgba(3,6,4,.72); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; }
@@ -563,6 +563,8 @@ select { appearance: none; -webkit-appearance: none; }
 
 /* Public passport page (scrolls normally) */
 .pv-wrap { height: 100dvh; overflow-y: auto; max-width: 980px; margin: 0 auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+/* A fixed-height flex column shrinks cards that scroll sideways (tables) to a sliver: never shrink them */
+.pv-wrap > * { flex-shrink: 0; }
 .pv-loading { margin: 30vh auto; display: flex; gap: 10px; align-items: center; color: var(--tx2); }
 .pv-brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; }
 .pv-seal { display: flex; gap: 12px; align-items: center; border-radius: 18px; padding: 14px 16px; }
@@ -883,9 +885,9 @@ a.extra:hover .extra-t { color: var(--acl); }
 .samples-h { margin-bottom: 8px; font-size: 13.5px; }
 .samples-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; grid-template-columns: none; }
 .samples-row::-webkit-scrollbar { display: none; }
-.sample { flex: 1 0 auto; flex-direction: row; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 12px; min-width: 0; }
+.sample { flex: 1 1 0; flex-direction: row; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; border-radius: 12px; min-width: 0; }
 .sample img { width: 44px; height: 44px; aspect-ratio: auto; border-radius: 9px; flex: none; }
-.sample span { padding: 0; white-space: nowrap; }
+.sample span { padding: 0; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .samples-note { margin-top: 6px; }
 .samples-note summary { cursor: pointer; list-style: none; }
 .samples-note summary::-webkit-details-marker { display: none; }
@@ -909,3 +911,6 @@ a.extra:hover .extra-t { color: var(--acl); }
 }
 .pv-facts > div > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .pv-facts .ev-chip { max-width: 100%; }
+
+/* Mandi: the list under the typical price is the highest payers, so say so */
+.mandi-sub { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tx3); margin: 10px 0 4px; }

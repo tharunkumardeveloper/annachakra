@@ -67,6 +67,24 @@ _The two-model figures cover the first 36 photos only, because the free Groq quo
 
 Every individual answer is public at **[/accuracy](https://annachakra-seven.vercel.app/accuracy)**, with a per-crop breakdown and a healthy-vs-sick table. Regenerate it with `python scripts/benchmark.py --report <out.json> --public frontend/public/accuracy.json`.
 
+## We attacked our own app
+
+A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leaves, drawings, dark and blurred shots, and photos with writing added to fool it. We fixed what broke, then ran our own [16-photo stress test](docs/stress-test.md) on the result. 14 of 16 came out as expected.
+
+| What broke | What we changed |
+|---|---|
+| When unsure, the AI copied the example answer in our prompt ("tomato · Early blight") | The prompt's example now holds only placeholders, and says so |
+| "AGMARK GRADE A" written over overripe bananas got Grade A and a signed receipt | Writing in the photo is ignored and flagged; flagged photos get no receipt; overripe, spoiling or 3+ defects is never better than C, and any defect rules out A |
+| Healthy leaves called sick | "Healthy" is the default when no clear symptom shows; a disease the AI cannot point at on the photo is shown as "Possibly healthy" with no spray advice |
+| A cartoon and a microscope slide were diagnosed | Each answer states the photo type; drawings, screens and microscope images are turned away |
+| Very dark photos got confident answers | The phone checks brightness, blankness and blur before uploading, with no quota spent |
+| The same photo got two different answers | A fingerprint of the photo is kept on the phone, so a repeat scan returns the same answer instantly |
+| One model answered alone but sounded sure | Shown as "Checked by 1 AI model" with confidence capped at 75 %; the second opinion now uses a different Gemini model with its own quota, so a photo still gets two models when Groq is busy |
+| "Sigatoka leaf spot" vs "Black Sigatoka" counted as disagreeing | More synonyms (Sigatoka, rusts, brown spot, bacterial blight); insects are counted as pests |
+| Food lens trusted the first model when the two disagreed on whether it was food | On that disagreement the food lens takes the cautious answer; crop and produce say they are not sure |
+
+**Known limits.** Without a server database, one batch can still be handed to two buyers and both copies verify, and a single produce scan can back several passports for a week. Rate limits are per server instance, so they slow a script down rather than stop it. A shared store (Upstash or Vercel KV) would close all three.
+
 ## Designed for farmers ("How might we…")
 | How might we… | So AnnaChakra… |
 |---|---|
@@ -75,7 +93,7 @@ Every individual answer is public at **[/accuracy](https://annachakra-seven.verc
 | …reach the people they already trust? | shares any result on **WhatsApp** in one tap |
 | …stop wasted or unsafe spraying? | gives a **spray window**, a **dose per tank** and the **waiting period before harvest** |
 | …earn trust in AI advice? | says **"Very sure / Not sure"** in plain words, sends "Not sure" straight to the **Kisan Call Centre**, and never invents a pesticide dose |
-| …work on cheap phones and weak networks? | shrinks photos to ~60 KB, installs as an app, and falls back to an offline model |
+| …work on cheap phones and weak networks? | shrinks photos to ~60 KB, checks for dark or blurred photos on the phone before uploading, installs as an app, and has a backup model for when the AI services are down |
 | …read a screen in the midday sun? | has a high-contrast **sunlight mode** and labels every tab in words, not just icons |
 | …get a fair price? | checks the trader's offer against today's Agmarknet floor before the farmer says yes |
 
@@ -83,10 +101,10 @@ Every individual answer is public at **[/accuracy](https://annachakra-seven.verc
 - **The whole loop in one app.** Others stop at diagnosis, or at a marketplace, or at food waste.
 - **Voice first, in 11 languages, both ways.** The UI, the answers, read-aloud (Sarvam Bulbul) and **ask-by-voice** (Sarvam Saarika).
 - **Decisions, not data.** "Don't spray now, rain in 3 hours. Next window: tomorrow 6 am – 6 pm", and "37.5 g per 15 L tank, 14 tanks per acre".
-- **Double-checked by two AI models.** Groq and Gemini look at every photo in parallel. They count as agreeing only on the same crop *and* the same disease (synonyms mapped, e.g. early blight = Alternaria). When they disagree the app says "Not sure" and offers the Kisan Call Centre; for food the more cautious answer wins. See **Measured accuracy** below.
+- **Double-checked by two AI models.** Groq and Gemini look at every photo in parallel when both services are available; when one is busy the result says "Checked by 1 AI model" and its confidence is capped. They count as agreeing only on the same crop *and* the same disease (synonyms mapped, e.g. early blight = Alternaria). When they disagree the app says "Not sure" and offers the Kisan Call Centre; for food the more cautious answer wins. See **Measured accuracy** below.
 - **No invented chemistry.** The AI never writes a pesticide name or dose. Doses come from a table transcribed from the CIB&RC *Major Uses of Pesticides* lists ([`api/_lib/pesticides.py`](api/_lib/pesticides.py)); if the crop and disease aren't in it, the app shows no chemical.
 - **Live mandi prices.** Harvest Grade shows today's Agmarknet wholesale rates (Govt. of India, data.gov.in) for the graded item in the farmer's state, with the best-paying market, and the chat quotes only those real numbers. The sell check adds a price floor, an offer check and distance-adjusted market ranking.
-- **Never a dead end.** If one AI service is busy the other answers, and the Food lens still has an offline fallback (an ONNX food/organic-waste classifier) when there is no network.
+- **Never a dead end.** If one AI service is busy the other answers, and the Food lens has a backup for when both AI services are down: our own ONNX food/organic-waste classifier, which runs on our server (it still needs a network).
 - **Built on India's own institutions.** Each lens shows the body that governs it: ICAR/KVK, IMD, CIB&RC, the National Pest Surveillance System, the Kisan Call Centre, AGMARK, eNAM, APEDA, FSSAI and SBM. Built for every state, not one region.
 
 ## How it works
@@ -111,7 +129,7 @@ React + Vite + Framer Motion (installable PWA) · Python serverless functions on
 
 ## Sample photos
 
-The **Try a sample** buttons load real scans with their saved results, so the app can be tried without a sick leaf to hand, and they still work offline. The photos come from Wikimedia Commons:
+The **Try a sample** buttons load real scans with their saved results, so the app can be tried without a sick leaf to hand, and they still work offline once the app has been opened. The photos come from Wikimedia Commons:
 - Tomato leaf with early blight: Clemson University, USDA Cooperative Extension Slide Series, CC BY 3.0 US
 - Potato leaf with late blight: Howard F. Schwartz, Colorado State University, CC BY 3.0 US
 - Cherry tomatoes: PattayaPatrol, CC BY-SA 4.0

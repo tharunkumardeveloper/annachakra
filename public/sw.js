@@ -1,6 +1,6 @@
 // AnnaChakra service worker — makes the app installable and lets the shell open offline.
 // Network-first for pages (always fresh), cache-first for hashed /assets/ files. API calls are never cached.
-const CACHE = 'annachakra-v3'
+const CACHE = 'annachakra-v4'
 
 // The sample photos and their saved results are stored at install, so "Try a sample" works with no network
 self.addEventListener('install', (e) => {

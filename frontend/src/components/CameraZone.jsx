@@ -18,6 +18,7 @@ function Corner({ pos, color }) {
 // One line under the name: the finding that matters most for this lens
 function subline(c, t, lang) {
   if (!c?.is_target) return t('sub_not_target')
+  if (c.mode === 'crop' && c.unconfirmed) return t('maybe_issue', { issue: (lang !== 'en-IN' && c.name_local) || c.issue })
   if (c.mode === 'crop') return c.severity === 'none' ? t('sub_healthy')
     : `${t(`sev_${c.severity}`)} ${t(c.issue_type === 'pest' ? 'sub_pest' : c.issue_type === 'nutrient' ? 'sub_nutrient' : 'sub_disease')} · ${(lang !== 'en-IN' && c.crop_local) || c.crop}`
   if (c.mode === 'produce') return `${t(`g_${c.grade}`)} · ${t('sub_days_left').replace('{n}', c.shelf_ambient)}`
@@ -28,11 +29,11 @@ function subline(c, t, lang) {
 // Plain words instead of a percentage: farmers act on "very sure / not sure", not on 73 %.
 // Calibrated on 93 real field photos: even when both models agree on a crop disease they are right about
 // half the time, so a disease name is never shown as "very sure" (see README, Measured accuracy).
-export const sureKey = (c) => (c.verify && !c.verify.agree) || c.confidence < 0.6 ? 'sure_low'
+export const sureKey = (c) => (c.verify && !c.verify.agree) || c.unconfirmed || c.subject_unsure || c.confidence < 0.6 ? 'sure_low'
   : c.confidence >= 0.8 && c.mode !== 'crop' ? 'sure_high' : 'sure_mid'
 // For food and produce the confidence is about WHAT it is, not whether it is safe: say so on the badge
 const sureLabel = (c, t) => t(c.mode === 'crop' ? sureKey(c) : `id_${sureKey(c)}`)
-const title = (c, lang) => !c ? '' : (lang !== 'en-IN' && c.is_target && c.name_local) ? c.name_local : c.mode === 'crop' && c.is_target ? c.issue : c.label
+const title = (c, lang, t) => !c ? '' : c.is_target && c.unconfirmed ? t('maybe_healthy') : (lang !== 'en-IN' && c.is_target && c.name_local) ? c.name_local : c.mode === 'crop' && c.is_target ? c.issue : c.label
 
 // The spots the AI based its answer on, drawn over the photo (boxes on a 0-1000 grid of the image).
 // The photo is letterboxed (object-fit: contain), so boxes are placed on the image's on-screen rectangle.
@@ -237,7 +238,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                     letterSpacing: '-.02em', textTransform: 'capitalize',
                     wordBreak: 'break-word',
                   }}>
-                    {title(clsData, lang)}
+                    {title(clsData, lang, t)}
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 600, opacity: .93, marginTop: 3, textTransform: 'none' }}>
                     {subline(clsData, t, lang)}
@@ -264,12 +265,17 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                       </div>
                     )}
                     {clsData.verify?.agree && (
-                      <div className="verify-pill" title={`Checked by ${clsData.verify.models.join(' and ')}`}>
+                      <div className="verify-pill" title={clsData.verify.models.join(' + ')}>
                         <BadgeCheck size={12} /> {t('agree_2')}
                       </div>
                     )}
+                    {clsData.is_target && clsData.single && !clsData.sample && clsData.mode !== 'food' && (
+                      <div className="verify-pill warn" title={t('one_model_tip')}>
+                        <ScanSearch size={12} /> {t('one_model')}
+                      </div>
+                    )}
                     {clsData.verify && !clsData.verify.agree && (
-                      <div className="verify-pill warn" title={`${clsData.verify.models[1]} thinks: ${clsData.verify.other}`}>
+                      <div className="verify-pill warn" title={`${clsData.verify.models[1]}: ${clsData.verify.other}`}>
                         <ScanSearch size={12} /> {t('second_opinion')}: {clsData.verify.other}
                       </div>
                     )}

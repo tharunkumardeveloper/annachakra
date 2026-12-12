@@ -9,9 +9,13 @@ p256_verify  ECDSA P-256 / SHA-256 verification in pure Python (no native crypto
 """
 import base64, hashlib, hmac, json, os
 
-_seed = (os.environ.get("PASSPORT_SECRET") or os.environ.get("GROQ_API_KEY")
-         or os.environ.get("GEMINI_API_KEY") or "annachakra-dev")
-SECRET = hashlib.sha256(("annachakra-passport|" + _seed).encode()).digest()
+# Its own secret only. Never derived from an AI key: rotating that key must not break every passport,
+# and anyone holding the AI key must not be able to forge one. On Vercel, sealing without it fails loudly.
+_seed = os.environ.get("PASSPORT_SECRET", "").strip()
+if not _seed and os.environ.get("VERCEL"):
+    print("[seal] PASSPORT_SECRET is not set: passports and grade receipts are disabled", flush=True)
+SECRET = hashlib.sha256(("annachakra-passport|" + (_seed or "annachakra-dev")).encode()).digest()
+READY = bool(_seed) or not os.environ.get("VERCEL")
 
 
 def b64(b):   return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
@@ -19,6 +23,8 @@ def unb64(s): return base64.urlsafe_b64decode(str(s) + "=" * (-len(str(s)) % 4))
 
 
 def seal(obj):
+    if not READY:
+        raise RuntimeError("PASSPORT_SECRET is not set")
     body = json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode()
     return b64(body) + "." + b64(hmac.new(SECRET, body, hashlib.sha256).digest()[:16])
 

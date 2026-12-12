@@ -8,6 +8,8 @@ Indian languages and code-mixed speech. Clips are capped at ~30 s to protect cre
 """
 from http.server import BaseHTTPRequestHandler
 import base64, json, os, sys, uuid, urllib.request, urllib.error
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit   # noqa: E402
 
 KEY          = os.environ.get("SARVAM_API_KEY", "").strip()
 KEY_FALLBACK = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
@@ -47,6 +49,8 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(204); self.end_headers()
 
     def do_POST(self):
+        if not limit.allow(self, "stt", 15):
+            return self._send(429, {"error": limit.MESSAGE})
         try:
             if not KEY and not KEY_FALLBACK:
                 return self._send(503, {"error": "Voice input is not configured.", "disabled": True})

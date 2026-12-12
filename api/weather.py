@@ -12,7 +12,9 @@ before acting on a diagnosis:
 """
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-import json, sys, urllib.request
+import os, json, sys, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit   # noqa: E402
 
 UA = "AnnaChakra/1.0"
 URL = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
@@ -127,6 +129,8 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not limit.allow(self, "weather", 30):
+            return self._send(429, {"error": limit.MESSAGE})
         q = parse_qs(urlparse(self.path).query)
         try:
             lat = round(float(q["lat"][0]), 2)       # ~1 km: enough for weather, kinder to privacy

@@ -19,7 +19,7 @@ export const warmUp = () => {
 
 // The scan result goes back to the advisory brain, which writes localised advice
 const slim = (s) => {
-  const { announce, source, alternatives, status, photoOnly, answers, ...rest } = s || {}
+  const { announce, source, alternatives, status, photoOnly, answers, _en, _local, boxes, attest, ...rest } = s || {}
   return rest
 }
 

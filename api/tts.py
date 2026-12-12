@@ -12,7 +12,9 @@ Pitch and pace are tuned per language for natural emotion.
 bulbul:v3 accepts pitch in range -1.0 to 1.0 (0.0 = neutral).
 """
 from http.server import BaseHTTPRequestHandler
-import json, os, re, urllib.request, urllib.error
+import sys, json, os, re, urllib.request, urllib.error
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit   # noqa: E402
 
 KEY          = os.environ.get("SARVAM_API_KEY", "").strip()
 KEY_FALLBACK = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
@@ -92,6 +94,8 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(204); self.end_headers()
 
     def do_POST(self):
+        if not limit.allow(self, "tts", 30):
+            return self._send(429, {"error": limit.MESSAGE})
         try:
             if not KEY and not KEY_FALLBACK:
                 return self._send(503, {"error": "SARVAM_API_KEY not set", "disabled": True})

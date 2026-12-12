@@ -1,5 +1,5 @@
 """
-Generate frontend/src/i18n.json — the app's UI labels in 10 Indian languages — from the
+Generate frontend/src/locales/<lang>.json — the app's UI labels in 10 Indian languages — from the
 English source in frontend/src/i18n.js, using the same LLM cascade as the app (api/chat.py).
 
     python scripts/translate_ui.py            # all languages
@@ -22,7 +22,7 @@ import chat  # noqa: E402
 SRC = (ROOT / "frontend" / "src" / "i18n.js").read_text(encoding="utf-8")
 block = SRC[SRC.index("export const EN = {") + len("export const EN = {"): SRC.index("\n}\n", SRC.index("export const EN"))]
 EN = dict(re.findall(r"(\w+): '((?:[^'\\]|\\.)*)'", block))
-OUT = ROOT / "frontend" / "src" / "i18n.json"
+OUT = ROOT / "frontend" / "src" / "locales"          # one file per language, loaded only when chosen
 LANGS = {"hi-IN": "Hindi", "ta-IN": "Tamil", "te-IN": "Telugu", "kn-IN": "Kannada", "ml-IN": "Malayalam",
          "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "pa-IN": "Punjabi", "od-IN": "Odia"}
 
@@ -43,7 +43,7 @@ def translate(lang_name, src):
 
 
 if __name__ == "__main__":
-    data = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    data = {f.stem: json.loads(f.read_text(encoding="utf-8")) for f in OUT.glob("*.json")}
     full = "--all" in sys.argv
     picks = [a for a in sys.argv[1:] if not a.startswith("--")]
     for code, name in LANGS.items():
@@ -64,4 +64,5 @@ if __name__ == "__main__":
                     time.sleep(3)
         data[code] = have
         print(f"{code}: {len(have)}/{len(EN)} labels ({len(todo)} new)")
-        OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        OUT.mkdir(exist_ok=True)
+        (OUT / f"{code}.json").write_text(json.dumps(have, ensure_ascii=False, indent=1), encoding="utf-8")

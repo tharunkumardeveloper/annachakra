@@ -69,15 +69,15 @@ def main(pd_dir, out, gemini_only=False):
             continue
         url = data_url(os.path.join(pd_dir, it["file"]))
         g = None if gemini_only else call(S._groq_vision, url, prompt)
-        time.sleep(0 if gemini_only else 6)
+        time.sleep(0 if gemini_only else 14)            # Groq's free tier allows ~8k tokens a minute
         m = call(S._gemini_vision, url, prompt, S.REVIEW_MODEL); time.sleep(4)
         sg = S._shape("crop", g, "groq") if isinstance(g, dict) else None
         sm = S._shape("crop", m, "gemini") if isinstance(m, dict) else None
-        app = S._combine("crop", sg, sm) if (sg or sm) else None
+        app = S._settle("crop", S._combine("crop", sg, sm)) if (sg or sm) else None   # the answer the app shows
         row = {"file": it["file"], "label": it["label"],
                "groq": sg and {k2: sg.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence")},
                "gemini": sm and {k2: sm.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence")},
-               "app": app and {k2: app.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence", "verify")}}
+               "app": app and {k2: app.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence", "verify", "unconfirmed", "single")}}
         done.append(row); json.dump(done, open(out, "w"), indent=1)
         print(f"{k + 1}/{len(items)} {it['label'][:28]:28} groq={sg and sg.get('issue')!s:28.28} gemini={sm and sm.get('issue')!s:28.28}", flush=True)
     report(done)
@@ -105,6 +105,19 @@ def report(rows):
                        "accuracy_when_disagree_%": acc("app", "dx", dis),
                        "disagree_one_model_right_%": round(sum(score(r["groq"], r["label"])["dx"] or score(r["gemini"], r["label"])["dx"] for r in dis) / max(1, len(dis)) * 100, 1)},
     }
+    # What the farmer actually sees: a disease the AI could not point at is shown as "possibly healthy"
+    shown = [r for r in rows if r.get("app")]
+    def shown_sick(r):
+        a = r["app"]
+        return not (a.get("unconfirmed") or a.get("issue_type") == "healthy" or canon_issue(a.get("issue"), a.get("crop")) == "healthy")
+    hs = [r for r in shown if TRUTH[r["label"]][1] == "healthy"]
+    sk = [r for r in shown if TRUTH[r["label"]][1] != "healthy"]
+    rep["app_shown"] = {"n": len(shown), "healthy_n": len(hs), "sick_n": len(sk),
+                        "healthy_flagged_sick": sum(shown_sick(r) for r in hs),
+                        "sick_shown_possibly_healthy": sum(bool(r["app"].get("unconfirmed")) for r in sk),
+                        "sick_called_healthy": sum((r["app"].get("issue_type") == "healthy") for r in sk),
+                        "diagnosis_%": acc("app", "dx", shown), "crop_%": acc("app", "crop", shown),
+                        "single_model": sum(bool(r["app"].get("single")) for r in shown)}
     print(json.dumps(rep, indent=1))
     return rep
 
