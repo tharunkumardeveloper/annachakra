@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { player } from '../speech.js'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck, Leaf, Users } from 'lucide-react'
+import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck, Leaf, Users, Save, Upload, UserRound } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { VOICES, LANGUAGES, VOICE_PREVIEWS, TTS_SPEEDS } from '../constants.js'
 import { locate } from './WeatherCard.jsx'
@@ -10,6 +10,8 @@ import { useInstall } from '../install.js'
 import { LS } from '../useStore.js'
 import { FARM_CROPS, FARM_TYPES, WATER } from './FarmBrief.jsx'
 import { askNotify, canNotify } from '../notify.js'
+import { saveFarm } from '../plots.js'
+import { saveCode, loadCode, downloadFile, restore } from '../backup.js'
 
 export const toneKey = (tone) => `tone_${tone.toLowerCase().replace(/[^a-z]+/g, '_')}`
 const TABS = [['voice', Mic], ['farm', Sprout], ['limits', Gauge], ['app', Smartphone]]
@@ -81,7 +83,7 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
   const [busy, setBusy] = useState(false)
   const [alerts, setAlerts] = useState(() => canNotify() && LS.get('alertsOn', false))
   const [share, setShare] = useState(() => LS.get('shareNear', true) !== false)
-  const save = (f) => { setFarm(f); LS.set('farm', f); window.dispatchEvent(new Event('farm-change')) }
+  const save = (f) => { setFarm(f); saveFarm(f) }
   return (
     <>
       <Row icon={<MapPin size={15} />} label={t('farm_loc')}>
@@ -103,6 +105,10 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
           {WATER.map(v => <option key={v} value={v}>{t(`fw_${v}`)}</option>)}
         </select>
       </Row>
+      <Row icon={<UserRound size={15} />} label={t('expert_l')}>
+        <input className="s-input" type="tel" inputMode="tel" defaultValue={LS.get('expertWa', '')} placeholder="98xxxxxx10" aria-label={t('expert_num_l')}
+          onBlur={e => { const d = e.target.value.replace(/\D/g, ''); LS.set('expertWa', d.length >= 10 ? d : '') }} />
+      </Row>
       <Toggle on={alerts} icon={<Bell size={15} />} label={t('alerts_l')}
         onChange={async (on) => { const ok = on ? await askNotify() : false; setAlerts(ok); LS.set('alertsOn', ok); window.dispatchEvent(new Event('farm-change')) }} />
       <Toggle on={share} icon={<Users size={15} />} label={t('share_near_l')} sub={t('share_near_d')}
@@ -121,6 +127,51 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
         ))}
       </div>
     </>
+  )
+}
+
+// Backup: a short code (on our server, 180 days) or a file; restoring reloads the app with the saved data
+function Backup() {
+  const t = useT()
+  const [code, setCode] = useState(() => LS.get('backupCode', ''))
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [typed, setTyped] = useState('')
+  const fileRef = React.useRef(null)
+  const make = async () => {
+    setBusy(true); setMsg('')
+    const r = await saveCode().catch(() => ({}))
+    setBusy(false)
+    if (r.code) { setCode(r.code); LS.set('backupCode', r.code) } else setMsg(r.enabled === false ? t('bk_off') : t('bk_fail'))
+  }
+  const fromCode = async () => {
+    setBusy(true); setMsg('')
+    const r = await loadCode(typed).catch(() => ({}))
+    setBusy(false)
+    if (r.data) { try { restore(r.data); location.reload() } catch { setMsg(t('bk_bad')) } } else setMsg(t('bk_none'))
+  }
+  const fromFile = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f) return
+    try { restore(JSON.parse(await f.text())); location.reload() } catch { setMsg(t('bk_bad')) }
+  }
+  return (
+    <div className="bk">
+      <div className="bk-h"><Save size={15} /> <b>{t('bk_title')}</b></div>
+      <p className="bk-sub">{t('bk_sub')}</p>
+      <div className="bk-row">
+        <button className="s-btn" onClick={make} disabled={busy}>{t(code ? 'bk_new_code' : 'bk_make')}</button>
+        <button className="s-btn" onClick={downloadFile}><Download size={13} /> {t('bk_file')}</button>
+      </div>
+      {code && <p className="bk-code">{t('bk_your_code')} <b>{code}</b> <small>{t('bk_keep')}</small></p>}
+      <div className="bk-row">
+        <input className="s-input" value={typed} onChange={e => setTyped(e.target.value.toUpperCase())} placeholder="ABCD-2345" aria-label={t('bk_enter')} maxLength={9} autoComplete="off" />
+        <button className="s-btn" onClick={fromCode} disabled={busy || typed.replace(/[^A-Z0-9]/g, '').length !== 8}>{t('bk_restore')}</button>
+        <button className="s-btn" onClick={() => fileRef.current?.click()}><Upload size={13} /> {t('bk_from_file')}</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={fromFile} />
+      </div>
+      {msg && <p className="bk-msg" role="status">{msg}</p>}
+    </div>
   )
 }
 
@@ -145,7 +196,8 @@ function AppTab({ sunlight, onSunlight }) {
       <Row icon={<Type size={15} />} label={t('text_size')}>
         <Seg value={size} onChange={setSize} options={[['s', 'A−'], ['m', 'A'], ['l', 'A+']]} />
       </Row>
-      <Toggle on={sunlight} onChange={onSunlight} icon={<Sun size={15} />} label={t('sunlight')} />
+      <Toggle on={sunlight} onChange={onSunlight} icon={<Sun size={15} />} label={t('sunlight')} sub={t('sunlight_auto')} />
+      <Backup />
       <Row icon={<Trash2 size={15} />} label={t('clear_data')}>
         <button className={`s-btn${sure ? ' warn' : ''}`} onClick={clear}>{sure ? t('clear_sure') : t('clear')}</button>
       </Row>

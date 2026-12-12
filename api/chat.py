@@ -607,6 +607,31 @@ def do_analyze(mode, scan, lang, place="", farm=None):
     return out
 
 
+def do_tellapart(scan, options, lang):
+    """When the two AIs name different diseases: 2 or 3 yes/no questions a farmer can answer by looking at the
+    plant, each saying which disease a YES points to. The farmer's answers, not the AI, settle it."""
+    opts = [str(o)[:60] for o in (options if isinstance(options, list) else []) if str(o).strip()][:2]
+    if len(opts) != 2:
+        return {"questions": []}
+    lang_name = LANG_STYLE.get(lang, LANG_STYLE["en-IN"])[0]
+    crop = str(scan.get("crop") or "")[:40]
+    sys_text = (
+        f"You are a KVK plant doctor. A farmer's {crop} has either A) {opts[0]} or B) {opts[1]}. Write 2 or 3 "
+        "yes/no questions the farmer can answer by looking at or touching the plant in the field (no microscope, "
+        "no lab), each about ONE visible sign that differs between A and B, such as the spot shape, rings, colour, "
+        "where on the plant it starts, a smell, ooze, powder, or insects. A YES must point clearly to one of them; "
+        "never ask about a sign both can show. Ask about the most telling sign first. "
+        f"Write the questions in {lang_name}, at most 12 words, simple words, numbers as digits. "
+        'Return ONLY JSON: {"questions":[{"q":"...","yes":"A" or "B"}]}')
+    raw, prov = _llm(sys_text, [{"role": "user", "content": f"A: {opts[0]}\nB: {opts[1]}\nCrop: {crop}"}],
+                     max_tokens=400, temp=0.2, json_mode=True, timeout=20)
+    qs = []
+    for q in (_parse_json(raw).get("questions") or [])[:3]:
+        if isinstance(q, dict) and str(q.get("q", "")).strip() and str(q.get("yes", "")).upper() in ("A", "B"):
+            qs.append({"q": _no_greeting(str(q["q"]).strip())[:140], "yes": opts[0] if str(q["yes"]).upper() == "A" else opts[1]})
+    return {"questions": qs, "options": opts, "provider": prov}
+
+
 def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
     sys_text = _sys_chat(mode, scan, lang, str(context)[:900], str(place)[:60], farm)
     history  = [{"role": m["role"], "content": str(m["content"])[:500]}
@@ -660,6 +685,8 @@ class handler(BaseHTTPRequestHandler):
             if not groqkeys.keys() and not GEMINI_KEY:
                 return self._send(503, {"error": "No LLM API keys set.", "disabled": True})
 
+            if d.get("type") == "tellapart":
+                return self._send(200, do_tellapart(scan, d.get("options"), lang))
             if d.get("type") == "chat":
                 result = do_chat(mode, scan, lang, d.get("messages", []), d.get("context", ""), place, farm)
             else:

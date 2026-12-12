@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Volume2, Square, AlertTriangle, BadgeCheck, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
+  Volume2, Square, UserRound, ExternalLink, Info, ListChecks, AlertTriangle, BadgeCheck, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
   Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun, Thermometer, Snowflake, Store,
   Eye, Ban, LifeBuoy, RefreshCw, CloudRain, Pill,
 } from 'lucide-react'
@@ -152,18 +152,37 @@ function ListPanel({ icon, title, items, accent }) {
   )
 }
 
+// Where safe surplus can actually go: FSSAI's list of food recovery partners by city, and volunteer groups
+function GiveAway() {
+  const t = useT()
+  return (
+    <div className="give">
+      <b>{t('give_t')}</b>
+      <span className="muted">{t('give_b')}</span>
+      <div className="sch-links">
+        <a href="https://sharefood.fssai.gov.in/partner.html" target="_blank" rel="noreferrer">{t('give_fssai')} <ExternalLink size={11} /></a>
+        <a href="https://robinhoodarmy.com/" target="_blank" rel="noreferrer">Robin Hood Army <ExternalLink size={11} /></a>
+      </div>
+    </div>
+  )
+}
+
 // ── Harvest Grade ────────────────────────────────────────────────────────────
 // Shelf life and defects as one short row inside "Today", so grading needs no tab of its own
 function ShelfRow({ cls }) {
   const t = useT()
   return (
+    <>
     <div className="shelf-row">
       <span className="chip"><Thermometer size={13} /> {t('room_temp')}: <b>{cls.shelf_ambient} d</b></span>
       <span className="chip"><Snowflake size={13} /> {t('cool_store')}: <b>{cls.shelf_cool} d</b></span>
       {cls.ripeness && <span className="chip">{t(`rip_${cls.ripeness}`)}</span>}
       {cls.uniformity && <span className="chip">{t(`uni_${cls.uniformity}`)}</span>}
+      {cls.size_mm ? <span className="chip">{t('size_l')}: <b>~{cls.size_mm} mm</b></span> : null}
       {(cls.defects || []).map(d => <span key={d} className="chip">{d}</span>)}
     </div>
+    {!cls.size_mm && !cls.sample && <p className="fine" style={{ margin: '6px 2px 0' }}>{t('coin_tip')}</p>}
+    </>
   )
 }
 
@@ -259,6 +278,48 @@ function LoopCard({ onCrop }) {
 // Does a remedy card already say what this step says? Two shared content words is enough.
 const STOP = new Set(['with', 'your', 'them', 'that', 'this', 'from', 'into', 'only', 'every', 'each', 'plant', 'plants', 'crop', 'days', 'today', 'then', 'when', 'over', 'all', 'and', 'the'])
 const words = (x) => new Set(String(x || '').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(w => w.length >= 4 && !STOP.has(w)))
+// "Send to my expert": the photo and both AI answers go to the farmer's own KVK officer or agronomist on WhatsApp.
+// Phones that can share files send the photo too; otherwise a WhatsApp chat opens with the text.
+const digits = (s) => String(s || '').replace(/\D/g, '')
+function waNumber(n) { const d = digits(n); return d.length === 10 ? '91' + d : d }
+function ExpertSend({ text, img64 }) {
+  const t = useT()
+  const [num, setNum] = useState(() => LS.get('expertWa', ''))
+  const [edit, setEdit] = useState(false)
+  const [draft, setDraft] = useState(num)
+  const msg = `${t('expert_ask')}\n\n${text}`
+  const send = async () => {
+    if (img64 && navigator.canShare) {
+      try {
+        const blob = await (await fetch(img64)).blob()
+        const file = new File([blob], 'crop.jpg', { type: blob.type || 'image/jpeg' })
+        if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: msg }); return }
+      } catch (e) { if (e?.name === 'AbortError') return }
+    }
+    if (!num) { setEdit(true); return }
+    window.open(`https://wa.me/${waNumber(num)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener')
+  }
+  const save = () => { const d = digits(draft); if (d.length >= 10) { LS.set('expertWa', d); setNum(d); setEdit(false) } }
+  return (
+    <div className="expert">
+      {edit ? (
+        <div className="expert-edit">
+          <label>{t('expert_num_l')}
+            <input type="tel" inputMode="tel" autoComplete="off" value={draft} placeholder="98xxxxxx10" onChange={e => setDraft(e.target.value)} />
+          </label>
+          <button className="btn btn-primary btn-sm" onClick={save} disabled={digits(draft).length < 10}>{t('farm_save')}</button>
+        </div>
+      ) : (
+        <div className="expert-row">
+          <button className="btn btn-ghost btn-sm" onClick={send}><UserRound size={15} /> {t('expert_send')}</button>
+          <button className="linkish" onClick={() => { setDraft(num); setEdit(true) }}>{num ? `…${num.slice(-4)}` : t('expert_set')}</button>
+        </div>
+      )}
+      <p className="fine">{t('expert_note')}</p>
+    </div>
+  )
+}
+
 export function covers(name, step) {
   const a = words(name); let n = 0
   for (const w of words(step)) if (a.has(w) || [...a].some(x => x.length >= 5 && (w.startsWith(x.slice(0, 5)) || x.startsWith(w.slice(0, 5))))) n++
@@ -282,12 +343,20 @@ export function Pager({ panels, tab, setTab, kcc }) {
   const t = useT()
   const idx = Math.max(0, panels.findIndex(p => p.id === tab))
   const go = (d) => { const n = panels[idx + d]; if (n) { haptic(8); setTab(n.id) } }
+  // On a narrow phone only the open tab shows its name: a long press shows any tab's name
+  const [peek, setPeek] = useState('')
+  const timer = React.useRef(null)
+  const longed = React.useRef(false)
+  const press = (id) => { longed.current = false; clearTimeout(timer.current); timer.current = setTimeout(() => { longed.current = true; haptic(8); setPeek(id); timer.current = setTimeout(() => setPeek(''), 1500) }, 420) }
+  const release = () => { if (!peek) clearTimeout(timer.current) }
   return (
     <div className="pager">
       <div className="pager-head">
         <div className="pager-tabs" role="tablist">
           {panels.map(p => (
-            <motion.button layout transition={{ type: 'spring', damping: 30, stiffness: 360 }} key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => setTab(p.id)}>
+            <motion.button layout transition={{ type: 'spring', damping: 30, stiffness: 360 }} key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => { if (longed.current) { longed.current = false; return } setTab(p.id) }}
+              onPointerDown={() => press(p.id)} onPointerUp={release} onPointerLeave={release} onContextMenu={e => e.preventDefault()}>
+              {peek === p.id && <span className="pager-peek" role="tooltip">{p.label}</span>}
               {p.id === panels[idx].id && <motion.span layoutId="pager-pill" className="pager-pill" transition={{ type: 'spring', damping: 28, stiffness: 340 }} />}
               <span className="pager-ic">{p.icon}</span><span className="pager-l">{p.label}</span>
             </motion.button>
@@ -308,7 +377,7 @@ export function Pager({ panels, tab, setTab, kcc }) {
   )
 }
 
-export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake }) {
+export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const wide = useWide()
@@ -384,6 +453,7 @@ export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, on
           <Share2 size={15} /> {t('share_whatsapp')}
         </a>
       </div>
+      {cls.mode !== 'food' && cls.is_target && <ExpertSend text={waText({ cls, ana, lang, t, place })} img64={img64} />}
     </div>
   )
 
@@ -398,7 +468,7 @@ export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, on
           <TreatList items={ana.treat} />, chemPanel,
           <DontPanel dont={ana.dont} hazard={ana.hazard_note} />,
           <BottleOption crop={cls.crop} issue={cls.issue} cropLabel={(lang !== 'en-IN' && cls.crop_local) || cls.crop} />) }] : []),
-      { id: 'a', icon: <Stethoscope size={16} />, label: t('tab_details'), body: both(
+      { id: 'a', icon: <Info size={16} />, label: t('tab_details'), body: both(
           sick && <Diagnosis cls={cls} why={ana.why} />,
           <HelpPanel callIf={ana.call_if} recheck={ana.recheck} />,
           <ListPanel icon={<Leaf size={14} />} title={t('prevent')} items={ana.prevention} accent="#22c55e" />,
@@ -411,7 +481,10 @@ export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, on
     ],
     food: [
       { id: 'a', icon: <ShieldCheck size={16} />, label: t('tab_safety'), body: both(<Safety cls={cls} />,
-          <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} />) },
+          <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={<>
+            {ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>}
+            {cls.safe !== 'no' && <GiveAway />}
+          </>} />) },
       { id: 'c', icon: <Utensils size={16} />, label: t('tab_recipes'), body: both(
           <ListPanel icon={<Utensils size={14} />} title={t('use_it_up')} items={ana.uses} accent="#f97316" />,
           <LoopCard onCrop={() => onSwitchMode('crop')} />, <Authorities cls={cls} ana={ana} place={place} />) },
@@ -428,7 +501,7 @@ export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, on
     )
   }
   const panels = [
-    { id: 'today', icon: <CheckCircle2 size={15} />, label: t('tab_today'), body: today },
+    { id: 'today', icon: <ListChecks size={15} />, label: t('tab_today'), body: today },
     ...mid,
     ...(chat ? [{ id: 'ask', icon: <MessageCircle size={15} />, label: t('tab_ask'), body: chat }] : []),
   ]

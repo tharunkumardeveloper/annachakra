@@ -17,7 +17,7 @@ const useIsPhone = () => {
   return m
 }
 
-function Grid({ lang, onPick }) {
+export function Grid({ lang, onPick }) {
   const selRef = useRef(null)
   useEffect(() => { selRef.current?.focus({ preventScroll: true }) }, [])
   return (

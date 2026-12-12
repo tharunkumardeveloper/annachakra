@@ -7,6 +7,40 @@ import { LENS_ICON, STATUS_ICON, Tile } from '../icons.jsx'
 
 const isImage = (f) => f && (f.type?.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || ''))
 
+// What is happening while the farmer waits: three short steps, so 5 seconds feels like progress
+function ScanSteps({ mode, t }) {
+  const [n, setN] = useState(0)
+  useEffect(() => { const a = setTimeout(() => setN(1), 900); const b = setTimeout(() => setN(2), 7000); return () => { clearTimeout(a); clearTimeout(b) } }, [])
+  const steps = [t('step_photo'), t(mode === 'crop' ? 'step_two_ai' : 'step_ai'), t('step_advice')]
+  return (
+    <ol className="scan-steps" aria-live="polite">
+      {steps.map((s, i) => (
+        <li key={i} className={i < n ? 'done' : i === n ? 'now' : ''}>
+          <span className="ss-dot">{i < n ? '✓' : i + 1}</span>{s}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+// One status line under the name instead of four competing badges, plus at most one action
+function StatusLine({ c, t }) {
+  const bits = []
+  if (c.is_target) bits.push(<b key="s" title={`${Math.round(c.confidence * 100)}%`}>{sureLabel(c, t)}</b>)
+  if (c.source === 'onnx') bits.push(<span key="o">{t('offline_model')}</span>)
+  if (c.mode === 'crop' && c.spreads && c.severity !== 'none') bits.push(<span key="sp" className="st-warn"><AlertTriangle size={12} /> {t('can_spread')}</span>)
+  if (c.verify?.agree) bits.push(<span key="a" title={c.verify.models.join(' + ')}><BadgeCheck size={12} /> {t('agree_2')}</span>)
+  else if (c.verify && !c.verify.agree) bits.push(<span key="v" title={c.verify.models[1]}><ScanSearch size={12} /> {t('other_ai_says')}: {c.verify.other}</span>)
+  else if (c.is_target && c.single && !c.sample && c.mode !== 'food') bits.push(<span key="1" title={t('one_model_tip')}><ScanSearch size={12} /> {t('one_model')}</span>)
+  const kcc = c.is_target && c.mode === 'crop' && sureKey(c) === 'sure_low'
+  return (
+    <>
+      <div className="status-line">{bits.map((b, i) => <React.Fragment key={i}>{i > 0 && <i className="st-sep">·</i>}{b}</React.Fragment>)}</div>
+      {kcc && <a className="verify-pill kcc" href="tel:18001801551" onClick={e => e.stopPropagation()}><Phone size={12} /> {t('call_kcc')}</a>}
+    </>
+  )
+}
+
 // Viewfinder corner, echoes the logo
 function Corner({ pos, color }) {
   const v = pos[0] === 't' ? { top: 16, borderTopWidth: 3 } : { bottom: 16, borderBottomWidth: 3 }
@@ -208,9 +242,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                       borderTopColor: 'var(--ac)',
                     }}
                   />
-                  <span style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, fontWeight: 500 }}>
-                    {t(`busy_${mode}`)}
-                  </span>
+                  <ScanSteps mode={mode} t={t} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -257,48 +289,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                   ) : why(clsData) && (
                     <div className="result-why">{t('seen')}: {why(clsData)}</div>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-                    {clsData.is_target && (
-                      <div className="sure-pill" title={`${Math.round(clsData.confidence * 100)}%`}>
-                        {sureLabel(clsData, t)}
-                      </div>
-                    )}
-                    {clsData.source === 'onnx' && (
-                      <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,.3)', borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700 }}>
-                        {t('offline_model')}
-                      </div>
-                    )}
-                    {clsData.mode === 'crop' && clsData.spreads && clsData.severity !== 'none' && (
-                      <div style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                        background: 'rgba(0,0,0,.3)', border: '1px solid rgba(255,255,255,.25)',
-                        borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700,
-                        letterSpacing: '.04em', textTransform: 'uppercase',
-                      }}>
-                        <AlertTriangle size={11} /> {t('can_spread')}
-                      </div>
-                    )}
-                    {clsData.verify?.agree && (
-                      <div className="verify-pill" title={clsData.verify.models.join(' + ')}>
-                        <BadgeCheck size={12} /> {t('agree_2')}
-                      </div>
-                    )}
-                    {clsData.is_target && clsData.single && !clsData.sample && clsData.mode !== 'food' && (
-                      <div className="verify-pill warn" title={t('one_model_tip')}>
-                        <ScanSearch size={12} /> {t('one_model')}
-                      </div>
-                    )}
-                    {clsData.verify && !clsData.verify.agree && (
-                      <div className="verify-pill warn" title={`${clsData.verify.models[1]}: ${clsData.verify.other}`}>
-                        <ScanSearch size={12} /> {t('second_opinion')}: {clsData.verify.other}
-                      </div>
-                    )}
-                    {clsData.is_target && clsData.mode === 'crop' && sureKey(clsData) === 'sure_low' && (
-                      <a className="verify-pill kcc" href="tel:18001801551" onClick={e => e.stopPropagation()}>
-                        <Phone size={12} /> {t('call_kcc')}
-                      </a>
-                    )}
-                  </div>
+                  <StatusLine c={clsData} t={t} />
                 </div>
               </motion.div>
             )}
@@ -319,7 +310,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                   borderTopColor: 'var(--ac)', flexShrink: 0,
                 }}
               />
-              <span style={{ fontSize: 13, color: 'var(--tx2)' }}>{t('getting_detail')}</span>
+              <span style={{ fontSize: 13, color: 'var(--tx2)' }}>{t('step_advice')}…</span>
             </div>
           )}
         </div>

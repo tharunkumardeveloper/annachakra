@@ -124,8 +124,10 @@ PROMPTS = {
         "boxes: up to 4 tight boxes around the most clearly affected spots, lesions or pests that YOU can see "
         "in THIS photo, each [ymin, xmin, ymax, xmax] as whole numbers scaled 0-1000 over the whole image "
         "(0,0 is the top-left corner); [] if healthy or nothing is visible. Never copy example numbers.\n"
-        "box_labels: one label per box, same order, 2-4 plain words in {lang} saying what that spot is "
-        "(e.g. ring spot, rot patch, borer hole, whitefly group, yellow halo).\n"
+        "box_labels: one label per box, same order, 2-4 plain words in {lang} saying what that spot is, "
+        "in the words a farmer uses, never lab words (say dead patch, not necrotic lesion; soft rotten spot, "
+        "not sunken rot; ring marks, not concentric rings; e.g. ring spot, rot patch, borer hole, whitefly group, "
+        "yellow edge).\n"
     ),
     "produce": (
         "You are a produce quality inspector at an Indian APMC mandi (AGMARK-style grading). Look at the "
@@ -134,7 +136,7 @@ PROMPTS = {
         '{"subject":"<produce|plant|food|object|person|animal|document|scene|unclear>",'
         '"photo_type":"<photo|illustration|screenshot|microscope|other>","text_in_photo":<true|false>,"quality_claim_in_photo":<true|false>,'
         '"item":"<item>","variety":"<variety you can recognise, or empty>","grade":"<A|B|C|R>",'
-        '"ripeness":"<unripe|turning|ripe|overripe|spoiling>","uniformity":"<high|medium|low>",'
+        '"ripeness":"<unripe|turning|ripe|overripe|spoiling>","uniformity":"<high|medium|low>","coin":<true|false>,"size_mm":<typical size in mm, or null>,'
         '"defects":["<a defect you can see>"],"shelf_life_ambient_days":<days>,"shelf_life_cool_days":<days>,'
         '"route":"<sell_now|store_cool|process|donate|compost>","confidence":<0-1>,'
         '"alternatives":[{"item":"<other possible item>","confidence":<0-1>}],"name_local":"<...>","announce":"<...>"}\n\n'
@@ -144,6 +146,9 @@ PROMPTS = {
         "fast or process) or R (reject for fresh market).\n"
         "ripeness: unripe, turning, ripe, overripe or spoiling.\n"
         "uniformity: high, medium or low (size and colour).\n"
+        "coin: true only if an Indian coin is in the photo next to the produce. If so, use it as the ruler "
+        "(1 rupee 20 mm, 2 rupees 23 mm, 5 rupees 25 mm, 10 rupees 27 mm across) and give size_mm, the typical "
+        "width of one item. Without a coin, size_mm is null: never guess a size from a photo without a scale.\n"
         "defects: up to 3 short visible defects; [] if none. Overripe or spoiling produce is never grade A.\n"
         "shelf_life_ambient_days / shelf_life_cool_days: realistic days left at Indian room temperature "
         "and in cool storage (8-12 C) before it becomes unsellable.\n"
@@ -204,8 +209,21 @@ def _boxes(v, labels=None):
             continue
         if y1 - y0 >= 15 and x1 - x0 >= 15 and (y1 - y0) * (x1 - x0) < 900_000:   # not a sliver, not the whole photo
             out.append([y0, x0, y1, x1])
-            names.append(_txt(labels[k] if k < len(labels) else "")[:28])
+            names.append(_plain(_txt(labels[k] if k < len(labels) else ""))[:28])
     return out[:4], names[:4]
+
+
+# English lab words a model still slips into spot labels, and the words a farmer uses instead
+_LAB = [(r"\bnecrotic\s+(lesion|spot|patch|area)s?\b", "dead patch"), (r"\bnecrotic\b", "dead"), (r"\bnecrosis\b", "dead tissue"),
+        (r"\bchlorotic\b", "yellow"), (r"\bchlorosis\b", "yellowing"), (r"\bconcentric\s+rings?(\s+lesion)?\b", "ring marks"),
+        (r"\bsunken\s+rot\s+patch\b", "soft rotten spot"), (r"\blesions?\b", "spot"), (r"\bsporulation\b", "powdery growth"),
+        (r"\bmycelium\b", "fungus threads"), (r"\bhalo\b", "edge")]
+
+
+def _plain(label):
+    for pat, word in _LAB:
+        label = re.sub(pat, word, label, flags=re.I)
+    return re.sub(r"\s{2,}", " ", label).strip()
 
 
 def _list(v, n=3):
@@ -430,6 +448,8 @@ def _shape(mode, v, source):
                 "defects": defects,
                 "shelf_ambient": int(_num(v.get("shelf_life_ambient_days"), 3, 0, 365)),
                 "shelf_cool": int(_num(v.get("shelf_life_cool_days"), 7, 0, 365)),
+                # size only when a coin in the photo gave a scale; never a guess
+                "size_mm": int(_num(v.get("size_mm"), 0, 0, 400)) if v.get("coin") is True and v.get("size_mm") else None,
                 "route": route, "status": _status(_status_produce(grade, route)), "alternatives": alts}
 
     # food

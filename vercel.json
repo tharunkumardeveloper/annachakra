@@ -36,6 +36,9 @@
     },
     "api/reports.py": {
       "maxDuration": 10
+    },
+    "api/backup.py": {
+      "maxDuration": 10
     }
   },
   "headers": [

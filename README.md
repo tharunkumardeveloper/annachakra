@@ -95,8 +95,23 @@ A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leav
 | …stop wasted or unsafe spraying? | gives a **spray window**, a **dose per tank** and the **waiting period before harvest** |
 | …earn trust in AI advice? | says **"Very sure / Not sure"** in plain words, sends "Not sure" straight to the **Kisan Call Centre**, and never invents a pesticide dose |
 | …work on cheap phones and weak networks? | shrinks photos to ~60 KB, checks for dark or blurred photos on the phone before uploading, installs as an app, and has a backup model for when the AI services are down |
-| …read a screen in the midday sun? | has a high-contrast **sunlight mode** and labels every tab in words, not just icons |
+| …read a screen in the midday sun? | has a high-contrast **sunlight mode** that turns on by itself by day, a large-text option, and a long press that names any tab |
 | …get a fair price? | checks the trader's offer against today's Agmarknet floor before the farmer says yes |
+| …get a first-time user to a good photo? | asks three things on first open (language and text size, the crop, then the first photo) and draws a **leaf outline in the camera** |
+| …work where there is no signal? | keeps a photo taken offline and checks it when the signal returns; a **backup code** (or file) moves the farm to a new phone |
+| …settle it when the two AIs disagree? | asks **2–3 yes/no questions** about signs the farmer can see on the plant, each pointing to one answer |
+| …keep the human expert in the loop? | **Send to my expert** puts the photo and the finding into the farmer's own WhatsApp chat with their KVK officer or dealer |
+
+## What we added after comparing with the market
+We compared AnnaChakra with Plantix, Bharat-VISTAAR, the National Pest Surveillance System, AgroStar, DeHaat, KissanAI and food-rescue apps, and added what farmers get elsewhere and we lacked:
+- **Several crops, one job today.** My farm holds up to 6 crops; the card shows one action for today (a risk alert, a harvest countdown, a nearby sighting or what to watch for) and keeps the rest under **More**: the stage, a **This week** plan, prices, sightings and **Government help** (PMFBY: report crop loss within 72 hours on 14447; PM-KISAN; Soil Health Card).
+- **Plain words on the photo.** Marks say "dead patch" or "soft rotten spot", not "necrotic lesion".
+- **Scan progress you can follow**: photo → two AIs → advice, then one status line (how sure, can spread, do the AIs agree).
+- **Size from a coin.** In Harvest Grade, a coin beside the produce gives a size in mm; without one the app never guesses a size.
+- **Somewhere to give safe surplus.** Food Saver links to FSSAI's list of food recovery partners in each city and to Robin Hood Army.
+- **Clearer at a glance**: lens names say what to photograph (Sick plant · Grade harvest · Leftover food), tab icons were redrawn and a long press shows any tab's name, and sunlight mode turns on by itself in daytime on a phone until the farmer chooses.
+
+We chose not to build a WhatsApp bot or a Play Store app: both need a business account and review, and the app already installs from the browser.
 
 ## What makes it different
 - **The whole loop in one app.** Others stop at diagnosis, or at a marketplace, or at food waste.

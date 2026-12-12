@@ -23,7 +23,8 @@ ISSUES = [
     ("septoria", [r"septoria"]),
     ("bacterial_spot", [r"bacterial (leaf )?spot", r"xanthomonas"]),
     ("leaf_curl", [r"leaf curl", r"yellow leaf curl", r"tylcv", r"begomo", r"yellow(ing)? virus"]),
-    ("mosaic", [r"mosaic", r"tomv", r"\btmv\b"]),
+    ("bunchy_top", [r"bunchy ?top", r"\bbbtv\b"]),
+    ("mosaic", [r"mosaic", r"tomv", r"\btmv\b", r"ring ?spot virus", r"\bprsv\b", r"yellow vein"]),
     ("leaf_mold", [r"leaf mou?ld", r"fulvia", r"passalora", r"cladosporium"]),
     ("powdery_mildew", [r"powdery mildew", r"erysiphe", r"podosphaera", r"oidium"]),
     ("downy_mildew", [r"downy mildew", r"plasmopara", r"peronospora"]),
@@ -40,7 +41,7 @@ ISSUES = [
     ("blast", [r"\bblast\b", r"pyricularia", r"magnaporthe"]),
     ("sheath_blight", [r"sheath blight", r"rhizoctonia"]),
     ("purple_blotch", [r"purple blotch"]),
-    ("canker", [r"canker"]),
+    ("canker", [r"canker", r"bacterial black spot"]),
     ("phomopsis", [r"phomopsis"]),
     ("anthracnose", [r"anthracnose", r"colletotrichum", r"fruit rot", r"die-?back", r"ripe rot"]),
     ("leaf_spot", [r"leaf spot", r"cercospora"]),
@@ -53,7 +54,7 @@ ISSUES = [
     ("sucking_pest", [r"aphid", r"whitefl", r"jassid", r"thrips", r"mealybug", r"leafhopper", r"planthopper",
                       r"\bhoppers?\b", r"scale insect", r"\bbugs?\b"]),
     ("borer", [r"borer", r"caterpillar", r"armyworm", r"helicoverpa", r"spodoptera", r"\blarva", r"looper",
-               r"leaf ?miner", r"beetle", r"weevil", r"grasshopper", r"locust", r"\bworms?\b"]),
+               r"leaf ?miner", r"bollworm", r"beetle", r"weevil", r"grasshopper", r"locust", r"\bworms?\b"]),
     ("deficiency", [r"deficien", r"chlorosis"]),
 ]
 

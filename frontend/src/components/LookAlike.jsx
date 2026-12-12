@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useContext } from 'react'
 import { motion } from 'framer-motion'
-import { GitCompare, Camera, CheckCircle2 } from 'lucide-react'
-import { useT } from '../i18n.js'
+import { GitCompare, Camera, CheckCircle2, ImageOff, HelpCircle } from 'lucide-react'
+import { useT, LangCtx } from '../i18n.js'
+import { tellApart } from '../api.js'
 import { LS } from '../useStore.js'
 
 // A reference photo of a named disease from Wikimedia Commons (free licences), cached on the phone.
@@ -43,7 +44,7 @@ async function refPhoto(crop, issue) {
   return out
 }
 
-function Option({ crop, label, sub, onPick, picked, i }) {
+function Option({ crop, label, sub, onPick, picked, i, points }) {
   const t = useT()
   const [img, setImg] = useState(undefined)
   useEffect(() => {
@@ -56,16 +57,49 @@ function Option({ crop, label, sub, onPick, picked, i }) {
   return (
     <motion.button className={`la-opt${picked ? ' on' : ''}`} onClick={onPick}
       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} whileTap={{ scale: 0.97 }}>
-      {img === null ? (picked && <CheckCircle2 className="la-tick inline" size={18} />) : (
-        <span className="la-img">
-          {img ? <img src={img.src} alt="" loading="lazy" /> : <span className="la-shimmer" />}
-          {picked && <CheckCircle2 className="la-tick" size={20} />}
-        </span>
-      )}
+      <span className={`la-img${img === null ? ' none' : ''}`}>
+        {img ? <img src={img.src} alt="" loading="lazy" /> : img === null
+          ? <span className="la-noimg"><ImageOff size={22} /><small>{t('la_no_photo')}</small></span>
+          : <span className="la-shimmer" />}
+        {picked && <CheckCircle2 className="la-tick" size={20} />}
+      </span>
       <span className="la-name">{label}</span>
+      {points > 0 && <span className="la-points">{t('la_points', { n: points })}</span>}
       {sub && <span className="la-sub">{sub}</span>}
       {img?.page && <a className="la-cr" href={img.page} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t('ref_photo')} · {img.lic}</a>}
     </motion.button>
+  )
+}
+
+// Yes/no questions about signs the farmer can see; each YES points to one of the two names
+function Questions({ cls, opts, answers, setAnswers }) {
+  const t = useT(); const { lang } = useContext(LangCtx)
+  const [qs, setQs] = useState(null)
+  useEffect(() => {
+    let on = true
+    const key = `tellapart|${lang}|${cls.crop}|${opts.join('|')}`
+    const hit = LS.get(key, null)
+    if (hit) { setQs(hit); return }
+    tellApart(cls, opts, lang).then(r => { if (!on) return; const q = r?.questions || []; setQs(q); if (q.length) LS.set(key, q) }).catch(() => on && setQs([]))
+    return () => { on = false }
+  }, [cls, opts.join('|'), lang])
+  if (qs === null) return <p className="la-q-wait"><HelpCircle size={13} /> {t('la_q_loading')}</p>
+  if (!qs.length) return null
+  return (
+    <div className="la-qs">
+      <div className="la-q-head"><HelpCircle size={14} /> {t('la_q_title')}</div>
+      {qs.map((q, i) => (
+        <div key={i} className="la-q">
+          <span>{q.q}</span>
+          <div className="la-yn" role="group">
+            {['yes', 'no'].map(v => (
+              <button key={v} className={answers[i] === v ? 'on' : ''} aria-pressed={answers[i] === v}
+                onClick={() => setAnswers(a => ({ ...a, [i]: a[i] === v ? undefined : v, qs }))}>{t(v === 'yes' ? 'yes' : 'no')}</button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -73,9 +107,12 @@ function Option({ crop, label, sub, onPick, picked, i }) {
 export default function LookAlike({ cls, onConfirm, onRetake }) {
   const t = useT()
   const [picked, setPicked] = useState('')
+  const [answers, setAnswers] = useState({})
   const other = cls.verify && !cls.verify.agree ? cls.verify.other : (cls.alternatives?.[0]?.label || '')
   if (!other || cls.mode !== 'crop') return null
   const opts = [cls.issue, other].filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 2)
+  // a YES counts for the name the question points to; nothing is decided for the farmer
+  const points = Object.fromEntries(opts.map(o => [o, (answers.qs || []).filter((q, i) => answers[i] === 'yes' && q.yes === o).length]))
   const pick = (o) => {
     setPicked(o)
     const log = LS.get('lookalike', [])
@@ -87,8 +124,9 @@ export default function LookAlike({ cls, onConfirm, onRetake }) {
       <div className="la-head"><GitCompare size={14} /> <b>{t('la_title')}</b></div>
       <p className="la-hint">{t('la_hint')}</p>
       <div className="la-grid">
-        {opts.map((o, i) => <Option key={o} i={i} crop={cls.crop} label={o} sub={i === 0 ? t('la_ai1') : t('la_ai2')} picked={picked === o} onPick={() => pick(o)} />)}
+        {opts.map((o, i) => <Option key={o} i={i} crop={cls.crop} label={o} sub={i === 0 ? t('la_ai1') : t('la_ai2')} picked={picked === o} points={points[o]} onPick={() => pick(o)} />)}
       </div>
+      {opts.length === 2 && <Questions cls={cls} opts={opts} answers={answers} setAnswers={setAnswers} />}
       <button className="linkish la-retake" onClick={onRetake}><Camera size={13} /> {t('la_neither')}</button>
     </div>
   )

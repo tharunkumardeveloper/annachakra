@@ -32,6 +32,17 @@ TRUTH = {  # PlantDoc class → (crop, problem, also-accepted problems)
 }
 
 
+# Our own Indian-crop set (Wikimedia Commons photos) labels each photo "crop|problem"
+ALTS = {"canker": ["bacterial_spot"], "anthracnose": ["fruit_rot"]}
+
+
+def truth(label):
+    if label in TRUTH:
+        return TRUTH[label]
+    crop, issue = label.split("|", 1)
+    return crop, issue, ALTS.get(issue, [])
+
+
 def data_url(path):
     im = Image.open(path).convert("RGB"); im.thumbnail((640, 640))
     b = io.BytesIO(); im.save(b, "JPEG", quality=82)
@@ -50,7 +61,7 @@ def call(fn, *a):
 
 
 def score(r, label):
-    crop, issue, alts = TRUTH[label]
+    crop, issue, alts = truth(label)
     if not r or not (r.get("crop") or r.get("issue")):          # saved rows keep only these fields
         return {"crop": False, "dx": False, "health": False}
     c = canon_crop(r.get("crop"))
@@ -59,8 +70,8 @@ def score(r, label):
 
 
 def main(pd_dir, out, gemini_only=False):
-    items = json.load(open(os.path.join(pd_dir, "manifest.json")))
-    done = json.load(open(out)) if os.path.exists(out) else []
+    items = json.load(open(os.path.join(pd_dir, "manifest.json"), encoding="utf-8"))
+    done = json.load(open(out, encoding="utf-8")) if os.path.exists(out) else []
     done = [d for d in done if d["gemini"] and (d["groq"] or gemini_only)]   # retry rows a rate limit spoiled
     seen = {d["file"] for d in done}
     prompt = S._prompt("crop", "English")
@@ -78,7 +89,7 @@ def main(pd_dir, out, gemini_only=False):
                "groq": sg and {k2: sg.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence")},
                "gemini": sm and {k2: sm.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence")},
                "app": app and {k2: app.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence", "verify", "unconfirmed", "single")}}
-        done.append(row); json.dump(done, open(out, "w"), indent=1)
+        done.append(row); json.dump(done, open(out, "w", encoding="utf-8"), indent=1)
         print(f"{k + 1}/{len(items)} {it['label'][:28]:28} groq={sg and sg.get('issue')!s:28.28} gemini={sm and sm.get('issue')!s:28.28}", flush=True)
     report(done)
 
@@ -110,8 +121,8 @@ def report(rows):
     def shown_sick(r):
         a = r["app"]
         return not (a.get("unconfirmed") or a.get("issue_type") == "healthy" or canon_issue(a.get("issue"), a.get("crop")) == "healthy")
-    hs = [r for r in shown if TRUTH[r["label"]][1] == "healthy"]
-    sk = [r for r in shown if TRUTH[r["label"]][1] != "healthy"]
+    hs = [r for r in shown if truth(r["label"])[1] == "healthy"]
+    sk = [r for r in shown if truth(r["label"])[1] != "healthy"]
     rep["app_shown"] = {"n": len(shown), "healthy_n": len(hs), "sick_n": len(sk),
                         "healthy_flagged_sick": sum(shown_sick(r) for r in hs),
                         "sick_shown_possibly_healthy": sum(bool(r["app"].get("unconfirmed")) for r in sk),
@@ -122,16 +133,19 @@ def report(rows):
     return rep
 
 
-def public(rows, rep, path):
+MANIFEST = []
+
+
+def public(rows, rep, path, section=None):
     """Everything the /accuracy page shows, including every individual answer, so nobody has to trust a headline."""
     gem = [r for r in rows if r["gemini"]]
     crops = {}
     for r in gem:
-        sc = score(r["gemini"], r["label"]); c = crops.setdefault(TRUTH[r["label"]][0], {"n": 0, "crop_ok": 0, "dx": 0, "health": 0})
+        sc = score(r["gemini"], r["label"]); c = crops.setdefault(truth(r["label"])[0], {"n": 0, "crop_ok": 0, "dx": 0, "health": 0})
         c["n"] += 1; c["crop_ok"] += sc["crop"]; c["dx"] += sc["dx"]; c["health"] += sc["health"]
     conf = {"sick_as_sick": 0, "sick_as_healthy": 0, "healthy_as_healthy": 0, "healthy_as_sick": 0}
     for r in gem:
-        truth_h = TRUTH[r["label"]][1] == "healthy"
+        truth_h = truth(r["label"])[1] == "healthy"
         said_h = r["gemini"].get("issue_type") == "healthy" or canon_issue(r["gemini"].get("issue"), r["gemini"].get("crop")) == "healthy"
         conf[("healthy" if truth_h else "sick") + "_as_" + ("healthy" if said_h else "sick")] += 1
     items = [{"truth": r["label"], "file": r["file"],
@@ -145,6 +159,13 @@ def public(rows, rep, path):
                        "url": "https://github.com/pratikkayal/PlantDoc-Dataset"},
            "script": "https://github.com/tharunkumardeveloper/annachakra/blob/main/scripts/benchmark.py",
            "date": time.strftime("%Y-%m-%d")}
+    if section:                                            # a second test set goes into the same file
+        out["dataset"] = {"name": "AnnaChakra Indian-crop set", "cite": "photos from Wikimedia Commons, labelled by the photographers",
+                          "license": "CC BY / CC BY-SA / public domain (each photo credited)", "url": ""}
+        out["items"] = [{**it, "page": next((m.get("page") for m in MANIFEST if m["file"] == it["file"]), None)} for it in out["items"]]
+        base = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+        base[section] = out
+        out = base
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print("wrote", path)
@@ -154,7 +175,10 @@ if __name__ == "__main__":
     if sys.argv[1] == "--report":
         rows = json.load(open(sys.argv[2], encoding="utf-8"))
         rep = report(rows)
+        if "--manifest" in sys.argv:
+            MANIFEST.extend(json.load(open(sys.argv[sys.argv.index("--manifest") + 1], encoding="utf-8")))
         if "--public" in sys.argv:
-            public(rows, rep, sys.argv[sys.argv.index("--public") + 1])
+            sec = sys.argv[sys.argv.index("--section") + 1] if "--section" in sys.argv else None
+            public(rows, rep, sys.argv[sys.argv.index("--public") + 1], sec)
     else:
         main(sys.argv[1], sys.argv[2], "--gemini-only" in sys.argv)

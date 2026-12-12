@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sprout, CalendarDays, MapPin, BellRing, BellOff, Hourglass, CheckCircle2, IndianRupee, Timer, Pencil, ScanText, X, ChevronRight,
-  Users, Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, Recycle } from 'lucide-react'
+  Users, Plus, ChevronDown, ListChecks, Landmark, Phone, ExternalLink, Trash2, Sun, Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, Recycle } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { weather as apiWeather } from '../api.js'
 import { usePrices, perKg } from './MandiPrices.jsx'
@@ -12,6 +12,7 @@ import { nearby as apiNearby } from '../api.js'
 import { farmAlerts, sendFarmAlerts } from '../farmAlerts.js'
 import { LangCtx } from '../i18n.js'
 import BottleCheck from './BottleCheck.jsx'
+import { getPlots, activePlotId, choosePlot, saveFarm, removePlot } from '../plots.js'
 
 export const FARM_CROPS = ['tomato', 'potato', 'brinjal', 'chilli', 'okra', 'onion', 'cabbage', 'cauliflower', 'cucurbit', 'rice', 'wheat', 'maize',
   'cotton', 'groundnut', 'soybean', 'banana', 'mango', 'grape', 'sugarcane']
@@ -66,7 +67,7 @@ function Seg({ value, options, onChange, label }) {
 
 // Set up "My farm": what is grown, when it went in, and how it is farmed. One card, no scrolling on a PC;
 // on a phone the crop row scrolls sideways.
-function Setup({ farm, place, onSave, onCancel }) {
+export function Setup({ farm, place, onSave, onCancel, onRemove }) {
   const t = useT()
   const [crop, setCrop] = useState(farm?.crop || 'tomato')
   const [sown, setSown] = useState(farm?.sown || new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10))
@@ -127,8 +128,24 @@ function Setup({ farm, place, onSave, onCancel }) {
         <span className="brief-place"><MapPin size={12} /> {place?.name || t('farm_locating')}</span>
         <button className="btn btn-primary btn-sm" onClick={() => onSave({ crop, sown: tree ? '' : sown, type, water })}>{t('farm_save')}</button>
       </div>
-      <p className="fine">{t('farm_private')}</p>
+      <p className="fine">{t('farm_private')}{onRemove && <> · <button className="linkish danger" onClick={onRemove}><Trash2 size={12} /> {t('plot_remove')}</button></>}</p>
     </motion.div>
+  )
+}
+
+// Government help a farmer is owed, in the order it is usually needed
+function Schemes() {
+  const t = useT()
+  return (
+    <div className="schemes">
+      <div className="plan-h"><Landmark size={14} /> {t('sch_title')}</div>
+      <p className="sch-pmfby"><b>{t('sch_pmfby_t')}</b> {t('sch_pmfby_b')} <a href="tel:14447"><Phone size={12} /> 14447</a></p>
+      <div className="sch-links">
+        <a href="https://pmkisan.gov.in/" target="_blank" rel="noreferrer">{t('sch_pmkisan')} <ExternalLink size={11} /></a>
+        <a href="https://pmfby.gov.in/" target="_blank" rel="noreferrer">{t('sch_pmfby')} <ExternalLink size={11} /></a>
+        <a href="https://soilhealth.dac.gov.in/" target="_blank" rel="noreferrer">{t('sch_shc')} <ExternalLink size={11} /></a>
+      </div>
+    </div>
   )
 }
 
@@ -147,13 +164,16 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const [farm, setFarmRaw] = useState(() => LS.get('farm', null))
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(false)      // false | 'edit' | 'new'
+  const [plots, setPlots] = useState(getPlots)
+  const [more, setMoreRaw] = useState(() => LS.get('briefMore', typeof window !== 'undefined' && window.innerWidth >= 1000))
+  const setMore = (v) => { setMoreRaw(v); LS.set('briefMore', v) }
   const [w, setW] = useState(null)
   const [bottle, setBottle] = useState(false)
   const [alerts, setAlerts] = useState(() => canNotify() && LS.get('alertsOn', false))
-  const setFarm = (f) => { setFarmRaw(f); LS.set('farm', f); setEditing(false) }
+  const setFarm = (f) => { saveFarm(f, editing === 'new'); setEditing(false) }
   useEffect(() => {   // Settings → Farm changes the same profile
-    const f = () => { setFarmRaw(LS.get('farm', null)); setAlerts(canNotify() && LS.get('alertsOn', false)) }
+    const f = () => { setFarmRaw(LS.get('farm', null)); setPlots(getPlots()); setAlerts(canNotify() && LS.get('alertsOn', false)) }
     window.addEventListener('farm-change', f); return () => window.removeEventListener('farm-change', f)
   }, [])
   const [near, setNear] = useState(null)
@@ -191,7 +211,8 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
     sendFarmAlerts(farmAlerts({ farm, st, w, risks: mine, sprayLog, scanLog, prices: prices.data, near, t, lang }))
   }, [alerts, w, farm, prices.data, near]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!farm || editing) return <Setup farm={farm} place={place} onSave={setFarm} onCancel={farm ? () => setEditing(false) : null} />
+  if (!farm || editing) return <Setup farm={editing === 'new' ? null : farm} place={place} onSave={setFarm} onCancel={farm ? () => setEditing(false) : null}
+    onRemove={editing === 'edit' && plots.length > 1 ? () => { removePlot(activePlotId()); setEditing(false) } : null} />
 
   const toggleAlerts = async () => {
     if (alerts) { setAlerts(false); LS.set('alertsOn', false); pushUnsubscribe(); return }
@@ -200,38 +221,83 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
     if (ok) notifyOnce(`on-${farm.crop}`, t('nt_on_t', { crop: t(`cn_${farm.crop}`) }), t('nt_on_b'), { ever: true })
   }
   const row = (i, icon, body, cls = '') => (
-    <motion.div className={`brief-row ${cls}`} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.08 * i }}>{icon}<span>{body}</span></motion.div>
+    <motion.div className={`brief-row ${cls}`} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 * i }}>{icon}<span>{body}</span></motion.div>
   )
+  const dz = (g) => t(`dz_${g.issue}`) !== `dz_${g.issue}` ? t(`dz_${g.issue}`) : g.name
+  const cn = (c) => t(`cn_${c}`) !== `cn_${c}` ? t(`cn_${c}`) : c
+  const nearMine = near?.enabled && near.issues?.find(g => g.crop === farm.crop)
+  const safeDate = last && last.safe.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  // The one thing to do today, most urgent first; everything else waits under "More"
+  const today = mine[0] ? { id: 'risk', cls: `al ${mine[0].level}`, icon: <BellRing size={18} />,
+      head: <>{t(`al_${mine[0].id}`)} · {t(`lvl_${mine[0].level}`)}</>,
+      body: w ? (w.spray.ok_now ? t('today_risk_spray_ok') : `${t('spray_wait')} · ${t(`wr_${w.spray.reason_id}`)}`) : t('al_next48') }
+    : last ? { id: 'pick', cls: 'wait', icon: <Timer size={18} />, head: <>{t('safe_pick')} {safeDate}</>, body: last.what }
+    : nearMine ? { id: 'near', cls: 'al medium', icon: <Users size={18} />, head: <>{dz(nearMine)} {t('today_near')}</>,
+      body: t(nearMine.n === 1 ? 'near_1' : 'near_n', { n: nearMine.n, km: Math.max(nearMine.km, 5) }) }
+    : st?.watch ? { id: 'watch', cls: '', icon: <CalendarDays size={18} />, head: <>{t('watch_l')} {t(st.watch)}</>, body: t('today_walk') }
+    : { id: 'quiet', cls: 'ok', icon: <Sun size={18} />, head: t('today_quiet'), body: t('today_walk') }
+  const plan = st ? [1, 2, 3].map(n => `plan_${st.id}_${n}`).filter(k => t(k) !== k) : []
   return (
     <motion.div className="card brief" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="plot-row" role="tablist" aria-label={t('plots')}>
+        {plots.length > 1 && plots.map((p, i) => {
+          const dup = plots.filter((q, j) => q.crop === p.crop && j < i).length
+          return (
+            <button key={p.id} role="tab" aria-selected={p.id === activePlotId()} className={`plot-chip${p.id === activePlotId() ? ' on' : ''}`}
+              onClick={() => choosePlot(p.id)} style={{ '--cc': (CROP_LOOK[p.crop] || [])[1] }}>
+              <CropIcon crop={p.crop} size={14} /> {cn(p.crop)}{dup ? ` ${dup + 1}` : ''}
+            </button>
+          )
+        })}
+        {plots.length < 6 && <button className="plot-chip add" onClick={() => setEditing('new')} aria-label={t('plot_add')}><Plus size={14} /> {plots.length < 2 && t('plot_add')}</button>}
+      </div>
       <div className="brief-top">
         <span className="fs-ci big" style={{ '--cc': (CROP_LOOK[farm.crop] || [])[1] }}><CropIcon crop={farm.crop} size={18} /></span>
         <span className="brief-name"><b>{t(`cn_${farm.crop}`)}</b>
-          <small>{[st && t('day_n', { n: st.day }), farm.type && t(`ft_${farm.type}`), farm.water && t(`fw_${farm.water}`)].filter(Boolean).join(' · ')}</small></span>
-        <button className="panel-x" onClick={() => setEditing(true)} aria-label={t('farm_edit')}><Pencil size={13} /></button>
+          <small>{[st && t('day_n', { n: st.day }), st && t(`stg_${st.id}`), farm.type && t(`ft_${farm.type}`), farm.water && t(`fw_${farm.water}`)].filter(Boolean).join(' · ')}</small></span>
+        <button className="panel-x" onClick={() => setEditing('edit')} aria-label={t('farm_edit')}><Pencil size={13} /></button>
       </div>
-      {st && (
-        <div className="stg-line" aria-label={`${t(`stg_${st.id}`)} ${st.pct}%`}>
-          <div className="stg-bar"><motion.i initial={{ width: 0 }} animate={{ width: `${st.pct}%` }} transition={{ duration: .9, ease: [0.22, 1, 0.36, 1] }} /></div>
-          <div className="stg-steps">
-            {STAGES.map(([k]) => <span key={k} className={k === st.id ? 'on' : ''}>{t(`stg_${k}`)}</span>)}
-          </div>
-          {st.next && <small className="stg-next">{t('fs_next', { stage: t(`stg_${st.next.id}`), n: st.next.inDays })}</small>}
-        </div>
-      )}
-      <div className="brief-rows">
-        {st?.watch && row(0, <CalendarDays size={14} />, <><b>{t('watch_l')}</b> {t(st.watch)}</>)}
-        {mine.slice(0, 1).map(a => row(1, <BellRing size={14} />, <><b>{t(`al_${a.id}`)}</b> · {t(`lvl_${a.level}`)} · {t('al_next48')}</>, `al ${a.level}`))}
-        {w && row(2, w.spray.ok_now ? <CheckCircle2 size={14} /> : <Hourglass size={14} />,
-          w.spray.ok_now ? <b>{t('spray_ok')}</b> : <><b>{t('spray_wait')}</b> · {t(`wr_${w.spray.reason_id}`)}</>, w.spray.ok_now ? 'ok' : 'wait')}
-        {last && row(3, <Timer size={14} />, <><b>{t('safe_pick')}</b> {last.safe.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · {last.what.split(' ')[0]}</>)}
-        {prices.data?.found && row(4, <IndianRupee size={14} />, <><b>{perKg(prices.data.median)}</b> {t('mandi_typical')}{prices.data.best && <> · {t('best_at')} {prices.data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{prices.data.best.km > 4 && ` (${prices.data.best.km} km)`} {perKg(prices.data.best.modal)}</>}</>)}
-        {near?.enabled && row(5, <Users size={14} />, near.issues?.length
-          ? <span className="near-line"><span><b>{t('near_t')}</b> {t(`dz_${near.issues[0].issue}`) !== `dz_${near.issues[0].issue}` ? t(`dz_${near.issues[0].issue}`) : near.issues[0].name} · {t(`cn_${near.issues[0].crop}`) !== `cn_${near.issues[0].crop}` ? t(`cn_${near.issues[0].crop}`) : near.issues[0].crop} · {t('near_n', { n: near.issues[0].n, km: Math.max(near.issues[0].km, 5) })}</span>
-              <Spark data={near.timeline} title={t('near_days', { n: near.days })} /></span>
-          : <span className="muted">{t('near_none', { km: near.km })}</span>, near.issues?.some(g => g.crop === farm.crop) ? 'al medium' : '')}
-        {!w && place?.lat && row(6, <Hourglass size={14} />, <span className="muted">{t('wx_loading')}</span>)}
-      </div>
+      <motion.div key={today.id} className={`brief-today ${today.cls}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+        <span className="bt-ic">{today.icon}</span>
+        <span><small>{t('today_l')}</small><b>{today.head}</b><span>{today.body}</span></span>
+      </motion.div>
+      {!w && place?.lat && <p className="muted brief-wait"><Hourglass size={12} /> {t('wx_loading')}</p>}
+      <button className="brief-more" onClick={() => setMore(!more)} aria-expanded={more}>
+        {more ? t('less') : t('brief_more')} <ChevronDown size={14} style={{ transform: more ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
+      </button>
+      <AnimatePresence initial={false}>
+        {more && (
+          <motion.div className="brief-extra" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} style={{ overflow: 'hidden' }}>
+            {st && (
+              <div className="stg-line" aria-label={`${t(`stg_${st.id}`)} ${st.pct}%`}>
+                <div className="stg-bar"><motion.i initial={{ width: 0 }} animate={{ width: `${st.pct}%` }} transition={{ duration: .9, ease: [0.22, 1, 0.36, 1] }} /></div>
+                <div className="stg-steps">
+                  {STAGES.map(([k]) => <span key={k} className={k === st.id ? 'on' : ''}>{t(`stg_${k}`)}</span>)}
+                </div>
+                {st.next && <small className="stg-next">{t('fs_next', { stage: t(`stg_${st.next.id}`), n: st.next.inDays })}</small>}
+              </div>
+            )}
+            {plan.length > 0 && (
+              <div className="plan">
+                <div className="plan-h"><ListChecks size={14} /> {t('plan_title')}</div>
+                <ul>{plan.map(k => <li key={k}>{t(k)}</li>)}</ul>
+              </div>
+            )}
+            <div className="brief-rows">
+              {today.id !== 'watch' && st?.watch && row(0, <CalendarDays size={14} />, <><b>{t('watch_l')}</b> {t(st.watch)}</>)}
+              {today.id !== 'risk' && w && row(2, w.spray.ok_now ? <CheckCircle2 size={14} /> : <Hourglass size={14} />,
+                w.spray.ok_now ? <b>{t('spray_ok')}</b> : <><b>{t('spray_wait')}</b> · {t(`wr_${w.spray.reason_id}`)}</>, w.spray.ok_now ? 'ok' : 'wait')}
+              {today.id !== 'pick' && last && row(3, <Timer size={14} />, <><b>{t('safe_pick')}</b> {safeDate} · {last.what.split(' ')[0]}</>)}
+              {prices.data?.found && row(4, <IndianRupee size={14} />, <><b>{perKg(prices.data.median)}</b> {t('mandi_typical')}{prices.data.best && <> · {t('best_at')} {prices.data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{prices.data.best.km > 4 && ` (${prices.data.best.km} km)`} {perKg(prices.data.best.modal)}</>}</>)}
+              {near?.enabled && row(5, <Users size={14} />, near.issues?.length
+                ? <span className="near-line"><span><b>{t('near_t')}</b> {dz(near.issues[0])} · {cn(near.issues[0].crop)} · {t(near.issues[0].n === 1 ? 'near_1' : 'near_n', { n: near.issues[0].n, km: Math.max(near.issues[0].km, 5) })}</span>
+                    <Spark data={near.timeline} title={t('near_days', { n: near.days })} /></span>
+                : <span className="muted">{t('near_none', { km: near.km })}</span>, nearMine ? 'al medium' : '')}
+            </div>
+            <Schemes />
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="brief-tools">
         <button className={`tool${alerts ? ' on' : ''}`} onClick={toggleAlerts}>{alerts ? <BellRing size={14} /> : <BellOff size={14} />} {t(alerts ? 'alerts_on' : 'alerts_off')}</button>
         <button className="tool" onClick={() => setBottle(b => !b)}><ScanText size={14} /> {t('bt_short')} <ChevronRight size={12} style={{ transform: bottle ? 'rotate(90deg)' : 'none', transition: 'transform .2s' }} /></button>

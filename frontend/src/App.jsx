@@ -1,4 +1,5 @@
 import React, { useRef, useCallback, useState, useEffect, lazy, Suspense } from 'react'
+import { CloudOff } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { STATUS, MODE } from './constants.js'
 import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
@@ -19,6 +20,7 @@ import ConfidenceWarning from './components/ConfidenceWarning.jsx'
 import ScanHistory       from './components/ScanHistory.jsx'
 import ImpactBar         from './components/ImpactBar.jsx'
 import Splash            from './components/Splash.jsx'
+import Welcome           from './components/Welcome.jsx'
 import CameraModal       from './components/CameraModal.jsx'
 import HowItWorks        from './components/HowItWorks.jsx'
 import { NotTargetResult } from './components/NotTargetCard.jsx'
@@ -61,6 +63,9 @@ function App() {
   useEffect(() => { if (store.settingsOpen) setSettingsUsed(true) }, [store.settingsOpen])
   // The intro plays on every load (it is short and can be tapped away)
   const [showIntro, setShowIntro] = useState(() => !/[?&]nointro/.test(location.search))
+  // First open only: language, crop, first photo (people who already use the app never see it)
+  const [showWelcome, setShowWelcome] = useState(() => !/[?&]nointro/.test(location.search) && !LS.get('welcomed', false)
+    && !LS.get('farm', null) && !LS.get('scanLog', []).length)
   const autoScan = useRef(false)    // a freshly chosen photo is scanned without an extra tap
   const tr = makeT(store.lang.code)
   const langSeq = useRef(0)     // drops stale responses when language is switched quickly
@@ -225,6 +230,16 @@ function App() {
       }
     } catch (err) {
       console.error(err)
+      // No signal in the field: keep the photo and check it when the phone is back online
+      if (!navigator.onLine || err instanceof TypeError) {
+        const q = LS.get('scanQueue', [])
+        if (!q.some(x => x.img64 === store.img64)) LS.set('scanQueue', [...q, { img64: store.img64, mode: store.mode, ts: Date.now() }].slice(-5))
+        setQueued(LS.get('scanQueue', []).length)
+        store.setPhase('idle'); store.setImg64(null)
+        store.setError(tr('queued_saved'))
+        haptic(15)
+        return
+      }
       store.setPhase('loaded')
       store.setError(/too many/i.test(err?.message || '') ? tr('err_busy') : tr('err_scan'))
       haptic([50, 100, 50])
@@ -253,6 +268,25 @@ function App() {
       haptic([50, 100, 50])
     }
   }, [store, busy, ttsOpts, finish, tr])
+
+  // Photos saved while offline: offered again as soon as there is signal
+  const [queued, setQueued] = useState(() => LS.get('scanQueue', []).length)
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+  const checkQueued = useCallback(() => {
+    const [first, ...rest] = LS.get('scanQueue', [])
+    if (!first) return
+    LS.set('scanQueue', rest); setQueued(rest.length)
+    store.stopSpeaking(); store.setError('')
+    if (first.mode && first.mode !== store.mode) store.setMode(first.mode)
+    store.setClsData(null); store.setAnaData(null)
+    store.setImg64(first.img64); store.setPhase('loaded')
+    autoScan.current = true
+  }, [store])
 
   // Start scanning as soon as a photo is chosen (camera, upload, drop or paste)
   useEffect(() => {
@@ -467,7 +501,7 @@ function App() {
             {store.anaData && store.clsData?.is_target && (
               <motion.div key="ana" className="ana-wrap" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
                 <ResultCard
-                  ana={store.anaData} cls={store.clsData}
+                  ana={store.anaData} cls={store.clsData} img64={store.img64}
                   speaking={store.speaking} onReadAloud={handleReadAloud} onStop={store.stopSpeaking}
                   place={store.place} onPlace={store.setPlace}
                   sprayLog={store.sprayLog} onLogSpray={store.addSpray}
@@ -484,6 +518,13 @@ function App() {
 
           {(idle || store.phase === 'loaded') && !store.anaData && (
             <>
+              {idle && queued > 0 && (
+                <div className="queue-card card">
+                  <CloudOff size={18} />
+                  <span><b>{tr('queued_n', { n: queued })}</b><small>{online ? tr('queued_ready') : tr('queued_wait')}</small></span>
+                  {online && <button className="btn btn-primary btn-sm" onClick={checkQueued}>{tr('queued_check')}</button>}
+                </div>
+              )}
               {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}
               {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
@@ -496,14 +537,18 @@ function App() {
       </main>
 
       <div className="mobile-only"><BottomBar {...barProps} /></div>
-      {!showIntro && <InstallCard idle={idle} />}
+      {!showIntro && !showWelcome && <InstallCard idle={idle} />}
+      <AnimatePresence>
+        {!showIntro && showWelcome && <Welcome key="welcome" lang={store.lang} onLang={handleLangChange} place={store.place}
+          onDone={() => setShowWelcome(false)} onPhoto={openCamera} />}
+      </AnimatePresence>
 
       <input ref={captureRef} {...inputProps} capture="environment" />
       <input ref={uploadRef}  {...inputProps} />
 
       <AnimatePresence>
         {cameraOpen && (
-          <CameraModal key="cam" onCapture={handleFile} onClose={() => setCameraOpen(false)} onUploadInstead={openUpload} onNativeCamera={openNativeCamera} />
+          <CameraModal key="cam" mode={store.mode} onCapture={handleFile} onClose={() => setCameraOpen(false)} onUploadInstead={openUpload} onNativeCamera={openNativeCamera} />
         )}
       </AnimatePresence>
 

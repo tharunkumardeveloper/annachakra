@@ -91,7 +91,12 @@ export function useStore() {
   const [autoRead, setAutoReadRaw] = useState(() => { const v = LS.get('autoRead', null); return v === null ? defaultAutoRead() : v !== false })
   const setAutoRead = useCallback((v) => { setAutoReadRaw(v); LS.set('autoRead', v) }, [])
   // high-contrast light theme for reading a phone in direct sun
-  const [sunlight, setSunlightRaw] = useState(() => !!LS.get('sunlight', false))
+  // Sunlight mode: the farmer's own choice, or (never chosen) on by itself on a phone between 9 am and 5 pm
+  const [sunlight, setSunlightRaw] = useState(() => {
+    const v = LS.get('sunlight', null)
+    if (v !== null) return !!v
+    try { const h = new Date().getHours(); return matchMedia('(pointer: coarse)').matches && h >= 9 && h < 17 } catch { return false }
+  })
   const setSunlight = useCallback((v) => { setSunlightRaw(v); LS.set('sunlight', v) }, [])
   useEffect(() => {
     document.documentElement.dataset.theme = sunlight ? 'sun' : ''

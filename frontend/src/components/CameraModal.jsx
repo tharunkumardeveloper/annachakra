@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { X, SwitchCamera, Upload, CameraOff, Smartphone } from 'lucide-react'
 import { useT } from '../i18n.js'
+import { LeafOutline } from './Welcome.jsx'
 
 // Live camera for laptops/desktops (and any browser where the native camera
 // picker isn't available). Mobile uses the OS camera via <input capture>.
-export default function CameraModal({ onCapture, onClose, onUploadInstead, onNativeCamera }) {
+export default function CameraModal({ onCapture, onClose, onUploadInstead, onNativeCamera, mode }) {
   const t = useT()
   const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
   const videoRef  = useRef(null)
@@ -141,6 +142,9 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
             />
           )}
           {!error && ['tl', 'tr', 'bl', 'br'].map(p => <span key={p} style={corner(p)} />)}
+          {!error && ready && mode === 'crop' && (
+            <div className="cam-guide" aria-hidden="true"><LeafOutline size={180} /><span>{t('cam_fill')}</span></div>
+          )}
           {!ready && !error && (
             <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--tx2)', fontSize: 13 }}>
               Starting camera…

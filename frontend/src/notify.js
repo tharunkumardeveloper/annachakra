@@ -38,7 +38,7 @@ export async function welcome(title, body) {
 
 const b64ToBytes = (s) => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)) }
 const ALERT_IDS = ['late_blight', 'blast', 'powdery_mildew', 'sucking_pest']
-export const DZ = ['late_blight', 'early_blight', 'septoria', 'bacterial_spot', 'leaf_curl', 'mosaic', 'leaf_mold', 'powdery_mildew', 'downy_mildew', 'sigatoka', 'brown_spot', 'bacterial_blight', 'tungro', 'gray_leaf_spot', 'northern_leaf_blight', 'rust', 'scab', 'black_rot', 'blast', 'sheath_blight', 'purple_blotch', 'canker', 'phomopsis', 'anthracnose', 'leaf_spot', 'damping_off', 'nematode', 'wilt', 'fruit_fly', 'fruit_rot', 'mites', 'sucking_pest', 'borer', 'deficiency']
+export const DZ = ['late_blight', 'early_blight', 'septoria', 'bacterial_spot', 'leaf_curl', 'bunchy_top', 'mosaic', 'leaf_mold', 'powdery_mildew', 'downy_mildew', 'sigatoka', 'brown_spot', 'bacterial_blight', 'tungro', 'gray_leaf_spot', 'northern_leaf_blight', 'rust', 'scab', 'black_rot', 'blast', 'sheath_blight', 'purple_blotch', 'canker', 'phomopsis', 'anthracnose', 'leaf_spot', 'damping_off', 'nematode', 'wilt', 'fruit_fly', 'fruit_rot', 'mites', 'sucking_pest', 'borer', 'deficiency']
 
 export async function pushSubscribe({ farm, place, t }) {
   try {
