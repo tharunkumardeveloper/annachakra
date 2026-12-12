@@ -284,7 +284,7 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
     <div className="ana-main card" style={{ overflow: 'hidden' }}>
       <div style={{ padding: '14px 14px 0' }}>
         <div className="chip-status" style={{ '--st': st.color }}>{React.createElement(STATUS_ICON[cls.status?.type] || STATUS_ICON.watch, { size: 13 })} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? (GRADE[cls.grade]?.label || 'Graded') : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
-        <p style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.55, marginTop: 8 }}>{ana.summary}</p>
+        <p style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.45, marginTop: 8 }}>{ana.summary}</p>
       </div>
       {mode === 'food' && cls.needs_history && cls.safe !== 'no' && !cls.answers && <FoodCheck onAnswer={onFoodAnswer} />}
       {mode === 'food' && cls.answers && (
@@ -292,12 +292,12 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
           {t(`fc_${cls.answers.when}`)} · {t(`fc_${cls.answers.kept}`)} · <button className="linkish" onClick={() => onFoodAnswer && onFoodAnswer('', '')}>{t('fc_change')}</button> · <a href={FSSAI_URL} target="_blank" rel="noreferrer">FSSAI</a>
         </p>
       )}
-      {steps.length > 0 && <div style={{ padding: '12px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>}
+      {steps.length > 0 && <div style={{ padding: '10px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>}
       <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {steps.map((s, i) => (
           <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <div className="step-n" style={{ background: `linear-gradient(135deg, ${st.color}, ${st.color}bb)`, boxShadow: `0 2px 8px ${st.glow}` }}>{i + 1}</div>
-            <div style={{ fontSize: 13.5, color: 'var(--tx)', lineHeight: 1.55, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
+            <div style={{ fontSize: 13.5, color: 'var(--tx)', lineHeight: 1.42, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
           </div>
         ))}
       </div>

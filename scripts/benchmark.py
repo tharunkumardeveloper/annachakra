@@ -3,7 +3,9 @@ Accuracy benchmark on real field photos (PlantDoc test set, Singh et al., CODS-C
 Runs BOTH vision models on every photo through the app's own scan code, then scores:
   - each model alone, and the app's combined answer
   - how often the models agree, and how accurate they are when they agree vs disagree
-usage: python scripts/benchmark.py <plantdoc_dir_with_manifest.json> <out.json>
+usage: python scripts/benchmark.py <plantdoc_dir_with_manifest.json> <out.json> [--gemini-only]
+       python scripts/benchmark.py --report <out.json>
+--gemini-only fills in photos with just the second-opinion model (when the Groq daily quota is spent).
 """
 import json, os, sys, time, io, base64
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -48,24 +50,25 @@ def call(fn, *a):
 
 def score(r, label):
     crop, issue, alts = TRUTH[label]
-    if not r or not r.get("is_target"):
+    if not r or not (r.get("crop") or r.get("issue")):          # saved rows keep only these fields
         return {"crop": False, "dx": False, "health": False}
     c = canon_crop(r.get("crop"))
     i = "healthy" if r.get("issue_type") == "healthy" else canon_issue(r.get("issue"), r.get("crop"))
     return {"crop": c == crop, "dx": c == crop and (i == issue or i in alts), "health": (i == "healthy") == (issue == "healthy")}
 
 
-def main(pd_dir, out):
+def main(pd_dir, out, gemini_only=False):
     items = json.load(open(os.path.join(pd_dir, "manifest.json")))
     done = json.load(open(out)) if os.path.exists(out) else []
-    done = [d for d in done if d["groq"] and d["gemini"]]          # retry rows a rate limit spoiled
+    done = [d for d in done if d["gemini"] and (d["groq"] or gemini_only)]   # retry rows a rate limit spoiled
     seen = {d["file"] for d in done}
     prompt = S._prompt("crop", "English")
     for k, it in enumerate(items):
         if it["file"] in seen:
             continue
         url = data_url(os.path.join(pd_dir, it["file"]))
-        g = call(S._groq_vision, url, prompt); time.sleep(6)
+        g = None if gemini_only else call(S._groq_vision, url, prompt)
+        time.sleep(0 if gemini_only else 6)
         m = call(S._gemini_vision, url, prompt, S.REVIEW_MODEL); time.sleep(4)
         sg = S._shape("crop", g, "groq") if isinstance(g, dict) else None
         sm = S._shape("crop", m, "gemini") if isinstance(m, dict) else None
@@ -80,23 +83,26 @@ def main(pd_dir, out):
 
 
 def report(rows):
-    n = len(rows)
-    def acc(key, field):
-        v = [score(r[key], r["label"])[field] for r in rows]
-        return sum(v) / len(v) * 100
+    """Each model is scored on the photos it answered; the app's combined answer and the agreement
+    figures only on photos both models saw."""
+    def acc(key, field, subset):
+        v = [score(r[key], r["label"])[field] for r in subset]
+        return round(sum(v) / max(1, len(v)) * 100, 1)
+    gem = [r for r in rows if r["gemini"]]
     both = [r for r in rows if r["groq"] and r["gemini"]]
-    agree = [r for r in both if (r["app"] or {}).get("verify", {}).get("agree")]
+    agree = [r for r in both if ((r["app"] or {}).get("verify") or {}).get("agree")]
     dis = [r for r in both if r not in agree]
-    a_ok = sum(score(r["app"], r["label"])["dx"] for r in agree)
-    d_any = sum(score(r["groq"], r["label"])["dx"] or score(r["gemini"], r["label"])["dx"] for r in dis)
     rep = {
-        "photos": n, "classes": len({r["label"] for r in rows}),
-        "crop_correct_%": {k: round(acc(k, "crop"), 1) for k in ("groq", "gemini", "app")},
-        "diagnosis_correct_%": {k: round(acc(k, "dx"), 1) for k in ("groq", "gemini", "app")},
-        "healthy_vs_sick_correct_%": {k: round(acc(k, "health"), 1) for k in ("groq", "gemini", "app")},
-        "both_answered": len(both), "agree_%": round(len(agree) / max(1, len(both)) * 100, 1),
-        "accuracy_when_agree_%": round(a_ok / max(1, len(agree)) * 100, 1),
-        "disagree_one_model_right_%": round(d_any / max(1, len(dis)) * 100, 1),
+        "photos": len(rows), "classes": len({r["label"] for r in rows}),
+        "gemini_all_photos": {"n": len(gem), "crop_%": acc("gemini", "crop", gem), "diagnosis_%": acc("gemini", "dx", gem),
+                              "healthy_vs_sick_%": acc("gemini", "health", gem)},
+        "two_models": {"n": len(both), "classes": len({r["label"] for r in both}),
+                       "groq_diagnosis_%": acc("groq", "dx", both), "gemini_diagnosis_%": acc("gemini", "dx", both),
+                       "app_diagnosis_%": acc("app", "dx", both), "app_crop_%": acc("app", "crop", both),
+                       "agree_%": round(len(agree) / max(1, len(both)) * 100, 1),
+                       "accuracy_when_agree_%": acc("app", "dx", agree),
+                       "accuracy_when_disagree_%": acc("app", "dx", dis),
+                       "disagree_one_model_right_%": round(sum(score(r["groq"], r["label"])["dx"] or score(r["gemini"], r["label"])["dx"] for r in dis) / max(1, len(dis)) * 100, 1)},
     }
     print(json.dumps(rep, indent=1))
     return rep
@@ -106,4 +112,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "--report":
         report(json.load(open(sys.argv[2])))
     else:
-        main(sys.argv[1], sys.argv[2])
+        main(sys.argv[1], sys.argv[2], "--gemini-only" in sys.argv)

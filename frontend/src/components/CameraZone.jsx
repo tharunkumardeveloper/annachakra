@@ -23,7 +23,10 @@ function subline(c) {
   return c.safe === 'no' ? 'Not safe to eat' : c.safe === 'check' ? 'Check before eating' : `Safe · about ${c.days_left} day${c.days_left === 1 ? '' : 's'} left`
 }
 // Plain words instead of a percentage: farmers act on "very sure / not sure", not on 73 %.
-export const sureKey = (c) => (c.verify && !c.verify.agree) || c.confidence < 0.6 ? 'sure_low' : c.confidence >= 0.8 ? 'sure_high' : 'sure_mid'
+// Calibrated on 93 real field photos: even when both models agree on a crop disease they are right about
+// half the time, so a disease name is never shown as "very sure" (see README, Measured accuracy).
+export const sureKey = (c) => (c.verify && !c.verify.agree) || c.confidence < 0.6 ? 'sure_low'
+  : c.confidence >= 0.8 && c.mode !== 'crop' ? 'sure_high' : 'sure_mid'
 const title = (c) => !c ? '' : c.mode === 'crop' && c.is_target ? c.issue : c.label
 
 export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick }) {

@@ -7,6 +7,7 @@ The whole app (frontend and API) runs on **Vercel**. The React build sits pre-bu
 | Variable | Where to get it | What it powers | Required? |
 |---|---|---|---|
 | `GROQ_API_KEY` | https://console.groq.com/keys → **Create API Key** | Primary vision + advice (fastest) | **Yes** |
+| `GROQ_API_KEY_2` | A second Groq account → **Create API Key** | Backup when the first key hits its daily limit; tried before Gemini. Limits are per account, so a key from the same account adds nothing | No |
 | `GEMINI_API_KEY` | https://aistudio.google.com/apikey → **Create API key** | Fallback when Groq is busy | **Yes** (strongly recommended) |
 | `SARVAM_API_KEY` | https://dashboard.sarvam.ai → **API Keys** | Voice: answers read aloud (Bulbul) + ask-by-voice (Saarika) in 11 languages | **Yes**, for voice |
 | `PASSPORT_SECRET` | Make one up: any long random string (e.g. run `python -c "import secrets;print(secrets.token_hex(32))"`) | Signs Farm Passport QR codes | **Yes** (keep it secret and never change it, or old QRs stop verifying) |

@@ -11,9 +11,11 @@ GET /api/quota — real limits and key health for every AI service the app uses.
 Results are cached for 60 s so opening Settings repeatedly doesn't spend anything.
 """
 from http.server import BaseHTTPRequestHandler
-import json, os, re, time, urllib.request, urllib.error
+import json, os, re, sys, time, urllib.request, urllib.error
 
 GROQ_KEY      = os.environ.get("GROQ_API_KEY", "").strip()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import groqkeys   # noqa: E402
 GROQ_MODEL    = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
 GROQ_VISION   = os.environ.get("GROQ_VISION_MODEL", GROQ_MODEL)
 GEMINI_KEY    = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -47,12 +49,12 @@ def _int(v):
         return None
 
 
-def _groq_model(model):
+def _groq_model(model, key=None):
     body = json.dumps({"model": model, "max_tokens": 1,
                        "messages": [{"role": "user", "content": "hi"}]}).encode()
     req = urllib.request.Request(
         "https://api.groq.com/openai/v1/chat/completions", data=body,
-        headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json", "User-Agent": UA})
+        headers={"Authorization": f"Bearer {key or GROQ_KEY}", "Content-Type": "application/json", "User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=12) as r:
             h, status, err = r.headers, "active", None
@@ -74,17 +76,23 @@ def _groq_model(model):
 
 
 def check_groq():
-    if not GROQ_KEY:
+    ks = groqkeys.keys()
+    if not ks:
         return {"status": "missing", "error": "No GROQ_API_KEY set"}
+    per_key = []
     try:
-        models = [_groq_model(m) for m in dict.fromkeys([GROQ_VISION, GROQ_MODEL])]
+        for i, k in enumerate(ks):
+            models = [_groq_model(m, k) for m in dict.fromkeys([GROQ_VISION, GROQ_MODEL])]
+            st = "inactive" if any(m["status"] == "inactive" for m in models) else \
+                 "limited" if any(m["status"] == "limited" for m in models) else "active"
+            per_key.append({"label": "Primary" if i == 0 else f"Fallback {i}", "status": st, "models": models})
     except Exception as e:
         return {"status": "unknown", "error": f"Could not reach Groq ({type(e).__name__})"}
-    worst = "active"
-    for m in models:
-        if m["status"] == "inactive": worst = "inactive"
-        elif m["status"] == "limited" and worst == "active": worst = "limited"
-    return {"status": worst, "plan": "Free tier", "models": models}
+    # the app is fine while any key works; show the models of the key it will actually use
+    use = next((k for k in per_key if k["status"] == "active"), per_key[0])
+    worst = "active" if any(k["status"] == "active" for k in per_key) else use["status"]
+    return {"status": worst, "plan": "Free tier", "models": use["models"],
+            "keys": [{"label": k["label"], "status": k["status"]} for k in per_key]}
 
 
 def check_gemini():

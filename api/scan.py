@@ -34,7 +34,7 @@ S       = int(META["img_size"])
 CLASSES = META["classes"]
 _ONNX   = None
 
-GROQ_KEY     = os.environ.get("GROQ_API_KEY", "").strip()
+GROQ_KEY     = os.environ.get("GROQ_API_KEY", "").strip()   # first key; see _lib/groqkeys.py for the rest
 GROQ_URL     = "https://api.groq.com/openai/v1/chat/completions"
 VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
 GEMINI_KEY   = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -188,11 +188,22 @@ def _groq_vision(data_url, prompt):
             {"type": "text", "text": prompt},
         ]}],
     }, ensure_ascii=False).encode()
-    req = urllib.request.Request(GROQ_URL, data=body, headers={
-        "Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json", "User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        out = json.loads(r.read())
-    return json.loads(out["choices"][0]["message"]["content"].strip())
+    last = None
+    for key in groqkeys.usable():         # every Groq key first, then the caller falls back to Gemini
+        req = urllib.request.Request(GROQ_URL, data=body, headers={
+            "Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                out = json.loads(r.read())
+            return json.loads(out["choices"][0]["message"]["content"].strip())
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (401, 403, 429) or e.code >= 500:
+                groqkeys.rest(key, e)
+                print(f"[scan] {groqkeys.label(key)} HTTP {e.code}, trying next key", file=sys.stderr)
+                continue
+            raise
+    raise last or RuntimeError("no Groq key")
 
 
 def _gemini_vision(data_url, prompt, model=None):
@@ -216,7 +227,7 @@ def _gemini_vision(data_url, prompt, model=None):
 
 def _vision(data_url, prompt):
     """Groq (one retry on 429/5xx) → Gemini. Returns (dict, source) or (None, None)."""
-    if GROQ_KEY:
+    if groqkeys.keys():
         for attempt in range(2):
             try:
                 return _groq_vision(data_url, prompt), "groq"
@@ -377,6 +388,7 @@ def _offline(mode, raw_b64):
 sys.path.insert(0, _DIR)
 from _lib.agri import same_diagnosis, canon_crop   # noqa: E402
 from _lib.seal import seal as _seal               # noqa: E402
+from _lib import groqkeys                          # noqa: E402
 
 
 def _agree(mode, a, b):

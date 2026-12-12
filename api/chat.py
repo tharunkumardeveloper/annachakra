@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler
 import json, os, re, sys, time, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _lib.pesticides import options as registered_options, ROWS   # noqa: E402
+from _lib import groqkeys   # noqa: E402
 _PRODUCT_WORDS = {r[0].split()[0].lower() for r in ROWS} | {"copper", "sulphur", "sulfur", "neem"}
 
 
@@ -19,7 +20,7 @@ def _names_other_product(note, shown):
     mine = {first} | ({"neem"} if first == "azadirachtin" else set()) | ({"copper"} if "copper" in shown.lower() else set())
     return any(w in note.lower() for w in _PRODUCT_WORDS - mine)
 
-GROQ_KEY   = os.environ.get("GROQ_API_KEY",   "").strip()
+GROQ_KEY   = os.environ.get("GROQ_API_KEY",   "").strip()   # first key; _lib/groqkeys.py adds the rest
 GROQ_MODEL = os.environ.get("GROQ_MODEL",     "qwen/qwen3.8-27b")
 GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -280,8 +281,19 @@ def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    out = _post(GROQ_URL, body, {"Authorization": f"Bearer {GROQ_KEY}"}, timeout)
-    return out["choices"][0]["message"]["content"].strip()
+    last = None
+    for key in groqkeys.usable():         # every Groq key before Gemini
+        try:
+            out = _post(GROQ_URL, body, {"Authorization": f"Bearer {key}"}, timeout)
+            return out["choices"][0]["message"]["content"].strip()
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (401, 403, 429) or e.code >= 500:
+                groqkeys.rest(key, e)
+                print(f"[chat] {groqkeys.label(key)} HTTP {e.code}, trying next key", file=sys.stderr)
+                continue
+            raise
+    raise last or RuntimeError("no Groq key")
 
 
 def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30):
@@ -306,7 +318,7 @@ def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeo
 def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=25):
     """Groq first (retrying once after a short rate-limit wait), then Gemini (one retry on 5xx/429)."""
     t0 = time.time()
-    if GROQ_KEY:
+    if groqkeys.keys():
         for attempt in range(2):
             try:
                 out = _groq(sys_text, messages, max_tokens, temp, json_mode, timeout)
@@ -338,7 +350,7 @@ def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=
                 print(f"[chat] gemini failed: {type(e).__name__}", file=sys.stderr)
                 break
     # Both busy at once (burst traffic): one last try on Groq after its window frees up
-    if GROQ_KEY and time.time() - t0 < 18:
+    if groqkeys.keys() and time.time() - t0 < 18:
         time.sleep(1.5)
         try:
             return _groq(sys_text, messages, max_tokens, temp, json_mode, timeout), "groq"
@@ -479,7 +491,7 @@ class handler(BaseHTTPRequestHandler):
             place = str(d.get("place") or "")
             if not scan:
                 return self._send(400, {"error": "No scan result provided."})
-            if not GROQ_KEY and not GEMINI_KEY:
+            if not groqkeys.keys() and not GEMINI_KEY:
                 return self._send(503, {"error": "No LLM API keys set.", "disabled": True})
 
             if d.get("type") == "chat":

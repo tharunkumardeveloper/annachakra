@@ -43,7 +43,23 @@ A small sealed record (HMAC-SHA256) of the crop, farm, harvest, grade, spray log
 
 ## Measured accuracy
 
-_BENCHMARK_
+We tested the scanner on **93 real field photos** from the PlantDoc test set (Singh et al., CODS-COMAD 2020, CC BY 4.0): 21 classes across tomato, potato, maize, pepper, squash, grape, apple and soybean, photographed in fields rather than in a lab. The script is [`scripts/benchmark.py`](scripts/benchmark.py) and it runs the app's own scan code.
+
+| What we measured | Result |
+|---|---|
+| Right crop (Gemini, 89 photos answered) | **84 %** |
+| Healthy vs sick (Gemini, 89 photos) | **93 %** |
+| Exact disease name (Gemini, 89 photos) | **52 %** |
+| Both models agree (36 photos where both answered, 9 classes, mostly tomato) | 56 % of photos |
+| Exact disease when they agree / disagree | 55 % / 31 % |
+| When they disagree, at least one of them is right | 75 % |
+
+What we changed because of it:
+- **Healthy vs sick is reliable; the exact disease name is not.** So a disease name is never shown as "Very sure": the best it gets is "Fairly sure".
+- **Disagreement is the clearest warning sign.** Accuracy falls to 31 %, but one model is usually right, so the app shows both answers and offers the Kisan Call Centre instead of silently picking one.
+- **A wrong name must not become a wrong spray.** Chemicals come only from the Government's registration table, are matched to the crop and disease, and are suggested only for moderate or severe cases, with organic steps first.
+
+_The two-model figures cover the first 36 photos only, because the free Groq quota ran out partway through. Re-run with `python scripts/benchmark.py <plantdoc_dir> <out.json>` (it resumes) to extend them._
 
 ## Designed for farmers ("How might we…")
 | How might we… | So AnnaChakra… |
