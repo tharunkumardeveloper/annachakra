@@ -467,6 +467,7 @@ from _lib import limit   # noqa: E402
 from _lib.agri import same_diagnosis, canon_crop, canon_issue, PEST_ISSUES   # noqa: E402
 from _lib.seal import seal as _seal               # noqa: E402
 from _lib import groqkeys                          # noqa: E402
+from _lib import bottle                            # noqa: E402
 
 
 def _agree(mode, a, b):
@@ -610,6 +611,16 @@ def scan(data_url, lang="en-IN", mode="crop"):
     return {"error": "The AI eye is busy right now. Please try again in a few seconds."}
 
 
+def check_bottle(data_url, lang, crop="", issue=""):
+    """Read a pesticide label (vision, one model) and judge it only from the government lists."""
+    read, source = _vision(data_url, bottle.PROMPT.replace("{lang}", LANG_NAMES.get(lang, "English")))
+    if read is None:
+        return {"error": "The AI eye is busy right now. Please try again in a few seconds."}
+    out = bottle.check(read, crop, issue)
+    print(f"[scan] bottle via {source}: {out.get('verdict')} {out.get('ingredients')}", file=sys.stderr)
+    return out
+
+
 class handler(BaseHTTPRequestHandler):
     def _send(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -631,7 +642,10 @@ class handler(BaseHTTPRequestHandler):
             img = d.get("image")
             if not isinstance(img, str) or len(img) < 100:
                 return self._send(400, {"error": "No image provided."})
-            out = scan(img, str(d.get("lang") or "en-IN"), str(d.get("mode") or "crop"))
+            if d.get("mode") == "bottle":
+                out = check_bottle(img, str(d.get("lang") or "en-IN"), str(d.get("crop") or "")[:40], str(d.get("issue") or "")[:60])
+            else:
+                out = scan(img, str(d.get("lang") or "en-IN"), str(d.get("mode") or "crop"))
             self._send(503 if "error" in out else 200, out)
         except Exception as e:
             print(f"[scan] {type(e).__name__}: {e}", file=sys.stderr)

@@ -11,6 +11,9 @@ const post = async (url, body) => {
 // mode: 'crop' | 'produce' | 'food'
 export const scan = (image, lang, mode) => post('/api/scan', { image, lang, mode })
 
+// Read a pesticide label; the verdict comes from the government lists on the server
+export const checkBottle = (image, lang, crop = '', issue = '') => post('/api/scan', { image, lang, mode: 'bottle', crop, issue })
+
 // Wake the serverless functions while the user is still choosing a photo,
 // so the first real request doesn't pay the cold-start delay.
 export const warmUp = () => {

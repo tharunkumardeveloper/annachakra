@@ -26,6 +26,7 @@ import InstallCard       from './components/InstallCard.jsx'
 import Samples           from './components/Samples.jsx'
 import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
 // Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
+import BottleCheck from './components/BottleCheck.jsx'
 const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
 const PassportModal  = lazy(() => import('./components/PassportModal.jsx'))
 const PassportView   = lazy(() => import('./components/PassportView.jsx'))
@@ -452,6 +453,7 @@ function App() {
           {(idle || store.phase === 'loaded') && !store.anaData && (
             <>
               {idle && <Samples mode={store.mode} onPick={handleSample} />}
+              {idle && store.mode === 'crop' && <BottleCheck />}
               {idle && <InstallCard variant="banner" />}
               {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
               <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} />

@@ -14,6 +14,7 @@ import SellCheck from './SellCheck.jsx'
 import FoodCheck from './FoodCheck.jsx'
 import { FSSAI_URL } from '../foodRules.js'
 import { PanelBoundary } from './ErrorBoundary.jsx'
+import BottleCheck from './BottleCheck.jsx'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const KCC = 'tel:18001801551'
@@ -335,7 +336,9 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
 
   const both = (...nodes) => <div className="pager-stack">{nodes.filter(Boolean).map((n, i) => <React.Fragment key={i}>{n}</React.Fragment>)}</div>
   // Four tabs per lens: Today · two lens tabs · Ask
-  const chemPanel = ana.chemical ? <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> : ana.chemical_gap ? <NoChemical /> : null
+  const chemOnly = ana.chemical ? <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> : ana.chemical_gap ? <NoChemical /> : null
+  // Before spraying anything: photograph the bottle the farmer actually has
+  const chemPanel = chemOnly && <>{chemOnly}<BottleCheck crop={cls.crop} issue={cls.issue} cropLabel={(lang !== 'en-IN' && cls.crop_local) || cls.crop} compact /></>
   const mid = ({
     crop: [
       { id: 'a', icon: <Stethoscope size={16} />, label: t('tab_details'), body: both(
