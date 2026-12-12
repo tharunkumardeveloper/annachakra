@@ -30,16 +30,20 @@ Most apps solve one of these. The problems are linked, though: the same tomato i
 
 | Lens | For | Photo of… | You get |
 |---|---|---|---|
-| 🌱 **Crop Doctor** (seed → field) | Farmers | a sick leaf or plant | Crop, problem (disease / pest / deficiency), severity, cause and visible signs → **organic-first** treatment, a registered chemical only when needed with a **dose calculator per tank and acre**, the **pre-harvest waiting period**, a **spray window from live weather**, prevention tips, and the Kisan Call Centre |
-| 🧺 **Harvest Grade** (field → market) | Farmers · FPOs · buyers | a crate or heap of produce | AGMARK-style **grade A/B/C**, ripeness, defects, **shelf life at room temperature vs cool storage**, and the **best next move** (sell now → store cool → process → donate → compost), plus ways to earn from lower grades → **Farm Passport QR** |
-| 🍲 **Food Saver** (plate → soil) | Homes · hostels · vendors | leftovers or ripening food | **Is it safe?**, days left, zero-waste recipes, storage, and the right route (eat → repurpose → share → compost → discard). Compost goes back to the farm, which closes the loop |
+| 🌱 **Crop Doctor** (seed → field) | Farmers | a sick leaf or plant | Crop, problem (disease / pest / deficiency), severity, cause and visible signs → **organic-first** treatment, a chemical only when needed and **only from the Government's CIB&RC registration list** (dose per tank and acre, waiting period before harvest; no match → no chemical, call KCC), a **spray window from live weather**, **48-hour disease alerts** and a monthly crop calendar, prevention tips, and the Kisan Call Centre |
+| 🧺 **Harvest Grade** (field → market) | Farmers · FPOs · buyers | a crate or heap of produce | AGMARK-style **grade A/B/C**, ripeness, defects, **shelf life at room temperature vs cool storage**, and the **best next move** (sell now → store cool → process → donate → compost), **today's mandi prices**, a **sell check** ("don't sell below ₹X", is this trader's offer fair, best mandi after transport, your share of the shop price), ways to earn from lower grades → **Farm Passport QR** |
+| 🍲 **Food Saver** (plate → soil) | Homes · hostels · canteens · vendors | leftovers, surplus or ripening food | **Is it safe?** Never from the photo alone for cooked food, dairy or meat: two taps (when cooked, how kept) apply **FSSAI's 2-hour rule** and its 24-hour limit for sharing, days left, zero-waste recipes, storage, and the right route (eat → repurpose → share → compost → discard). Compost goes back to the farm, which closes the loop |
 
 ### Farm Passport: supply-chain transparency with no database and no blockchain
-A small signed record (HMAC-SHA256) of the crop, farm, harvest date, AI grade and the **honest spray log** taken from Crop Doctor. The whole record travels **inside the QR**:
-- it works on a printed sticker, costs ₹0 to run, and needs no server storage;
-- **any edit breaks the seal**: change a date or hide a spray and the page shows "Seal broken";
-- each buyer **adds a handover** (aggregator → retailer → food bank), which is re-sealed to build a chain of custody link by link;
-- it **flags produce harvested before a spray's waiting period ended**.
+A small sealed record (HMAC-SHA256) of the crop, farm, harvest, grade, spray log and every handover. The whole record travels **inside the QR**, so it works on a printed sticker and costs ₹0 to run. It is honest about what it can and cannot prove:
+- **every claim is labelled**: *self-declared* (typed by a person), *AI-checked* (the grade is backed by a sealed receipt from our own scanner) or *signed* (signed with an ECDSA P-256 key created on that person's phone, which never leaves it);
+- **each handover is signed and hash-chained** to the one before, so links can't be dropped, reordered or added by someone else;
+- **quantities are conserved**: a handover can't claim more kilos than the batch held, and any drop is shown as **loss along the chain**, which makes food loss between farm and shop visible;
+- **any edit breaks the seal**, and produce harvested before a spray's waiting period ended is flagged.
+
+## Measured accuracy
+
+_BENCHMARK_
 
 ## Designed for farmers ("How might we…")
 | How might we… | So AnnaChakra… |
@@ -48,16 +52,19 @@ A small signed record (HMAC-SHA256) of the crop, farm, harvest date, AI grade an
 | …make the app feel like theirs? | translates the **whole UI** (not only the answers) into 11 languages |
 | …reach the people they already trust? | shares any result on **WhatsApp** in one tap |
 | …stop wasted or unsafe spraying? | gives a **spray window**, a **dose per tank** and the **waiting period before harvest** |
-| …earn trust in AI advice? | shows honest confidence, the **Kisan Call Centre** and **who governs this** in India |
+| …earn trust in AI advice? | says **"Very sure / Not sure"** in plain words, sends "Not sure" straight to the **Kisan Call Centre**, and never invents a pesticide dose |
 | …work on cheap phones and weak networks? | shrinks photos to ~60 KB, installs as an app, and falls back to an offline model |
+| …read a screen in the midday sun? | has a high-contrast **sunlight mode** and labels every tab in words, not just icons |
+| …get a fair price? | checks the trader's offer against today's Agmarknet floor before the farmer says yes |
 
 ## What makes it different
 - **The whole loop in one app.** Others stop at diagnosis, or at a marketplace, or at food waste.
 - **Voice first, in 11 languages, both ways.** The UI, the answers, read-aloud (Sarvam Bulbul) and **ask-by-voice** (Sarvam Saarika).
 - **Decisions, not data.** "Don't spray now, rain in 3 hours. Next window: tomorrow 6 am – 6 pm", and "37.5 g per 15 L tank, 14 tanks per acre".
-- **Double-checked by two AI models.** Groq and Gemini look at every photo in parallel. When they agree the result says so; when they don't, the app shows the second opinion instead of hiding it.
-- **Live mandi prices.** Harvest Grade shows today's Agmarknet wholesale rates (Govt. of India, data.gov.in) for the graded item in the farmer's state, with the best-paying market, and the chat quotes only those real numbers.
-- **Never a dead end.** If one AI service is busy the other answers, and the Food lens still works on **our own offline ONNX model** (EfficientNetV2-S, trained on Kaggle, 95.5 % test accuracy).
+- **Double-checked by two AI models.** Groq and Gemini look at every photo in parallel. They count as agreeing only on the same crop *and* the same disease (synonyms mapped, e.g. early blight = Alternaria). When they disagree the app says "Not sure" and offers the Kisan Call Centre; for food the more cautious answer wins. See **Measured accuracy** below.
+- **No invented chemistry.** The AI never writes a pesticide name or dose. Doses come from a table transcribed from the CIB&RC *Major Uses of Pesticides* lists ([`api/_lib/pesticides.py`](api/_lib/pesticides.py)); if the crop and disease aren't in it, the app shows no chemical.
+- **Live mandi prices.** Harvest Grade shows today's Agmarknet wholesale rates (Govt. of India, data.gov.in) for the graded item in the farmer's state, with the best-paying market, and the chat quotes only those real numbers. The sell check adds a price floor, an offer check and distance-adjusted market ranking.
+- **Never a dead end.** If one AI service is busy the other answers, and the Food lens still has an offline fallback (an ONNX food/organic-waste classifier) when there is no network.
 - **Built on India's own institutions.** Each lens shows the body that governs it: ICAR/KVK, IMD, CIB&RC, the National Pest Surveillance System, the Kisan Call Centre, AGMARK, eNAM, APEDA, FSSAI and SBM. Built for every state, not one region.
 
 ## How it works

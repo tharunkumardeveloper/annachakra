@@ -10,7 +10,14 @@ to be read aloud, because many farmers prefer listening to reading.
 from http.server import BaseHTTPRequestHandler
 import json, os, re, sys, time, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib.pesticides import options as registered_options   # noqa: E402
+from _lib.pesticides import options as registered_options, ROWS   # noqa: E402
+_PRODUCT_WORDS = {r[0].split()[0].lower() for r in ROWS} | {"copper", "sulphur", "sulfur", "neem"}
+
+
+def _names_other_product(note, shown):
+    first = shown.split()[0].lower()
+    mine = {first} | ({"neem"} if first == "azadirachtin" else set()) | ({"copper"} if "copper" in shown.lower() else set())
+    return any(w in note.lower() for w in _PRODUCT_WORDS - mine)
 
 GROQ_KEY   = os.environ.get("GROQ_API_KEY",   "").strip()
 GROQ_MODEL = os.environ.get("GROQ_MODEL",     "qwen/qwen3.8-27b")
@@ -190,7 +197,8 @@ def _reg_block(mode, scan):
     if not opts or scan.get("severity") not in ("moderate", "severe"):
         return ("REGISTERED OPTIONS: none for this case. Give only cultural and organic steps, and tell the "
                 "farmer to ask the local KVK or Kisan Call Centre 1800-180-1551 before any chemical spray.\n\n")
-    return "REGISTERED OPTIONS (Government of India CIB&RC list): " + "; ".join(o["name"] for o in opts) + "\n\n"
+    return (f"REGISTERED OPTION (Government of India CIB&RC list): {opts[0]['name']}. chemical_note must be about this "
+            "product only; do not name any other product.\n\n")
 
 
 def _sys_analyze(mode, scan, lang_code, place=""):
@@ -413,6 +421,8 @@ def do_analyze(mode, scan, lang, place=""):
         opts = registered_options(scan.get("crop"), scan.get("issue"), scan.get("issue_type"))
         serious = scan.get("severity") in ("moderate", "severe")
         note = str(p.get("chemical_note") or "").strip()
+        if opts and _names_other_product(note, opts[0]["name"]):
+            note = ""          # the note may only talk about the product we actually show
         out["chemical"] = ({**opts[0], "note": "" if note in ("null", "None") else note, "alternatives": opts[1:]}
                            if opts and serious else None)
         out["chemical_gap"] = bool(serious and not opts and scan.get("issue_type") not in ("healthy", "nutrient", "water"))

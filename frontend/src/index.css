@@ -796,3 +796,11 @@ button:focus:not(:focus-visible) { outline: none; }
 .alert-row.high { background: color-mix(in srgb, #ef4444 14%, transparent); }
 .alert-row.medium { background: color-mix(in srgb, #eab308 14%, transparent); }
 .month-card { padding-top: 4px; }
+/* Passport evidence labels */
+.ev-chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; vertical-align: middle; letter-spacing: 0; text-transform: none; }
+.ev-ai { color: #93c5fd; background: color-mix(in srgb, #3b82f6 16%, transparent); }
+.ev-signed { color: #86efac; background: color-mix(in srgb, #22c55e 16%, transparent); }
+.ev-self { color: var(--tx2); background: color-mix(in srgb, var(--tx) 8%, transparent); }
+:root[data-theme="sun"] .ev-ai { color: #1e3a8a; } :root[data-theme="sun"] .ev-signed { color: #14532d; }
+.pv-loss { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: #fdba74; margin-top: 3px; }
+.pv-loss.sum { font-size: 12.5px; padding: 6px 9px; border-radius: 9px; background: color-mix(in srgb, #f97316 12%, transparent); margin: 8px 0; }

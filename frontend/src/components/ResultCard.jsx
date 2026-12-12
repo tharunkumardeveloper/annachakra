@@ -64,7 +64,7 @@ function Chemical({ chem, crop, onLog, logged }) {
         <div style={{ fontWeight: 700, fontSize: 15 }}>{chem.name}</div>
         <span className="reg-badge"><BadgeCheck size={12} /> {t('reg_cibrc')}</span>
       </div>
-      {chem.note && <p className="muted" style={{ marginTop: 4 }}>{chem.note}</p>}
+      {chem.note && <p className="muted" style={{ marginTop: 4, fontSize: 12.5 }}>{chem.note}</p>}
       {lo != null && (
         <div className="dose">
           <div className="dose-row">
@@ -73,7 +73,7 @@ function Chemical({ chem, crop, onLog, logged }) {
           </div>
           <div className="dose-out">
             <div><b>{range(lo * tank, hi * tank, u)}</b><span>{t('per_tank')} · {tank} L</span></div>
-            <div><b>{Math.ceil(tanksPerAcre * acres)}</b><span>{t('tanks_for')} · {acres} ac</span></div>
+            <div><b>{Math.ceil(tanksPerAcre * acres)}</b><span>{t('tanks_for')}</span></div>
             <div><b>{lo === hi ? buy(lo) : `${buy(lo)}–${buy(hi)}`}</b><span>{t('to_buy')}</span></div>
           </div>
         </div>
@@ -83,8 +83,7 @@ function Chemical({ chem, crop, onLog, logged }) {
           ? <span>{t('phi_wait')}: <b>{chem.phi_days} {t('days')}</b></span>
           : <span>{t('phi_unstated')}</span>}
       </div>
-      <p className="src-line">{t('label_dose')}: {chem.label_dose} · <a href={chem.source_url} target="_blank" rel="noreferrer">{chem.source}</a></p>
-      {chem.alternatives?.length > 0 && <p className="src-line">{t('also_registered')}: {chem.alternatives.map(a => a.name).join(', ')}</p>}
+      <p className="src-line">{t('label_dose')}: {chem.label_dose}{chem.alternatives?.length > 0 && <> · {t('also_registered')}: {chem.alternatives.map(a => a.name).join(', ')}</>} · <a href={chem.source_url} target="_blank" rel="noreferrer">CIB&amp;RC</a></p>
       <button className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: '100%' }} disabled={logged}
         onClick={() => { haptic(10); onLog({ d: new Date().toISOString().slice(0, 10), what: `${chem.name}${lo != null ? ` ${range(lo, hi, u)}/L` : ''}`, organic: chem.kind === 'bio-insecticide', phi: chem.phi_days || 0, crop }) }}>
         {logged ? <><CheckCircle2 size={15} /> {t('added_log')}</> : <><QrCode size={15} /> {t('sprayed_this')}</>}
@@ -338,10 +337,10 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
     ],
     produce: [
       { id: 'a', icon: <PackageCheck size={16} />, label: t('tab_quality'), body: <Quality cls={cls} /> },
-      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: both(<Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} />,
-          ana.value_ideas?.length > 0 && <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" />) },
+      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} /> },
       { id: 'p', icon: <IndianRupee size={16} />, label: t('tab_prices'), body: <MandiPrices item={cls.item} place={place} /> },
-      { id: 's', icon: <HandCoins size={16} />, label: t('tab_sell'), body: <SellCheck item={cls.item} place={place} /> },
+      { id: 's', icon: <HandCoins size={16} />, label: t('tab_sell'), body: both(<SellCheck item={cls.item} place={place} />,
+          ana.value_ideas?.length > 0 && <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" />) },
       { id: 'd', icon: <QrCode size={16} />, label: t('tab_passport'), body: both(<PassportCTA onPassport={onPassport} />, <Authorities mode="produce" />) },
     ],
     food: [

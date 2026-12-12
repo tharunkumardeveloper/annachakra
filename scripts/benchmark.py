@@ -36,7 +36,7 @@ def data_url(path):
 
 
 def call(fn, *a):
-    for wait in (0, 6, 15, 30):
+    for wait in (0, 10, 25, 60):
         time.sleep(wait)
         try:
             return fn(*a)
@@ -58,14 +58,15 @@ def score(r, label):
 def main(pd_dir, out):
     items = json.load(open(os.path.join(pd_dir, "manifest.json")))
     done = json.load(open(out)) if os.path.exists(out) else []
+    done = [d for d in done if d["groq"] and d["gemini"]]          # retry rows a rate limit spoiled
     seen = {d["file"] for d in done}
     prompt = S._prompt("crop", "English")
     for k, it in enumerate(items):
         if it["file"] in seen:
             continue
         url = data_url(os.path.join(pd_dir, it["file"]))
-        g = call(S._groq_vision, url, prompt); time.sleep(2)
-        m = call(S._gemini_vision, url, prompt, S.REVIEW_MODEL); time.sleep(2)
+        g = call(S._groq_vision, url, prompt); time.sleep(6)
+        m = call(S._gemini_vision, url, prompt, S.REVIEW_MODEL); time.sleep(4)
         sg = S._shape("crop", g, "groq") if isinstance(g, dict) else None
         sm = S._shape("crop", m, "gemini") if isinstance(m, dict) else None
         app = S._combine("crop", sg, sm) if (sg or sm) else None
@@ -74,7 +75,7 @@ def main(pd_dir, out):
                "gemini": sm and {k2: sm.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence")},
                "app": app and {k2: app.get(k2) for k2 in ("crop", "issue", "issue_type", "confidence", "verify")}}
         done.append(row); json.dump(done, open(out, "w"), indent=1)
-        print(f"{k + 1}/{len(items)} {it['label'][:28]:28} groq={sg and sg['issue']!s:28.28} gemini={sm and sm['issue']!s:28.28}", flush=True)
+        print(f"{k + 1}/{len(items)} {it['label'][:28]:28} groq={sg and sg.get('issue')!s:28.28} gemini={sm and sm.get('issue')!s:28.28}", flush=True)
     report(done)
 
 

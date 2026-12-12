@@ -28,7 +28,7 @@ export default function SellCheck({ item, place }) {
   const typical = data.median_per_kg
   const o = parseFloat(offer)
   const r = parseFloat(retail)
-  const withKm = (data.all || []).filter(m => m.km != null)
+  const withKm = (data.all || []).filter(m => m.km != null && m.km <= 250)   // a farmer won't truck produce across India
   const net = withKm.map(m => ({ ...m, net: m.modal / 100 - m.km * rate })).sort((a, b) => b.net - a.net).slice(0, 3)
 
   return (
@@ -46,6 +46,7 @@ export default function SellCheck({ item, place }) {
         </div>
       )}
 
+      {net.length === 0 && place?.lat != null && <p className="src-line">{t('sell_far')}</p>}
       {net.length > 0 && (
         <>
           <div className="sell-h"><Truck size={13} /> {t('sell_net')}

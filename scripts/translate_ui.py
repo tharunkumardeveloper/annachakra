@@ -27,7 +27,7 @@ LANGS = {"hi-IN": "Hindi", "ta-IN": "Tamil", "te-IN": "Telugu", "kn-IN": "Kannad
          "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "pa-IN": "Punjabi", "od-IN": "Odia"}
 
 
-def translate(lang_name):
+def translate(lang_name, src):
     sys_text = (
         f"You translate the user interface of AnnaChakra, a farming and food app for rural India, into {lang_name}. "
         "Use short, everyday words a village farmer would use and a Krishi Vigyan Kendra officer would say — not "
@@ -36,24 +36,32 @@ def translate(lang_name):
         "'Farm Passport' is a QR record of a harvest; translate it naturally. "
         "Reply ONLY with a JSON object that has exactly the same keys as the input."
     )
-    raw, prov = chat._llm(sys_text, [{"role": "user", "content": json.dumps(EN, ensure_ascii=False)}],
+    raw, prov = chat._llm(sys_text, [{"role": "user", "content": json.dumps(src, ensure_ascii=False)}],
                           max_tokens=4000, temp=0.2, json_mode=True, timeout=60)
     d = json.loads(raw)
-    return {k: str(d[k]).strip() for k in EN if isinstance(d.get(k), (str, int)) and str(d[k]).strip()}, prov
+    return {k: str(d[k]).strip() for k in src if isinstance(d.get(k), (str, int)) and str(d[k]).strip()}, prov
 
 
 if __name__ == "__main__":
     data = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    full = "--all" in sys.argv
+    picks = [a for a in sys.argv[1:] if not a.startswith("--")]
     for code, name in LANGS.items():
-        if len(sys.argv) > 1 and code not in sys.argv[1:]:
+        if picks and code not in picks:
             continue
-        for attempt in range(3):
-            try:
-                d, prov = translate(name)
-                data[code] = d
-                print(f"{code}: {len(d)}/{len(EN)} labels via {prov}")
-                break
-            except Exception as e:
-                print(f"{code}: retry ({type(e).__name__})")
-                time.sleep(3)
+        have = {} if full else {k: v for k, v in data.get(code, {}).items() if k in EN}
+        todo = [k for k in EN if k not in have]            # only new or missing labels
+        keys = list(todo)
+        for i in range(0, len(keys), 40):                  # small batches stay within the output limit
+            chunk = {k: EN[k] for k in keys[i:i + 40]}
+            for attempt in range(3):
+                try:
+                    d, prov = translate(name, chunk)
+                    have.update(d)
+                    break
+                except Exception as e:
+                    print(f"{code}: retry ({type(e).__name__})")
+                    time.sleep(3)
+        data[code] = have
+        print(f"{code}: {len(have)}/{len(EN)} labels ({len(todo)} new)")
         OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -85,7 +85,7 @@ def issue(d):
     rc, rc_ok = unseal(d.get("attest") or "")
     if grade and rc_ok and isinstance(rc, dict) and rc.get("g") == grade and time.time() - float(rc.get("t", 0)) < 7 * 86400:
         grade_ev = "ai"
-    kid = _signed(d.get("sig"), f"issue|{crop}|{harvest}|{qty_kg or ''}|{by}")
+    kid = _signed(d.get("sig"), f"issue|{crop}|{harvest}|{_s(d.get('qty'), 20)}|{by}")   # exact strings the phone signed
     pp = {
         "v": 2, "id": "AC-" + secrets.token_hex(3).upper(),
         "crop": crop, "variety": _s(d.get("variety"), 40),
@@ -125,7 +125,7 @@ def append(token, ev):
     if kg is not None and have is not None and kg > have + 0.5:
         return None, f"Only {have:g} kg is in this batch — a handover cannot add more than was harvested."
     prev = short_hash(pp["events"][-1])
-    kid = _signed(ev.get("sig"), f"{pp['id']}|{prev}|{role}|{by}|{at}|{kg if kg is not None else ''}")
+    kid = _signed(ev.get("sig"), f"{pp['id']}|{prev}|{role}|{by}|{at}|{_s(ev.get('kg'), 12)}")
     e = {"t": _now(), "e": "received", "by": by, "role": role, "at": at, "note": _s(ev.get("note"), 80),
          "kg": kg, "prev": prev, "ev": "signed" if kid else "self", "kid": kid}
     if kg is not None and have is not None and have - kg > 0.05:
@@ -150,7 +150,8 @@ class handler(BaseHTTPRequestHandler):
         pp, ok = unseal(t)
         if not pp:
             return self._send(400, {"valid": False, "error": "Not a Farm Passport."})
-        self._send(200, {"valid": ok, "passport": pp})
+        ev = pp.get("events") or [{}]
+        self._send(200, {"valid": ok, "passport": pp, "held_kg": held_kg(pp), "prev": short_hash(ev[-1])})
 
     def do_POST(self):
         try:
@@ -162,7 +163,7 @@ class handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": err})
             else:
                 pp = issue(d.get("data") or {})
-            self._send(200, {"token": seal(pp), "passport": pp})
+            self._send(200, {"token": seal(pp), "passport": pp, "held_kg": held_kg(pp), "prev": short_hash(pp["events"][-1])})
         except Exception as e:
             print(f"[passport] {type(e).__name__}: {e}", file=sys.stderr)
             self._send(500, {"error": "Could not create the passport."})

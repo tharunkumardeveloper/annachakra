@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import QRCode from 'qrcode'
 import { X, QrCode, Download, Share2, ExternalLink, Leaf, CheckCircle2 } from 'lucide-react'
 import { issuePassport } from '../api.js'
+import { signText } from '../devicekey.js'
 import Dots from './Dots.jsx'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -63,8 +64,10 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
       ...recent.filter(s => picked.has(s.ts)).map(s => ({ date: s.d, what: s.what, organic: !!s.organic, phi: s.phi })),
       ...[...organic].map(w => ({ date: harvest, what: w, organic: true, phi: 0 })),
     ]
-    const r = await issuePassport({ farmer, crop, variety, qty, place: where, harvest, grade: cls?.grade,
-      shelf_ambient: cls?.shelf_ambient, shelf_cool: cls?.shelf_cool, practices }).catch(() => null)
+    const f = farmer.trim(), c = crop.trim(), q = qty.trim() ? `${qty.trim()} kg` : ''
+    const sig = await signText(`issue|${c}|${harvest}|${q}|${f}`)      // signed on this phone
+    const r = await issuePassport({ farmer: f, crop: c, variety, qty: q, place: where, harvest, grade: cls?.grade, attest: cls?.attest,
+      shelf_ambient: cls?.shelf_ambient, shelf_cool: cls?.shelf_cool, practices, sig }).catch(() => null)
     setBusy(false)
     if (!r?.token) return setErr(r?.error || 'Could not create the passport — try again.')
     const qr = await qrFor(r.token)
@@ -104,10 +107,13 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
               <label>Variety<input value={variety} onChange={e => setVariety(e.target.value)} placeholder="optional" maxLength={40} /></label>
             </div>
             <div className="prow">
-              <label>Quantity<input value={qty} onChange={e => setQty(e.target.value)} placeholder="e.g. 200 kg" maxLength={20} /></label>
+              <label>Quantity (kg)<input inputMode="decimal" value={qty} onChange={e => setQty(e.target.value.replace(/[^\d.]/g, ''))} placeholder="e.g. 200" maxLength={9} /></label>
               <label>Harvest date<input type="date" value={harvest} max={today()} onChange={e => setHarvest(e.target.value)} /></label>
             </div>
 
+            <p className="src-line" style={{ marginTop: 0 }}>
+              {cls?.attest ? 'The grade will show as AI-checked (from this scan).' : 'No scan receipt: the grade will show as self-declared.'} Your details are self-declared and signed with a key that stays on this phone.
+            </p>
             <div className="eyebrow" style={{ marginTop: 6 }}>Inputs used on this crop (honesty earns trust)</div>
             {recent.length === 0 && <p className="muted">No sprays logged. Crop Doctor adds them when you tap “I sprayed this”.</p>}
             <div className="chips">
