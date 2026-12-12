@@ -382,6 +382,7 @@ export const EN = {
   inst_sub: 'Opens like an app, straight from your home screen',
   inst_btn: 'Install',
   wel_title: 'AnnaChakra is installed',
+  rem_title: 'What to do for this', rem_more: 'Doses and how to use',
   tab_photo: 'This photo', tab_lenses: 'Lenses', tab_samples: 'Samples', nt_now: 'Now',
   ph_tips_t: 'For a good scan',
   ph_tip1: 'Use a real photo, not a screen, drawing or printout.',
@@ -541,7 +542,7 @@ export const EN = {
   // Settings
   approx: 'approx.', voice_l: 'Voice', voice_by: 'Voice by', text_size: 'Text size', clear_data: 'Clear saved scans', clear: 'Clear',
   clear_sure: 'Tap again', inst_done_s: 'Installed', privacy_line: 'Photos are not stored on our servers. Your farm, sprays and history stay on this phone.',
-  lim_r_groq: 'Reads the photo (3 keys)', lim_r_gemini: 'Second opinion and review', lim_r_sarvam: 'Voice in Indian languages',
+  lim_r_groq: 'Reads the photo', lim_r_gemini: 'Second opinion and review', lim_r_sarvam: 'Voice in Indian languages',
   lim_r_weather: 'Weather and spray window', lim_r_prices: 'Mandi prices', lim_free: 'Free', lim_req_left: '{n} left',
   lim_today_line: '{s} photos · {a} answers · {v} voice clips', lim_shared_s: 'Free daily limits are shared by everyone using the app.',
   // Chat

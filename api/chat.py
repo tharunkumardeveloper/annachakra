@@ -311,9 +311,38 @@ def _sys_chat(mode, scan, lang_code, context="", place=""):
         f"- Stay within {CHAT_SCOPE[mode]}. If the question is unrelated, kindly say so and offer a related question.\n"
         "- Plain text that sounds good read aloud: no markdown, no lists, no emojis.\n"
         f"LANGUAGE: {style_note}\n"
-        'Reply ONLY with JSON: {"answer":"...","next":["...","..."]} where next is 2 short follow-up '
-        "questions (max 6 words each) the user might ask next, in the same language."
+        + _uses_note(mode, scan) +
+        'Reply ONLY with JSON: {"answer":"...","next":["...","..."],"uses":["..."]} where next is 2 short follow-up '
+        "questions (max 6 words each) the user might ask next, in the same language, and uses lists the ids of "
+        "the remedies (from the REMEDY IDS list, if any) that your answer tells them to use or do, else []."
     )
+
+
+def _uses_note(mode, scan):
+    """Crop chat: the remedies the app already shows with photos, by id, so the reply can point at them."""
+    if mode != "crop":
+        return ""
+    items = _treat_items(scan)
+    return ("REMEDY IDS (the app shows each with a photo and dose): "
+            + "; ".join(f"{i['id']} = {i['name']}" for i in items) + "\n") if items else ""
+
+
+def _uses(mode, scan, lang, answer, ids):
+    """Which shown remedies the answer points at: the ids the model gave, checked against the list,
+    else any remedy whose name (in the reply's language or English) appears in the answer."""
+    if mode != "crop":
+        return []
+    items = _treat_items(scan, lang)
+    valid = [i["id"] for i in items]
+    out = [x for x in (str(v).strip() for v in (ids or [])) if x in valid]
+    if not out:
+        low = answer.lower()
+        eng = {i["id"]: i["name"] for i in _treat_items(scan)}
+        for i in items:
+            names = {i["name"].lower(), eng.get(i["id"], "").lower()}
+            if any(n and len(n) > 3 and n in low for n in names):
+                out.append(i["id"])
+    return list(dict.fromkeys(out))[:3]
 
 def _post(url, body_dict, extra_hdrs, timeout=30, on_headers=None):
     data = json.dumps(body_dict, ensure_ascii=False).encode()
@@ -541,11 +570,16 @@ def do_chat(mode, scan, lang, messages, context="", place=""):
         d      = json.loads(raw)
         answer = str(d.get("answer") or "").strip()
         nxt    = [str(q).strip() for q in (d.get("next") or []) if str(q).strip()][:2]
+        ids    = d.get("uses") if isinstance(d.get("uses"), list) else []
     except (json.JSONDecodeError, AttributeError):
-        answer, nxt = raw.strip().strip("{}").strip(), []
+        answer, nxt, ids = raw.strip().strip("{}").strip(), [], []
     if not answer:
         raise ValueError("empty answer")
-    return {"type": "chat", "text": answer, "next": nxt, "lang": lang, "provider": prov}
+    try:
+        uses = _uses(mode, scan or {}, lang, answer, ids)
+    except Exception:
+        uses = []
+    return {"type": "chat", "text": answer, "next": nxt, "uses": uses, "lang": lang, "provider": prov}
 
 
 class handler(BaseHTTPRequestHandler):

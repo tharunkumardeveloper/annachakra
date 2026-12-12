@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowUp, Volume2, RotateCcw, Mic, Square, Sprout, Copy, Check } from 'lucide-react'
 import { PROV_LABEL } from '../constants.js'
 import Dots from './Dots.jsx'
+import { RemedyStrip } from './TreatPanel.jsx'
 import { stt as apiStt } from '../api.js'
 import { useT } from '../i18n.js'
 
@@ -56,7 +57,7 @@ function Chips({ items, onPick, disabled }) {
   )
 }
 
-function Bubble({ msg, onListen, onRetry }) {
+function Bubble({ msg, onListen, onRetry, treat, onTreat }) {
   const t = useT()
   const me = msg.role === 'user'
   const [copied, setCopied] = useState(false)
@@ -67,6 +68,9 @@ function Bubble({ msg, onListen, onRetry }) {
       {!me && <span className="chat-av" aria-hidden><Sprout size={13} /></span>}
       <div className="chat-col">
         <div className={`chat-bubble${msg.failed ? ' failed' : ''}`}>{msg.content}</div>
+        {!me && msg.uses?.length > 0 && treat?.length > 0 && (
+          <RemedyStrip small items={msg.uses.map(id => treat.find(x => x.id === id)).filter(Boolean)} onOpen={onTreat} />
+        )}
         {!me && (
           <div className="chat-meta">
             {msg.failed ? (
@@ -85,7 +89,7 @@ function Bubble({ msg, onListen, onRetry }) {
 
 // Follow-up chat about the scanned item. Answers know the steps already shown,
 // arrive in the chosen language, are read aloud, and suggest what to ask next.
-export default function ChatCard({ history, loading, starters, lang = 'en-IN', onSend, onListen }) {
+export default function ChatCard({ history, loading, starters, lang = 'en-IN', onSend, onListen, treat, onTreat }) {
   const [input, setInput] = useState('')
   const [voiceErr, setVoiceErr] = useState('')
   const endRef = useRef(null)
@@ -122,7 +126,7 @@ export default function ChatCard({ history, loading, starters, lang = 'en-IN', o
         <div className="chat-thread">
           <AnimatePresence initial={false}>
             {history.map((m, i) => (
-              <Bubble key={i} msg={m} onListen={onListen} onRetry={(q) => send(q, { retry: true })} />
+              <Bubble key={i} msg={m} onListen={onListen} onRetry={(q) => send(q, { retry: true })} treat={treat} onTreat={onTreat} />
             ))}
           </AnimatePresence>
           {loading && (

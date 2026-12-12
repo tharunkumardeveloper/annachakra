@@ -719,7 +719,7 @@
  "clear_sure": "Dubara dabao",
  "inst_done_s": "Install ho gaya",
  "privacy_line": "Taswiran sade server te nahi rahndian. Tuhada khet, spray ate itihas isay phone te rahnda hai.",
- "lim_r_groq": "Taswir padhda hai (3 kunji)",
+ "lim_r_groq": "ਫੋਟੋ ਪੜ੍ਹਦਾ ਹੈ",
  "lim_r_gemini": "Duja vichar ate janch",
  "lim_r_sarvam": "Bharati bolan vich awaz",
  "lim_r_weather": "Mosam ate spray da samay",
@@ -749,5 +749,7 @@
  "ph_tips_t": "ਠੀਕ ਸਕੈਨ ਲਈ",
  "ph_tip1": "ਅਸਲੀ ਫੋਟੋ ਲਗਾਓ, ਸਕਰੀਨ ਜਾਂ ਛਾਪ ਨਹੀਂ।",
  "ph_tip2": "ਦਿਨ ਦੀ ਰੌਸ਼ਨੀ, ਬਿਨਾਂ ਫਲੈਸ਼, ਫੋਨ ਸਥਿਰ ਰੱਖੋ।",
- "ph_tip3": "ਫੋਟੋ ਵਿੱਚ ਚੀਜ਼ ਭਰੋ ਜੋ ਜਾਂਚਣੀ ਹੈ।"
+ "ph_tip3": "ਫੋਟੋ ਵਿੱਚ ਚੀਜ਼ ਭਰੋ ਜੋ ਜਾਂਚਣੀ ਹੈ।",
+ "rem_title": "ਇਸ ਲਈ ਕੀ ਕਰਨਾ ਹੈ",
+ "rem_more": "ਦਵਾਈ ਦੀ ਮਾਤਰਾ ਅਤੇ ਵਰਤੋਂ"
 }

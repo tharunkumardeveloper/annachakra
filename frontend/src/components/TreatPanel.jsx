@@ -87,3 +87,36 @@ export function BottleOption({ crop, issue, cropLabel }) {
     </div>
   )
 }
+
+// A row of remedy photos, used where the problem is named (Today tab) and under a chat reply that
+// recommends them. Tapping one opens the Treat tab with its dose and how-to.
+export function RemedyStrip({ items, title, onOpen, small = false }) {
+  const t = useT()
+  if (!items?.length) return null
+  return (
+    <div className={`rem${small ? ' sm' : ''}`}>
+      {title && <div className="rem-h"><PackageCheck size={13} /> {title}</div>}
+      <div className="rem-row">
+        {items.map((it, i) => <RemTile key={it.id} it={it} i={i} onOpen={onOpen} />)}
+      </div>
+      {!small && onOpen && <button className="rem-more linkish" onClick={onOpen}>{t('rem_more')} <ChevronDown size={12} style={{ transform: 'rotate(-90deg)' }} /></button>}
+    </div>
+  )
+}
+
+function RemTile({ it, i, onOpen }) {
+  const t = useT()
+  const K = KIND[it.kind] || KIND.hand
+  const [broken, setBroken] = useState(false)
+  const cr = CREDITS[it.id]
+  return (
+    <motion.button className="rem-tile" style={{ '--kc': K.color }} onClick={onOpen} disabled={!onOpen}
+      initial={{ opacity: 0, y: 8, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.06 * i, type: 'spring', damping: 22, stiffness: 260 }}>
+      <span className="rem-ph">
+        {cr && !broken ? <img src={it.photo} alt={it.name} loading="lazy" onError={() => setBroken(true)} /> : <K.Icon size={22} strokeWidth={1.8} />}
+        <span className="rem-k"><K.Icon size={10} strokeWidth={2.4} /> {t(K.k)}</span>
+      </span>
+      <span className="rem-n">{it.name}</span>
+    </motion.button>
+  )
+}

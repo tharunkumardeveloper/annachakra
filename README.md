@@ -34,7 +34,7 @@ Most apps solve one of these. The problems are linked, though: the same tomato i
 
 | Lens | For | Photo of… | You get |
 |---|---|---|---|
-| 🌱 **Crop Doctor** (seed → field) | Farmers | a sick leaf, plant, **fruit or vegetable** | Crop, problem (disease / pest / deficiency), severity and cause, with **each numbered spot on the photo saying what it is**. KVK-style advice: *check first*, *spray or watch* (a **10-plant field walk** decides), *why now*, *don't* (no insect killer for a fungus, no mixing, no spraying before rain), *call if* and *look again in 3 days*. **What to use**: hand, trap, bio and neem steps, each with a photo and the dose from the **NIPHM AESA-based IPM packages** and the **CIB&RC bio-pesticide list** ([`api/_lib/treat.py`](api/_lib/treat.py)); a chemical only when needed and **only from the CIB&RC registration list** (no match → no chemical, call KCC). When the two AI models disagree, a **look-alike picker** shows a reference photo of each disease. **My farm**: crop stage from the sowing date, 48-hour disease risk, spray window, mandi price, waiting-days countdown and **phone alerts**. Optional **spray-bottle check** against India's banned and restricted list. The right **governing bodies** (ICAR institute for the crop, KVK, NIPHM, CIB&RC, NPSS, PMFBY, state agri university) are picked case by case |
+| 🌱 **Crop Doctor** (seed → field) | Farmers | a sick leaf, plant, **fruit or vegetable** | Crop, problem (disease / pest / deficiency), severity and cause, with **each numbered spot on the photo saying what it is**. KVK-style advice: *check first*, *spray or watch* (a **10-plant field walk** decides), *why now*, *don't* (no insect killer for a fungus, no mixing, no spraying before rain), *call if* and *look again in 3 days*. **What to use**: hand, trap, bio and neem steps, each with a photo and the dose from the **NIPHM AESA-based IPM packages** and the **CIB&RC bio-pesticide list** ([`api/_lib/treat.py`](api/_lib/treat.py)); a chemical only when needed and **only from the CIB&RC registration list** (no match → no chemical, call KCC). The top remedies also appear **as photos right under the diagnosis**, and a chat answer that recommends a remedy shows its photo (one tap opens the dose). When the two AI models disagree, a **look-alike picker** shows a reference photo of each disease. **My farm**: crop stage from the sowing date, 48-hour disease risk, spray window, mandi price, waiting-days countdown and **phone alerts**. Optional **spray-bottle check** against India's banned and restricted list. The right **governing bodies** (ICAR institute for the crop, KVK, NIPHM, CIB&RC, NPSS, PMFBY, state agri university) are picked case by case |
 | 🧺 **Harvest Grade** (field → market) | Farmers · FPOs · buyers | a crate or heap of produce | AGMARK-style **grade A/B/C**, ripeness, defects, **shelf life at room temperature vs cool storage**, and the **best next move** (sell now → store cool → process → donate → compost), **today's mandi prices**, a **sell check** ("don't sell below ₹X", is this trader's offer fair, best mandi after transport, your share of the shop price), ways to earn from lower grades → **Farm Passport QR** |
 | 🍲 **Food Saver** (plate → soil) | Homes · hostels · canteens · vendors | leftovers, surplus or ripening food | **Is it safe?** Never from the photo alone for cooked food, dairy or meat: two taps (when cooked, how kept) apply **FSSAI's 2-hour rule** and its 24-hour limit for sharing, days left, zero-waste recipes, storage, and the right route (eat → repurpose → share → compost → discard). Compost goes back to the farm, which closes the loop |
 
@@ -119,14 +119,14 @@ A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leav
 ```
 
 ## Tech stack
-React + Vite + Framer Motion (installable PWA) · Python serverless functions on **Vercel** · Groq + Gemini vision LLMs · ONNX Runtime · Sarvam AI (TTS + STT) · Open-Meteo · `qrcode`.
+React + Vite + Framer Motion + Lucide (installable PWA) · Python serverless functions on **Vercel** · Groq (any number of keys, the one with most credit left first) + Gemini vision LLMs · ONNX Runtime · Sarvam AI (TTS + STT) · Open-Meteo · `qrcode`.
 
 ## Pitch deck
 
-10 slides: hook, problem statement, proposed solution, features, multilingual voice (Sarvam AI), tech stack, impact and benefits, research (measured accuracy and our own stress test), references, and a closing QR code to the live app.
+13 slides: hook, problem statement, proposed solution, features, multilingual voice (Sarvam AI), **UI and design**, **Crop Doctor output**, **outputs across the loop** (including wrong photos), tech stack with official logos, impact and benefits, research (measured accuracy and our own stress test), references, and a closing QR code to the live app.
 
-- [AnnaChakra_SnowCode2026.pptx](docs/AnnaChakra_SnowCode2026.pptx) (PowerPoint, with speaker notes)
-- [AnnaChakra_SnowCode2026.pdf](docs/AnnaChakra_SnowCode2026.pdf)
+- [AnnaChakra_SnowCode2026.pptx](docs/AnnaChakra_SnowCode2026.pptx) (PowerPoint, with speaker notes) · [PDF](docs/AnnaChakra_SnowCode2026.pdf)
+- 10-slide version without the three UI slides, for a 10-slide limit: [pptx](docs/AnnaChakra_SnowCode2026_10.pptx) · [PDF](docs/AnnaChakra_SnowCode2026_10.pdf)
 
 ## Sample photos
 

@@ -46,7 +46,13 @@ async function refPhoto(crop, issue) {
 function Option({ crop, label, sub, onPick, picked, i }) {
   const t = useT()
   const [img, setImg] = useState(undefined)
-  useEffect(() => { let on = true; refPhoto(crop, label).then(r => on && setImg(r)); return () => { on = false } }, [crop, label])
+  useEffect(() => {
+    // a slow or failed search must not leave an empty box: after 6 s the card shows the name only
+    let on = true
+    const cap = setTimeout(() => on && setImg(v => (v === undefined ? null : v)), 6000)
+    refPhoto(crop, label).then(r => on && setImg(r)).catch(() => on && setImg(null))
+    return () => { on = false; clearTimeout(cap) }
+  }, [crop, label])
   return (
     <motion.button className={`la-opt${picked ? ' on' : ''}`} onClick={onPick}
       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} whileTap={{ scale: 0.97 }}>

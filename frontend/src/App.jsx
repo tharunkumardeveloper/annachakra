@@ -371,7 +371,7 @@ function App() {
         [...base, userMsg].filter(m => !m.failed).map(({ role, content }) => ({ role, content })), context, placeName)
       store.bumpUsage('chat')
       if (r.error || !r.text) throw new Error('no text')
-      store.setHistory(h => [...h, { role: 'assistant', content: r.text, provider: r.provider, next: r.next || [] }])
+      store.setHistory(h => [...h, { role: 'assistant', content: r.text, provider: r.provider, next: r.next || [], uses: r.uses || [] }])
       triggerTTS(r.text)
     } catch {
       store.setHistory(h => [...h, { role: 'assistant', content: tr('err_chat'), provider: null, failed: true, retry: text }])

@@ -136,5 +136,17 @@
   "artist": "Geo Lightspeed7",
   "license": "CC BY-SA 4.0",
   "title": "Garden seed soaking.jpg"
+ },
+ "solarise": {
+  "page": "https://commons.wikimedia.org/wiki/File:SOIL_SOLARIZATION.jpg",
+  "artist": "RAHUL143",
+  "license": "CC BY-SA 4.0",
+  "title": "SOIL SOLARIZATION.jpg"
+ },
+ "blue_trap": {
+  "page": "https://commons.wikimedia.org/wiki/File:Porree_Thripse_Blautafel-DLR-NW-JK.jpg",
+  "artist": "Jochen Kreiselmaier",
+  "license": "CC BY-SA 4.0",
+  "title": "Porree Thripse Blautafel-DLR-NW-JK.jpg"
  }
 }

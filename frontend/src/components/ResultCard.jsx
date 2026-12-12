@@ -15,7 +15,7 @@ import SellCheck from './SellCheck.jsx'
 import FoodCheck from './FoodCheck.jsx'
 import { FSSAI_URL } from '../foodRules.js'
 import { PanelBoundary } from './ErrorBoundary.jsx'
-import { TreatList, BottleOption } from './TreatPanel.jsx'
+import { TreatList, BottleOption, RemedyStrip } from './TreatPanel.jsx'
 import FieldWalk from './FieldWalk.jsx'
 import LookAlike from './LookAlike.jsx'
 
@@ -320,6 +320,8 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
   // Food that needs its history: no verdict until the two questions are answered
   const awaitingFood = mode === 'food' && cls.needs_history && cls.safe !== 'no' && !cls.answers
 
+  // chat replies that recommend a remedy show its photo; tapping it opens the Treat tab
+  if (chat && mode === 'crop') chat = React.cloneElement(chat, { treat: ana.treat, onTreat: () => setTab('treat') })
   const today = (
     <div className="ana-main card" style={{ overflow: 'hidden' }}>
       <div style={{ padding: '14px 14px 0' }}>
@@ -331,6 +333,9 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
         <div className="today-crop">
           {cls.verify && !cls.verify.agree && cls.verify.other && <LookAlike cls={cls} onConfirm={onConfirm} onRetake={onRetake} />}
           {ana.check_first && <div className="check-first"><Eye size={15} /><span><b>{t('check_first_l')}</b> {ana.check_first}</span></div>}
+          {cls.severity !== 'none' && cls.issue_type !== 'healthy' && ana.treat?.length > 0 && (
+            <RemedyStrip items={ana.treat.slice(0, 3)} title={t('rem_title')} onOpen={() => setTab('treat')} />
+          )}
           {cls.severity !== 'none' && !cls.unconfirmed && (
             <FieldWalk crop={cls.crop} issue={cls.issue} advice={ana.act_or_watch} hasSpray={!!ana.chemical} onTreat={() => setTab(wide ? 'treat' : 'treat')} />
           )}
