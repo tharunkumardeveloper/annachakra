@@ -9,6 +9,10 @@
 Diagnose a sick crop · grade a harvest and give it a tamper-proof **Farm Passport** · rescue food before it's thrown away.
 Every answer is **spoken in 11 Indian languages**, and you can **ask back by voice**.
 
+### 👉 Try it live: **[annachakra-seven.vercel.app](https://annachakra-seven.vercel.app)**
+Works in any phone browser and installs as an app. No sign-up needed.
+
+<a href="https://annachakra-seven.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-annachakra--seven.vercel.app-22c55e?style=for-the-badge&logo=vercel&logoColor=white" /></a>
 <img alt="Snow Code 2026" src="https://img.shields.io/badge/Snow%20Code-2026-22c55e?style=for-the-badge" />
 <img alt="Problem statement 6" src="https://img.shields.io/badge/PS%206-Smart%20Agriculture%20%26%20Food-eab308?style=for-the-badge" />
 <img alt="Built by Tharun Kumar C" src="https://img.shields.io/badge/Built%20by-Tharun%20Kumar%20C-f97316?style=for-the-badge" />
@@ -96,6 +100,13 @@ _The two-model figures cover the first 36 photos only, because the free Groq quo
 ## Tech stack
 React + Vite + Framer Motion (installable PWA) · Python serverless functions on **Vercel** · Groq + Gemini vision LLMs · ONNX Runtime · Sarvam AI (TTS + STT) · Open-Meteo · `qrcode`.
 
+## Pitch deck
+
+10 slides: hook, problem statement, proposed solution, features, multilingual voice (Sarvam AI), tech stack, impact and benefits, research, references, and a closing QR code to the live app.
+
+- [AnnaChakra_SnowCode2026.pptx](docs/AnnaChakra_SnowCode2026.pptx) (PowerPoint, with speaker notes)
+- [AnnaChakra_SnowCode2026.pdf](docs/AnnaChakra_SnowCode2026.pdf)
+
 ## Run it
 **Windows:** double-click `install.bat`, then `start.bat` → http://localhost:3001
 
@@ -110,4 +121,4 @@ python scripts/translate_ui.py                            # regenerate UI transl
 
 > ⚠️ Advice is a guide, not a prescription. Always follow the pesticide label and your local KVK. AnnaChakra is an independent project and is not affiliated with or endorsed by the government bodies it cites; their logos only identify them.
 
-<div align="center"><sub>Built by <b>Tharun Kumar C</b> · Snow Code 2026 · Problem statement 6: Smart Agriculture & Food</sub></div>
+<div align="center"><sub><a href="https://annachakra-seven.vercel.app">annachakra-seven.vercel.app</a> · Built by <b>Tharun Kumar C</b> · Snow Code 2026 · Problem statement 6: Smart Agriculture & Food</sub></div>
