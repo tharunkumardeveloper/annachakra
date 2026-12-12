@@ -45,9 +45,35 @@ export const getPrices = (item, state = '', district = '', lat = null, lon = nul
   const q = new URLSearchParams(p).toString()
   if (!priceCache.has(q)) {
     priceCache.set(q, fetch(`/api/prices?${q}`).then(r => { if (!r.ok) throw new Error('prices'); return r.json() })
+      .then(d => d?.relay ? relayPrices(p, d.relay) : d)
       .catch(e => { priceCache.delete(q); throw e }))
   }
   return priceCache.get(q)
+}
+
+// data.gov.in refuses cloud servers but answers browsers, so when the server says "relay"
+// the phone fetches the raw Agmarknet records itself and the server does the rest.
+const DG_FIELDS = ['state', 'district', 'market', 'commodity', 'variety', 'arrival_date', 'min_price', 'max_price', 'modal_price']
+const relayPrices = async (p, relay) => {
+  const got = await Promise.all((relay.queries || []).map(async (q) => {
+    const u = new URL(relay.url)
+    u.search = new URLSearchParams({
+      'api-key': relay.key, format: 'json', limit: '100', 'filters[commodity]': q.commodity,
+      ...(q.state ? { 'filters[state]': q.state } : {}), ...(q.district ? { 'filters[district]': q.district } : {}),
+    }).toString()
+    try {
+      const r = await fetch(u, AbortSignal.timeout ? { signal: AbortSignal.timeout(12000) } : {})
+      if (!r.ok) return null
+      const recs = (await r.json()).records || []
+      return [q.k, recs.map(x => Object.fromEntries(DG_FIELDS.map(f => [f, x[f] ?? ''])))]
+    } catch { return null }
+  }))
+  const res = await fetch('/api/prices', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...p, records: Object.fromEntries(got.filter(Boolean)) }),
+  })
+  if (!res.ok) throw new Error('prices')
+  return res.json()
 }
 
 // One line of facts for the chat, so answers about price quote real numbers

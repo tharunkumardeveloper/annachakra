@@ -7,6 +7,12 @@ Prices are Rs per quintal (100 kg); we also give Rs per kg.
 
 Set DATA_GOV_API_KEY to your own free key from data.gov.in for higher limits;
 without it we use data.gov.in's public sample key (10 records per call).
+
+Relay: data.gov.in refuses connections from cloud data centres (Vercel's included), while
+it answers browsers fine. So when our server can't reach it, GET answers {"relay": ...}: the
+queries to run and the key (a free, read-only key for public data). The browser runs them
+against data.gov.in itself and POSTs the raw records back here, and the same code below
+picks the farmer's district, the freshest day, the best mandi and distances.
 """
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, urlencode
@@ -34,6 +40,28 @@ ALIASES = {
     "groundnut": ["Groundnut"], "soybean": ["Soyabean"], "coconut": ["Coconut"], "watermelon": ["Water Melon"],
 }
 _cache = {}
+_blocked_until = float("inf") if os.environ.get("PRICES_RELAY") == "1" else 0.0   # after a refused connection, go straight to the relay for a while (PRICES_RELAY=1 forces it, for testing)
+FIELDS = ("state", "district", "market", "commodity", "variety", "arrival_date", "min_price", "max_price", "modal_price")
+
+
+def _qkey(commodity, state=None, district=None):
+    return f"{commodity}|{state or ''}|{district or ''}"
+
+
+def _plan(item, state="", district=""):
+    """Every query prices() may need, in the order it would try them."""
+    out = []
+    for name in _commodities(item):
+        steps = ([(state, district)] if state and district else []) + ([(state, "")] if state else []) + [("", "")]
+        for st, di in steps:
+            q = {"k": _qkey(name, st, di), "commodity": name, "state": st, "district": di}
+            if q not in out:
+                out.append(q)
+    return out
+
+
+def _relay(item, state, district):
+    return {"found": False, "item": item, "relay": {"url": URL, "key": KEY, "queries": _plan(item, state, district)[:8]}}
 
 
 def _commodities(item):
@@ -99,7 +127,8 @@ def _num(v):
         return None
 
 
-def prices(item, state="", district="", lat=None, lon=None):
+def prices(item, state="", district="", lat=None, lon=None, fetch=None):
+    _fetch_ = fetch or _fetch
     names = _commodities(item)
     if not names:
         return {"found": False, "item": item}
@@ -107,12 +136,12 @@ def prices(item, state="", district="", lat=None, lon=None):
     for name in names:
         if state and district:                       # the farmer's own district first
             try:
-                local = [r for r in _fetch(name, state, district)]
+                local = [r for r in _fetch_(name, state, district)]
             except Exception:
                 local = []
             if local:
                 try:
-                    rest = _fetch(name, state)
+                    rest = _fetch_(name, state)
                 except Exception:
                     rest = []
                 seen = {(r.get("market"), r.get("arrival_date")) for r in local}
@@ -120,10 +149,11 @@ def prices(item, state="", district="", lat=None, lon=None):
                 break
         for st in ([state, None] if state else [None]):
             try:
-                recs = _fetch(name, st)
+                recs = _fetch_(name, st)
             except Exception as e:
                 print(f"[prices] {type(e).__name__}: {e}", file=sys.stderr)
-                return {"found": False, "item": item, "error": "Mandi prices are not reachable right now."}
+                return {"found": False, "item": item, "error": "Mandi prices are not reachable right now.",
+                        "unreachable": isinstance(e, OSError)}
             if recs:
                 rows, scope, used = recs, ("state" if st else "india"), name
                 break
@@ -158,7 +188,7 @@ def prices(item, state="", district="", lat=None, lon=None):
     near = next((x for x in fresh if x["near"]), None)
     # Distance from the farm to each mandi, so "best price" can mean best after transport
     if lat is not None and lon is not None:
-        pairs = {(x["district"], x["state"]) for x in fresh}
+        pairs = list({(x["district"], x["state"]) for x in fresh})[:24]
         with ThreadPoolExecutor(max_workers=6) as ex:
             pts = dict(zip(pairs, ex.map(lambda p: _locate(*p), pairs)))
         for x in fresh:
@@ -189,15 +219,46 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        global _blocked_until
         q = parse_qs(urlparse(self.path).query)
         g = lambda k: (q.get(k, [""])[0] or "")[:60]
         if not g("item"):
             return self._send(400, {"error": "item is required"})
         try:
+            if time.time() < _blocked_until:
+                return self._send(200, _relay(g("item"), g("state"), g("district")))
             f = lambda k: float(g(k)) if re.fullmatch(r"-?\d+(\.\d+)?", g(k)) else None
-            self._send(200, prices(g("item"), g("state"), g("district"), f("lat"), f("lon")))
+            res = prices(g("item"), g("state"), g("district"), f("lat"), f("lon"))
+            if res.pop("unreachable", False):
+                _blocked_until = time.time() + 600
+                res = _relay(g("item"), g("state"), g("district"))
+            self._send(200, res)
         except Exception as e:
             print(f"[prices] {type(e).__name__}: {e}", file=sys.stderr)
+            self._send(500, {"found": False, "error": "Could not load prices."})
+
+    def do_POST(self):
+        """The browser's half of the relay: raw data.gov.in records in, the usual answer out."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 800_000:
+                return self._send(413, {"found": False, "error": "Too much data."})
+            body = json.loads(self.rfile.read(n))
+            g = lambda k: str(body.get(k) or "")[:60]
+            if not g("item"):
+                return self._send(400, {"error": "item is required"})
+            f = lambda k: float(body[k]) if isinstance(body.get(k), (int, float, str)) and re.fullmatch(r"-?\d+(\.\d+)?", str(body[k])) else None
+            got, allowed = body.get("records") or {}, {q["k"] for q in _plan(g("item"), g("state"), g("district"))}
+            table = {k: [{f_: str(r.get(f_, ""))[:80] for f_ in FIELDS} for r in v[:100] if isinstance(r, dict)]
+                     for k, v in (got.items() if isinstance(got, dict) else []) if k in allowed and isinstance(v, list)}
+
+            def lookup(commodity, state=None, district=None):
+                return table[_qkey(commodity, state, district)]      # KeyError = the browser couldn't get it either
+            res = prices(g("item"), g("state"), g("district"), f("lat"), f("lon"), fetch=lookup)
+            res.pop("unreachable", None)
+            self._send(200, res)
+        except Exception as e:
+            print(f"[prices] relay {type(e).__name__}: {e}", file=sys.stderr)
             self._send(500, {"found": False, "error": "Could not load prices."})
 
     def log_message(self, *_):
