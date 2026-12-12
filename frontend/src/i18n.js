@@ -49,7 +49,7 @@ export const EN = {
   bt_unknown_do: 'That does not mean it is wrong. Check that your crop is printed on the label, and ask your KVK or the Kisan Call Centre.',
   bt_unreadable_do: 'Take a closer, sharper photo of the panel that lists the ingredients.',
   bt_contains: 'Contains', bt_used_on: 'Registered uses in our list (dose per litre, wait before harvest)', bt_phi_label: 'see label',
-  bt_reg: 'Registration no.', bt_no_reg: 'No registration number (CIR No.) seen. Genuine packs print one: ask for a bill.',
+  bt_reg: 'Registration no.', bt_reg_unverified: 'as printed, not verified', bt_no_reg: 'No registration number (CIR No.) seen. Genuine packs print one: ask for a bill.',
   bt_checked: 'Checked against the government lists:', bt_registered_any: 'Registered for {crop}', bt_crop: 'Your crop', bt_any_crop: 'Choose (optional)',
   tab_weather: 'Weather', tab_prices: 'Prices', mandi_title: 'Today’s mandi prices', mandi_loading: 'Checking today’s mandi rates…', mandi_none: 'No mandi reported this item today. Try again tomorrow.', mandi_typical: 'Typical price', mandi_unit: 'Wholesale, per quintal (100 kg)', agree_2: '2 AI models agree', seen: 'Seen', second_opinion: 'Second opinion', tab_dose: 'Dose', tab_prevent: 'Prevent', tab_help: 'Help', tab_ideas: 'Earn more', tab_passport: 'Passport', tab_recipes: 'Recipes', tab_loop: 'Compost',
   r_sell_now: 'Sell fresh today', r_store_cool: 'Store cool, sell later', r_process: 'Process & add value',

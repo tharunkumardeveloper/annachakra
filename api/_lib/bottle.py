@@ -28,7 +28,8 @@ BANNED = {
     "ethyl parathion": "CIB&RC banned list", "ethylene dibromide": "S.O. 682(E), 2001", "fenarimol": "S.O. 3951(E), 2018",
     "fenthion": "S.O. 3951(E), 2018", "heptachlor": "CIB&RC banned list", "lindane": "CIB&RC banned list",
     "gamma hch": "CIB&RC banned list", "linuron": "S.O. 3951(E), 2018", "maleic hydrazide": "S.O. 682(E), 2001",
-    "menazon": "CIB&RC banned list", "methomyl": "S.O. 4294(E), 2023", "methoxy ethyl mercury chloride": "S.O. 3951(E), 2018",
+    "menazon": "CIB&RC banned list", "methomyl": "S.O. 4294(E), 2023",
+    "monocrotophos": "S.O. 4294(E), 2023 (36% SL discontinued)", "methoxy ethyl mercury chloride": "S.O. 3951(E), 2018",
     "methoxyethylmercury chloride": "S.O. 3951(E), 2018", "methyl parathion": "S.O. 3951(E), 2018",
     "metoxuron": "CIB&RC banned list", "nitrofen": "CIB&RC banned list",
     "paraquat dimethyl sulphate": "CIB&RC banned list", "paraquat dimethyl sulfate": "CIB&RC banned list",
@@ -58,7 +59,6 @@ ALIAS = {"jowar": "sorghum", "cholam": "sorghum", "cassava": "tapioca", "ber": "
 
 # name -> (crops it must NOT be used on, or None when the rule is not about a crop, rule text)
 RESTRICTED = {
-    "monocrotophos": (VEG, "Banned for use on vegetables (S.O. 1482(E), 2005)."),
     "chlorpyrifos": ({"ber", "citrus", "tobacco"}, "Banned for use on ber, citrus and tobacco (S.O. 4294(E), 2023)."),
     "dimethoate": (RAW, "Banned on fruits and vegetables eaten raw (S.O. 4294(E), 2023)."),
     "malathion": ({"sorghum", "pea", "soybean", "castor", "sunflower", "apple", "mango", "grape"},

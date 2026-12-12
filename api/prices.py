@@ -43,6 +43,7 @@ ALIASES = {
 }
 _cache = {}
 _blocked_until = float("inf") if os.environ.get("PRICES_RELAY") == "1" else 0.0   # after a refused connection, go straight to the relay for a while (PRICES_RELAY=1 forces it, for testing)
+BEST_KM = 100
 FIELDS = ("state", "district", "market", "commodity", "variety", "arrival_date", "min_price", "max_price", "modal_price")
 
 
@@ -97,18 +98,27 @@ _geo = {}
 GEO = "https://geocoding-api.open-meteo.com/v1/search"
 
 
+# Districts renamed recently, which the free geocoder does not know yet (district HQ coordinates)
+RENAMED = {"bengaluru south|karnataka": (12.7209, 77.2799),    # was Ramanagara district (2025)
+           "ramanagara|karnataka": (12.7209, 77.2799)}
+
+
 def _locate(district, state):
     """District HQ coordinates (Open-Meteo geocoder, no key). Good enough for 'how far is that mandi'."""
     key = f"{district}|{state}".lower()
     if key in _geo:
         return _geo[key]
-    pt = None
+    pt = RENAMED.get(key)
+    if pt:
+        _geo[key] = pt
+        return pt
     try:
         q = urlencode({"name": district, "count": 10, "countryCode": "IN", "format": "json"})
         with urllib.request.urlopen(urllib.request.Request(f"{GEO}?{q}", headers={"User-Agent": UA}), timeout=6) as r:
             res = json.loads(r.read()).get("results") or []
         st = str(state).lower()
-        hit = next((x for x in res if str(x.get("admin1", "")).lower() == st), None) or (res[0] if res else None)
+        # same state only: a namesake town in another state gives a wrong distance, which is worse than none
+        hit = next((x for x in res if str(x.get("admin1", "")).lower() == st), None) if st else (res[0] if res else None)
         pt = (hit["latitude"], hit["longitude"]) if hit else None
     except Exception as e:
         print(f"[prices] geocode {district}: {type(e).__name__}", file=sys.stderr)
@@ -186,7 +196,6 @@ def prices(item, state="", district="", lat=None, lon=None, fetch=None):
     fresh.sort(key=lambda x: (not x["near"], -x["modal"]))
     modals = sorted(x["modal"] for x in fresh)
     median = modals[len(modals) // 2]
-    best = max(fresh, key=lambda x: x["modal"])
     near = next((x for x in fresh if x["near"]), None)
     # Distance from the farm to each mandi, so "best price" can mean best after transport
     if lat is not None and lon is not None:
@@ -194,8 +203,13 @@ def prices(item, state="", district="", lat=None, lon=None, fetch=None):
         with ThreadPoolExecutor(max_workers=6) as ex:
             pts = dict(zip(pairs, ex.map(lambda p: _locate(*p), pairs)))
         for x in fresh:
-            pt = pts.get((x["district"], x["state"]))
+            # renamed districts ("Bengaluru South") are unknown to the geocoder: try the market's own town
+            pt = pts.get((x["district"], x["state"])) or _locate(re.sub(r"\s*\(.*?\)|\s*APMC\b.*", "", x["market"], flags=re.I).strip(), x["state"])
             x["km"] = _km((lat, lon), pt) if pt else None
+    # "Best price" only among mandis a farmer can actually take a load to: the same district, or within
+    # BEST_KM by road-ish straight line. A higher price 500 km away is not a real option.
+    reach = [x for x in fresh if x["near"] or (x.get("km") is not None and x["km"] <= BEST_KM)]
+    best = max(reach, key=lambda x: x["modal"]) if reach else None
     # The floor: what today's weakest lots still fetched (median of the markets' minimum prices)
     mins = sorted(x["min"] for x in fresh if x.get("min"))
     floor = mins[len(mins) // 2] if mins else None

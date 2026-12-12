@@ -54,7 +54,7 @@ export default function MandiPrices({ data, cached }) {
         {data.best && (
           <div className="mandi-best">
             <TrendingUp size={14} />
-            <div><b>{perKg(data.best.modal)}</b><span>{data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}</span></div>
+            <div><b>{perKg(data.best.modal)}</b><span>{data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{data.best.km > 4 && ` · ${data.best.km} km`}</span></div>
           </div>
         )}
       </div>

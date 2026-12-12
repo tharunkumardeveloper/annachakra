@@ -1005,7 +1005,7 @@ a.extra:hover .extra-t { color: var(--acl); }
 .fw-head svg { color: #38bdf8; }
 .fw-count { margin-left: auto; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
 .fw-hint { font-size: 12.5px; color: var(--tx3); margin: 4px 0 0; }
-.fw-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin-top: 10px; }
+.fw-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 72px)); gap: 7px; margin-top: 10px; justify-content: start; }
 .fw-plant { aspect-ratio: 1; border-radius: 12px; display: grid; place-items: center; background: rgba(34,197,94,.08); border: 1.5px solid rgba(34,197,94,.3); color: #4ade80; position: relative; transition: background .2s, border-color .2s, color .2s; }
 .fw-plant.sick { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.55); color: #f87171; }
 .fw-plant small { position: absolute; bottom: 2px; right: 5px; font-size: 10px; color: var(--tx3); }
@@ -1275,4 +1275,10 @@ html[data-ts="s"] .col-results > *, html[data-ts="s"] .s-pane { zoom: .92; }
   .fs-two { grid-template-columns: 1fr; gap: 0; }
   .fs-foot { flex-direction: column-reverse; align-items: stretch; }
   .fs-foot .btn { width: 100%; }
+}
+
+/* Phones: no text below 12 px, so labels stay readable outdoors */
+@media (max-width: 560px) {
+  .chat-title small, .fs-q, .la-cr, .la-sub, .legend-k, .lim-mid small, .rem.sm .rem-n, .s-foot, .s-item small, .s-list-h,
+  .s-tabs button, .s-tag, .stg-next, .stg-steps, .tr-kind, .tr-n, .tr-src { font-size: 12px !important; }
 }

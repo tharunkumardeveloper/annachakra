@@ -1,11 +1,15 @@
-const post = async (url, body) => {
+const post = async (url, body, retry = 1) => {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   try { return await res.json() }
-  catch { return { error: `HTTP ${res.status}` } }   // e.g. HTML timeout page
+  catch {
+    // A crashed serverless function answers with an HTML page; one quiet retry usually works
+    if (retry > 0 && res.status >= 500) { await new Promise(r => setTimeout(r, 600)); return post(url, body, retry - 1) }
+    return { error: `HTTP ${res.status}` }
+  }
 }
 
 // mode: 'crop' | 'produce' | 'food'

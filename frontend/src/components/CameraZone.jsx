@@ -132,21 +132,19 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
         >
           {['tl', 'tr', 'bl', 'br'].map(p => <Corner key={p} pos={p} color={drag ? 'var(--ac)' : 'rgba(136,146,176,.35)'} />)}
 
-          {/* Scan line */}
-          <motion.div
-            aria-hidden
-            animate={{ top: ['18%', '82%', '18%'] }}
-            transition={{ repeat: Infinity, duration: 4.5, ease: 'easeInOut' }}
-            style={{ position: 'absolute', left: '14%', right: '14%', height: 2, borderRadius: 2,
-              background: m.color, opacity: .35 }}
-          />
-
           <motion.div
             key={m.id} initial={{ scale: .6, opacity: 0, rotate: -12 }} animate={drag ? { scale: 1.12, opacity: 1, rotate: 0 } : { scale: 1, opacity: 1, rotate: 0 }}
             transition={{ type: 'spring', damping: 14, stiffness: 220 }}
             className="drop-icon" style={{ position: 'relative' }}
           >
             <Tile icon={LENS_ICON[m.id]} color={m.color} size={60} />
+            {/* Scan line: sweeps the icon only, so it never runs through the text below */}
+            <motion.div
+              aria-hidden
+              animate={{ top: ['8%', '88%', '8%'] }}
+              transition={{ repeat: Infinity, duration: 3.2, ease: 'easeInOut' }}
+              style={{ position: 'absolute', left: -10, right: -10, height: 2, borderRadius: 2, background: m.color, opacity: .55, pointerEvents: 'none' }}
+            />
           </motion.div>
           <div style={{ position: 'relative' }}>
             <p className="drop-title" style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 18, letterSpacing: '-.02em', color: 'var(--tx)' }}>

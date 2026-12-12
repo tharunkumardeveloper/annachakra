@@ -199,7 +199,7 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
         {w && row(2, w.spray.ok_now ? <CheckCircle2 size={14} /> : <Hourglass size={14} />,
           w.spray.ok_now ? <b>{t('spray_ok')}</b> : <><b>{t('spray_wait')}</b> · {t(`wr_${w.spray.reason_id}`)}</>, w.spray.ok_now ? 'ok' : 'wait')}
         {last && row(3, <Timer size={14} />, <><b>{t('safe_pick')}</b> {last.safe.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · {last.what.split(' ')[0]}</>)}
-        {prices.data?.found && row(4, <IndianRupee size={14} />, <><b>{perKg(prices.data.median)}</b> {t('mandi_typical')}{prices.data.best && <> · {t('best_at')} {prices.data.best.market.replace(/\s*APMC\s*/i, ' ').trim()} {perKg(prices.data.best.modal)}</>}</>)}
+        {prices.data?.found && row(4, <IndianRupee size={14} />, <><b>{perKg(prices.data.median)}</b> {t('mandi_typical')}{prices.data.best && <> · {t('best_at')} {prices.data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{prices.data.best.km > 4 && ` (${prices.data.best.km} km)`} {perKg(prices.data.best.modal)}</>}</>)}
         {!w && place?.lat && row(5, <Hourglass size={14} />, <span className="muted">{t('wx_loading')}</span>)}
       </div>
       <div className="brief-tools">

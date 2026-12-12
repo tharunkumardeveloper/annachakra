@@ -11,7 +11,7 @@ import Header            from './components/Header.jsx'
 import ModeTabs          from './components/ModeTabs.jsx'
 import CameraZone        from './components/CameraZone.jsx'
 import Skeleton          from './components/Skeleton.jsx'
-import ResultCard        from './components/ResultCard.jsx'
+import ResultCard, { covers } from './components/ResultCard.jsx'
 import ChatCard          from './components/ChatCard.jsx'
 import BottomBar         from './components/BottomBar.jsx'
 import Footer            from './components/Footer.jsx'
@@ -270,7 +270,18 @@ function App() {
     const cls = sampleIn({ ...smp.cls, sample: true, _en: pickLocal(smp.cls), _local: smp.local }, lang)
     store.setClsData(cls)
     if (lang === 'en-IN' || !smp.ana) { store.setAnaData(smp.ana); store.setPhase('result'); return }
-    // Other languages: rewrite the saved advice in the farmer's language; keep the English if that fails
+    // Other languages: the advice is stored in every app language too, so it opens instantly and offline
+    const loc = smp.ana_local?.[lang]
+    if (loc) {
+      const { chemical_note, ...rest } = loc
+      // The translated steps line up one to one with the English ones, so the English match decides
+      // which steps the remedy cards already cover (word matching is unreliable in Indian scripts)
+      const en = (smp.ana.treat || []).slice(0, 3), st = rest.steps || []
+      const today_steps = st.length === (smp.ana.steps || []).length ? st.filter((_, i) => !en.some(it => covers(it.name, smp.ana.steps[i]))) : undefined
+      store.setAnaData({ ...smp.ana, ...rest, today_steps, chemical: smp.ana.chemical ? { ...smp.ana.chemical, note: chemical_note || '' } : smp.ana.chemical })
+      store.setPhase('result'); return
+    }
+    // No stored copy: rewrite the saved advice in the farmer's language; keep the English if that fails
     store.setAnaData(null); store.setPhase('analysing')
     try {
       const a = await apiAnalyze(smp.mode, cls, lang, placeName)
@@ -476,7 +487,7 @@ function App() {
               {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}
               {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
-              <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} />
+              <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} hasFarm={!!LS.get('farm', null)} />
             </>
           )}
 

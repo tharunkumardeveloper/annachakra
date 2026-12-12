@@ -122,8 +122,25 @@ VOICE_RULES = (
     "- Short, natural sentences with commas for breathing pauses. Warm and respectful, like a trusted "
     "village agronomist or an elder in the kitchen.\n"
     "- No bullet points, markdown, emojis, symbols, slashes, brackets or abbreviations.\n"
-    "- Write numbers and units as words in the target language inside speech; digits are fine in other fields.\n"
+    "- Write numbers and units as words ONLY inside the speech field. Every other field is read on screen: "
+    "keep numbers as digits there (2 g, 23%, 7 days).\n"
+    "- Never open any field with a greeting (no Namaste, Vanakkam, Hello).\n"
 )
+
+# Greetings the model still sometimes opens with, in the app's 11 languages
+_GREET = re.compile(r"^\s*(namaste|namaskar(am)?|vanakkam|sat sri akal|kem cho|nomoskar|hello|hi|dear (farmer|friend)s?|"
+                    r"नमस्ते|नमस्कार|வணக்கம்|నమస్కారం|నమస్తే|ನಮಸ್ಕಾರ|നമസ്കാരം|ਸਤ ਸ੍ਰੀ ਅਕਾਲ|નમસ્તે|নমস্কার|ନମସ୍କାର)(?![A-Za-z])"
+                    r"[^,.!।\n]{0,30}[,.!।]\s*", re.I)
+# "Azoxystrobin twenty three percent suspension concentrate": a product name spelled out for speech
+_SPOKEN_NAME = re.compile(r"\b[A-Z][A-Za-z-]+(?:\s+[a-z-]+){0,6}\s+percent\s+(?:suspension concentrate|wettable powder|"
+                          r"emulsifiable concentrate|soluble (?:liquid|concentrate|powder)|water dispersible granules?|"
+                          r"granules?|dust(?:ing powder)?|flowable|capsule suspension)\b")
+
+
+def _no_greeting(t):
+    t = str(t or "").strip()
+    u = _GREET.sub("", t, count=1)
+    return (u[:1].upper() + u[1:]) if u and u != t else t
 
 
 def _scan_facts(mode, s):
@@ -163,7 +180,7 @@ ANALYZE_SCHEMA = {
         '"why":"ONE sentence: why it happened (weather, water, spacing, seed, insects carrying it)",'
         '"steps":["2 to 4 actions for TODAY in this order: by hand, growing conditions, then the WHAT TO USE '
         'items by name"],'
-        '"chemical_note":"one short sentence: when the registered spray below is worth using, or null",'
+        '"chemical_note":"one short sentence, numbers as digits: when the registered spray below is worth using, or null",'
         '"dont":["2 or 3 short things NOT to do for THIS problem, e.g. no insect killer for a fungus, no '
         'mixing chemicals in one tank, no spraying before rain or at midday"],'
         '"call_if":"ONE sentence: which sign means call the Kisan Call Centre 1800-180-1551 or take a '
@@ -548,8 +565,8 @@ def do_analyze(mode, scan, lang, place="", farm=None):
             pass
     out = {
         "type": "analyze", "mode": mode, "provider": prov,
-        "summary": str(p.get("summary") or "").strip(),
-        "steps": steps[:4],
+        "summary": _no_greeting(p.get("summary")),
+        "steps": [_no_greeting(x) for x in steps[:4]],
         "hazard_note": (str(p.get("hazard_note")).strip() or None) if p.get("hazard_note") not in (None, "null", "") else None,
         "follow_ups": _strs(p.get("follow_ups"), 3),
         "speech": str(p.get("speech") or "").strip(),
@@ -558,6 +575,8 @@ def do_analyze(mode, scan, lang, place="", farm=None):
         opts = registered_options(scan.get("crop"), scan.get("issue"), scan.get("issue_type"))
         serious = scan.get("severity") in ("moderate", "severe") and not scan.get("unconfirmed")
         note = str(p.get("chemical_note") or "").strip()
+        if opts:
+            note = _SPOKEN_NAME.sub(opts[0]["name"], _no_greeting(note))   # on screen: the name as printed
         if opts and _names_other_product(note, opts[0]["name"]):
             note = ""          # the note may only talk about the product we actually show
         out["chemical"] = ({**opts[0], "note": "" if note in ("null", "None") else note, "alternatives": opts[1:]}
@@ -568,7 +587,7 @@ def do_analyze(mode, scan, lang, place="", farm=None):
         out["prevention"] = _strs(p.get("prevention"), 3)
         for k in ("check_first", "act_or_watch", "why", "call_if", "recheck"):
             v = str(p.get(k) or "").strip()
-            out[k] = "" if v in ("null", "None") else v[:220]
+            out[k] = "" if v in ("null", "None") else _no_greeting(v)[:220]
         out["dont"] = _strs(p.get("dont"), 3)
         out["treat"] = _treat_items(scan, lang) if scan.get("issue_type") != "healthy" and not scan.get("unconfirmed") else []
     elif mode == "produce":
@@ -591,7 +610,7 @@ def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
     raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.4, json_mode=True, timeout=12)
     try:
         d      = json.loads(raw)
-        answer = str(d.get("answer") or "").strip()
+        answer = _no_greeting(d.get("answer"))
         nxt    = [str(q).strip() for q in (d.get("next") or []) if str(q).strip()][:2]
         ids    = d.get("uses") if isinstance(d.get("uses"), list) else []
     except (json.JSONDecodeError, AttributeError):

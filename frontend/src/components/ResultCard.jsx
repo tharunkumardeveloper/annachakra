@@ -256,6 +256,15 @@ function LoopCard({ onCrop }) {
   )
 }
 
+// Does a remedy card already say what this step says? Two shared content words is enough.
+const STOP = new Set(['with', 'your', 'them', 'that', 'this', 'from', 'into', 'only', 'every', 'each', 'plant', 'plants', 'crop', 'days', 'today', 'then', 'when', 'over', 'all', 'and', 'the'])
+const words = (x) => new Set(String(x || '').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(w => w.length >= 4 && !STOP.has(w)))
+export function covers(name, step) {
+  const a = words(name); let n = 0
+  for (const w of words(step)) if (a.has(w) || [...a].some(x => x.length >= 5 && (w.startsWith(x.slice(0, 5)) || x.startsWith(w.slice(0, 5))))) n++
+  return n >= 2
+}
+
 // ── Shared shell ─────────────────────────────────────────────────────────────
 // Wide screens show "Today" + chat in the middle column and tab the rest on the right;
 // everything narrower gets one swipeable pager with four tabs, so no screen needs a long scroll.
@@ -311,7 +320,11 @@ export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, on
   if (!ana || !cls) return null
   const mode  = cls.mode
   const st    = STATUS[cls.status?.type] || STATUS.watch
-  const steps = Array.isArray(ana.steps) ? ana.steps : []
+  const strip = mode === 'crop' && cls.severity !== 'none' && cls.issue_type !== 'healthy' && ana.treat?.length > 0 ? ana.treat.slice(0, 3) : []
+  // The remedy photo cards already say "pick off sick leaves" or "water at the base": the numbered list
+  // keeps only the steps they do not cover, so Today never says the same thing twice
+  const steps = Array.isArray(ana.today_steps) && strip.length ? ana.today_steps
+    : (Array.isArray(ana.steps) ? ana.steps : []).filter(s => !strip.some(it => covers(it.name, s)))
   const logged = mode === 'crop' && ana.chemical && sprayLog?.some(e => e.what.startsWith(ana.chemical.name) && e.d === new Date().toISOString().slice(0, 10))
   const stepsTitle = mode === 'crop' ? t('do_today') : mode === 'produce' ? t('handle_right') : t('do_now')
   // Food that needs its history: no verdict until the two questions are answered
@@ -330,9 +343,7 @@ export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, on
         <div className="today-crop">
           {cls.verify && !cls.verify.agree && cls.verify.other && <LookAlike cls={cls} onConfirm={onConfirm} onRetake={onRetake} />}
           {ana.check_first && <div className="check-first"><Eye size={15} /><span><b>{t('check_first_l')}</b> {ana.check_first}</span></div>}
-          {cls.severity !== 'none' && cls.issue_type !== 'healthy' && ana.treat?.length > 0 && (
-            <RemedyStrip items={ana.treat.slice(0, 3)} title={t('rem_title')} onOpen={() => setTab('treat')} />
-          )}
+          {strip.length > 0 && <RemedyStrip items={strip} title={t('rem_title')} onOpen={() => setTab('treat')} />}
           {cls.severity !== 'none' && !cls.unconfirmed && (
             <FieldWalk crop={cls.crop} issue={cls.issue} advice={ana.act_or_watch} hasSpray={!!ana.chemical} onTreat={() => setTab(wide ? 'treat' : 'treat')} />
           )}

@@ -101,7 +101,7 @@ export default function BottleCheck({ crop: given = '', issue = '', cropLabel = 
             </div>
           )}
           {res.is_label && res.verdict !== 'unreadable' && (
-            <p className="bt-reg">{res.reg_no ? <>{t('bt_reg')}: <b>{res.reg_no}</b></> : <><AlertTriangle size={12} /> {t('bt_no_reg')}</>}</p>
+            <p className="bt-reg">{res.reg_no ? <>{t('bt_reg')}: <b>{res.reg_no}</b> <span className="muted">({t('bt_reg_unverified')})</span></> : <><AlertTriangle size={12} /> {t('bt_no_reg')}</>}</p>
           )}
           <p className="src-line">{t('bt_checked')} <a href={res.source_url} target="_blank" rel="noreferrer">CIB&amp;RC</a>{res.rows?.length > 0 && <> · <a href={res.reg_source_url} target="_blank" rel="noreferrer">{t('label_dose')}</a></>}</p>
         </div>

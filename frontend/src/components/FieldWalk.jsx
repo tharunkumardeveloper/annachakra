@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Footprints, Sprout, RotateCcw, Phone, FlaskConical, Eye } from 'lucide-react'
 import { useT } from '../i18n.js'
@@ -12,17 +12,22 @@ export default function FieldWalk({ crop, issue, advice, hasSpray, onTreat }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [sick, setSick] = useState(() => Array(10).fill(false))
-  const [done, setDone] = useState(false)
+  const [touched, setTouched] = useState(false)
   const n = sick.filter(Boolean).length
   const level = n <= 2 ? 'few' : n <= 5 ? 'some' : 'many'
   const col = { few: '#22c55e', some: '#eab308', many: '#ef4444' }[level]
 
-  const finish = () => {
-    haptic([10, 40, 20]); setDone(true)
-    const log = LS.get('fieldWalks', [])
-    LS.set('fieldWalks', [{ d: new Date().toISOString().slice(0, 10), crop, issue, sick: n }, ...log].slice(0, 30))
-  }
-  const reset = () => { setSick(Array(10).fill(false)); setDone(false) }
+  // The decision updates live as plants are tapped; the walk is saved once the taps stop
+  useEffect(() => {
+    if (!touched) return
+    const id = setTimeout(() => {
+      const today = new Date().toISOString().slice(0, 10)
+      const log = LS.get('fieldWalks', []).filter(w => !(w.d === today && w.crop === crop && w.issue === issue))
+      LS.set('fieldWalks', [{ d: today, crop, issue, sick: n }, ...log].slice(0, 30))
+    }, 1500)
+    return () => clearTimeout(id)
+  }, [n, touched]) // eslint-disable-line react-hooks/exhaustive-deps
+  const reset = () => { setSick(Array(10).fill(false)); setTouched(false) }
 
   if (!open) {
     return (
@@ -39,24 +44,20 @@ export default function FieldWalk({ crop, issue, advice, hasSpray, onTreat }) {
         <Footprints size={14} /> <b>{t('fw_title')}</b>
         <span className="fw-count" style={{ color: col }}>{n}/10 {t('fw_sick')}</span>
       </div>
-      {!done && <p className="fw-hint">{t('fw_hint')}</p>}
+      {!touched && <p className="fw-hint">{t('fw_hint')}</p>}
       <div className="fw-grid" role="group" aria-label={t('fw_title')}>
         {sick.map((s, i) => (
-          <motion.button key={i} whileTap={{ scale: 0.88 }} disabled={done}
+          <motion.button key={i} whileTap={{ scale: 0.88 }}
             className={`fw-plant${s ? ' sick' : ''}`} aria-pressed={s} aria-label={`${t('fw_plant')} ${i + 1}`}
-            onClick={() => { haptic(8); setSick(a => a.map((v, k) => (k === i ? !v : v))) }}>
+            onClick={() => { haptic(8); setTouched(true); setSick(a => a.map((v, k) => (k === i ? !v : v))) }}>
             <Sprout size={18} strokeWidth={2} />
             <span>{i + 1}</span>
           </motion.button>
         ))}
       </div>
       <AnimatePresence mode="wait">
-        {!done ? (
-          <motion.button key="go" className="btn btn-primary btn-sm fw-done" onClick={finish} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {t('fw_decide')}
-          </motion.button>
-        ) : (
-          <motion.div key="res" className="fw-res" style={{ '--fc': col }} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}>
+        {touched && (
+          <motion.div key={level} className="fw-res" style={{ '--fc': col }} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} aria-live="polite">
             <div className="fw-verdict">
               {level === 'few' ? <Eye size={18} /> : level === 'some' ? <Sprout size={18} /> : <FlaskConical size={18} />}
               <b>{t(`fw_${level}`)}</b>

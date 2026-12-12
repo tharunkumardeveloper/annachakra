@@ -636,19 +636,28 @@ def check_bottle(data_url, lang, crop="", issue=""):
 
 class handler(BaseHTTPRequestHandler):
     def _send(self, code, obj):
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            body = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
+        except Exception:                      # never let a bad value turn into an HTML error page
+            code, body = 500, b'{"error":"Scan failed."}'
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass                               # the phone gave up waiting
 
     def do_GET(self):
         self.send_response(204); self.end_headers()
 
     def do_POST(self):
-        if not limit.allow(self, "scan", 30):     # a venue Wi-Fi puts many judges behind one IP
-            return self._send(429, {"error": limit.MESSAGE})
+        try:
+            if not limit.allow(self, "scan", 30):     # a venue Wi-Fi puts many judges behind one IP
+                return self._send(429, {"error": limit.MESSAGE})
+        except Exception as e:
+            print(f"[scan] limiter {type(e).__name__}: {e}", file=sys.stderr)
         try:
             n = int(self.headers.get("content-length", 0))
             d = json.loads(self.rfile.read(n) or b"{}")
@@ -660,8 +669,9 @@ class handler(BaseHTTPRequestHandler):
             else:
                 out = scan(img, str(d.get("lang") or "en-IN"), str(d.get("mode") or "crop"))
             self._send(503 if "error" in out else 200, out)
-        except Exception as e:
-            print(f"[scan] {type(e).__name__}: {e}", file=sys.stderr)
+        except BaseException as e:             # everything, so the app always gets JSON back
+            import traceback
+            print(f"[scan] {type(e).__name__}: {e}\n{traceback.format_exc(limit=6)}", file=sys.stderr)
             self._send(500, {"error": "Scan failed."})
 
     def log_message(self, *_):

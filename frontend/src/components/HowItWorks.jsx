@@ -18,7 +18,7 @@ const EXTRAS = [
 
 // Home screen: what the app does, plus today's spray forecast. The lens is picked in one place only
 // (the tabs above the camera), and the language in one place only (the header).
-export default function HowItWorks({ mode, place, onPlace }) {
+export default function HowItWorks({ mode, place, onPlace, hasFarm }) {
   const t = useT()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -34,7 +34,8 @@ export default function HowItWorks({ mode, place, onPlace }) {
         </p>
       </motion.div>
 
-      {mode === 'crop' && <motion.div {...fade(2)}><WeatherCard place={place} onPlace={onPlace} compact /></motion.div>}
+      {/* My farm already gives the spray window, so the weather card shows only without a farm profile */}
+      {mode === 'crop' && !hasFarm && <motion.div {...fade(2)}><WeatherCard place={place} onPlace={onPlace} compact /></motion.div>}
 
       <motion.div {...fade(3)} className="card desktop-only extras">
         {EXTRAS.map(({ Icon, t: tk, d, href }) => {
