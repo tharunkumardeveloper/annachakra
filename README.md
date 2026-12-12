@@ -49,21 +49,21 @@ A small sealed record (HMAC-SHA256) of the crop, farm, harvest, grade, spray log
 
 We tested the scanner on **93 real field photos** from the PlantDoc test set (Singh et al., CODS-COMAD 2020, CC BY 4.0): 21 classes across tomato, potato, maize, pepper, squash, grape, apple and soybean, photographed in fields rather than in a lab. The script is [`scripts/benchmark.py`](scripts/benchmark.py) and it runs the app's own scan code.
 
-| What we measured | Result |
+| What we measured (re-run 12 December 2026) | Result |
 |---|---|
-| Right crop (Gemini, 89 photos answered) | **84 %** |
-| Healthy vs sick (Gemini, 89 photos) | **93 %** |
-| Exact disease name (Gemini, 89 photos) | **52 %** |
-| Both models agree (36 photos where both answered, 9 classes, mostly tomato) | 56 % of photos |
-| Exact disease when they agree / disagree | 55 % / 31 % |
-| When they disagree, at least one of them is right | 75 % |
+| Right crop (Gemini, 92 photos answered) | **85 %** |
+| Healthy vs sick (Gemini, 92 photos) | **91 %** |
+| Sick leaves the app called healthy | **0 of 75** (5 of 18 healthy leaves were flagged as sick: the safe way to be wrong) |
+| Exact disease name (Gemini, 92 photos) | **49 %** (Groq alone: 37 %) |
+| Both models agree (92 photos, all 21 classes) | 47 % of photos |
+| Exact disease when they agree / disagree | 61 % / 39 % |
+| When they disagree, at least one of them is right | 55 % |
 
 What we changed because of it:
 - **Healthy vs sick is reliable; the exact disease name is not.** So a disease name is never shown as "Very sure": the best it gets is "Fairly sure".
-- **Disagreement is the clearest warning sign.** Accuracy falls to 31 %, but one model is usually right, so the app shows both answers and offers the Kisan Call Centre instead of silently picking one.
+- **Disagreement is the clearest warning sign.** Accuracy falls from 61 % to 39 %, so the app shows both answers with a reference photo of each and offers the Kisan Call Centre instead of silently picking one.
 - **A wrong name must not become a wrong spray.** Chemicals come only from the Government's registration table, are matched to the crop and disease, and are suggested only for moderate or severe cases, with organic steps first.
-
-_The two-model figures cover the first 36 photos only, because the free Groq quota ran out partway through. Re-run with `python scripts/benchmark.py <plantdoc_dir> <out.json>` (it resumes) to extend them._
+- **A wrong crop makes every later step wrong**, so scans now pass the crop from My farm to the model as a hint (the benchmark ran without it, as a first-time user would).
 
 Every individual answer is public at **[/accuracy](https://annachakra-seven.vercel.app/accuracy)**, with a per-crop breakdown and a healthy-vs-sick table. Regenerate it with `python scripts/benchmark.py --report <out.json> --public frontend/public/accuracy.json`.
 
