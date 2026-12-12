@@ -111,8 +111,9 @@ export default function LookAlike({ cls, onConfirm, onRetake }) {
   const other = cls.verify && !cls.verify.agree ? cls.verify.other : (cls.alternatives?.[0]?.label || '')
   if (!other || cls.mode !== 'crop') return null
   const opts = [cls.issue, other].filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 2)
-  // a YES counts for the name the question points to; nothing is decided for the farmer
-  const points = Object.fromEntries(opts.map(o => [o, (answers.qs || []).filter((q, i) => answers[i] === 'yes' && q.yes === o).length]))
+  // answers only point; nothing is decided for the farmer
+  // a NO to a sign of one name counts for the other one
+  const points = Object.fromEntries(opts.map(o => [o, (answers.qs || []).filter((q, i) => (answers[i] === 'yes' && q.yes === o) || (answers[i] === 'no' && opts.includes(q.yes) && q.yes !== o)).length]))
   const pick = (o) => {
     setPicked(o)
     const log = LS.get('lookalike', [])
@@ -127,6 +128,11 @@ export default function LookAlike({ cls, onConfirm, onRetake }) {
         {opts.map((o, i) => <Option key={o} i={i} crop={cls.crop} label={o} sub={i === 0 ? t('la_ai1') : t('la_ai2')} picked={picked === o} points={points[o]} onPick={() => pick(o)} />)}
       </div>
       {opts.length === 2 && <Questions cls={cls} opts={opts} answers={answers} setAnswers={setAnswers} />}
+      {opts.length === 2 && Object.entries(answers).some(([k, v]) => k !== 'qs' && v) && (() => {
+        const [a, b] = opts.map(o => points[o] || 0)
+        const lead = a === b ? '' : a > b ? opts[0] : opts[1]
+        return <p className="la-lean">{lead ? <>{t('la_lean')} <b>{lead}</b>. {t('la_lean_tap')}</> : t('la_tie')}</p>
+      })()}
       <button className="linkish la-retake" onClick={onRetake}><Camera size={13} /> {t('la_neither')}</button>
     </div>
   )

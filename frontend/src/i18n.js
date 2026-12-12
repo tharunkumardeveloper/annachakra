@@ -669,6 +669,9 @@ export const EN = {
   inst_and_s: 'Browser menu, then Install app',
   inst_ios_s: 'Share, then Add to Home Screen',
   near_1: '1 farm within {km} km',
+  la_lean: 'Your answers point to',
+  la_lean_tap: 'Tap its photo above if you agree.',
+  la_tie: 'Your answers fit both. Call KCC or take a closer photo.',
 }
 
 export function makeT(lang) {

@@ -1414,3 +1414,4 @@ html[data-ts="s"] .col-results > *, html[data-ts="s"] .s-pane { zoom: .92; }
 .acc-tiles.in span { font-size: 12px; color: var(--tx2); }
 @media (max-width: 599px) { .acc-tiles.in { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .plot-row:has(> .plot-chip.add:only-child) { justify-content: flex-end; margin-bottom: -6px; }
+.la-lean { margin: 8px 0 0; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ac) 12%, var(--s2)); font-size: 14px; line-height: 1.4; }

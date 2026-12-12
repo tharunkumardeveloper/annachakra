@@ -67,6 +67,30 @@ What we changed because of it:
 
 Every individual answer is public at **[/accuracy](https://annachakra-seven.vercel.app/accuracy)**, with a per-crop breakdown and a healthy-vs-sick table. Regenerate it with `python scripts/benchmark.py --report <out.json> --public frontend/public/accuracy.json`.
 
+### Indian crops: our own test
+PlantDoc has no rice, banana, mango, papaya or chilli leaf curl, so we built a second test from **68 field photos of 9 Indian crops** on Wikimedia Commons, each labelled by the person who took it and credited (with its licence) on the [/accuracy](https://annachakra-seven.vercel.app/accuracy) page. We left out microscope images, drawings and photos where the problem could not be seen. Run on 2026-12-13; Gemini answered every photo, Groq answered 23 before its free daily limit ran out.
+
+| Indian crops (Gemini, 68 photos) | Result |
+|---|---|
+| Healthy vs sick | **100 %** |
+| Sick plants called healthy | **0 of 63** (0 of 5 healthy plants flagged as sick) |
+| Right crop | **94 %** |
+| Exact problem name | **60 %** |
+
+| Crop | Photos | Right crop | Exact problem |
+|---|---|---|---|
+| Banana | 18 | 100 % | 50 % |
+| Mango | 11 | 100 % | 27 % |
+| Papaya | 10 | 100 % | 40 % |
+| Chilli | 8 | 100 % | 100 % |
+| Wheat | 6 | 100 % | 100 % |
+| Rice | 6 | 100 % | 100 % |
+| Citrus | 4 | 100 % | 100 % |
+| Brinjal | 3 | 33 % | 33 % |
+| Cotton | 2 | 0 % | 0 % |
+
+Where it went wrong, it confused look-alikes: banana bunchy top was named after the aphids that spread it, mango bacterial black spot was called anthracnose, and papaya mosaic was called leaf curl. Cotton and brinjal pest close-ups often lost the crop, because an insect fills the photo. That is why the two-model check, the yes/no questions and the Kisan Call Centre button stay in the flow. This set is small and made of photos people chose to upload, so treat it as a check, not a score.
+
 ## We attacked our own app
 
 A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leaves, drawings, dark and blurred shots, and photos with writing added to fool it. We fixed what broke, then ran our own [16-photo stress test](docs/stress-test.md) on the result. 14 of 16 came out as expected. The reviewer then re-ran all 54: every planted-text, drawing and dark-photo case now passes, and a repeat scan gives the same answer.
