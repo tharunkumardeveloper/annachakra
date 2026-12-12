@@ -480,6 +480,7 @@ from _lib.agri import same_diagnosis, canon_crop, canon_issue, PEST_ISSUES   # n
 from _lib.seal import seal as _seal               # noqa: E402
 from _lib import groqkeys                          # noqa: E402
 from _lib import bottle                            # noqa: E402
+from _lib import near                              # noqa: E402
 
 
 def _agree(mode, a, b):
@@ -580,10 +581,15 @@ def _settle(mode, out):
 _POOL = ThreadPoolExecutor(max_workers=4)
 
 
-def scan(data_url, lang="en-IN", mode="crop"):
+def scan(data_url, lang="en-IN", mode="crop", hint=""):
     mode = mode if mode in MODES else "crop"
     raw_b64 = data_url.split(",", 1)[1] if "," in data_url else data_url
     prompt = _prompt(mode, LANG_NAMES.get(lang, "English"))
+    # The farmer's saved crop (My farm): vision models often confuse tomato with brinjal or rice with wheat
+    crop_hint = canon_crop(hint) if mode == "crop" and hint else None
+    if crop_hint:
+        prompt += (f"\nCONTEXT: the farmer says this field grows {crop_hint}. If the plant in the photo fits {crop_hint}, "
+                   f"name the crop as {crop_hint}. Name a different crop only if the leaves clearly belong to another plant.")
     t0 = time.time()
 
     def shaped(v, source):
@@ -667,7 +673,13 @@ class handler(BaseHTTPRequestHandler):
             if d.get("mode") == "bottle":
                 out = check_bottle(img, str(d.get("lang") or "en-IN"), str(d.get("crop") or "")[:40], str(d.get("issue") or "")[:60])
             else:
-                out = scan(img, str(d.get("lang") or "en-IN"), str(d.get("mode") or "crop"))
+                out = scan(img, str(d.get("lang") or "en-IN"), str(d.get("mode") or "crop"), str(d.get("crop_hint") or "")[:20])
+                at = d.get("near") if isinstance(d.get("near"), dict) else {}
+                if "error" not in out and d.get("share") is not False:   # anonymous sighting for nearby farms
+                    try:
+                        near.record(out, float(at["lat"]), float(at["lon"]), limit.client_ip(self))
+                    except (KeyError, TypeError, ValueError):
+                        pass
             self._send(503 if "error" in out else 200, out)
         except BaseException as e:             # everything, so the app always gets JSON back
             import traceback

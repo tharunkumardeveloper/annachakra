@@ -97,3 +97,21 @@ def p256_verify(pub_raw, msg, sig_raw):
         return pt is not None and pt[0] % N == r
     except Exception:
         return False
+
+
+def p256_sign(d, msg):
+    """ECDSA P-256 / SHA-256 signature as 64-byte r||s (the JWT ES256 format). d: private scalar."""
+    import secrets
+    z = int.from_bytes(hashlib.sha256(msg).digest(), "big")
+    while True:
+        k = secrets.randbelow(N - 1) + 1
+        r = _mul(k, G)[0] % N
+        s = pow(k, -1, N) * (z + r * d) % N
+        if r and s:
+            return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+
+
+def p256_public(d):
+    """65-byte uncompressed public point for private scalar d."""
+    x, y = _mul(d, G)
+    return b"\x04" + x.to_bytes(32, "big") + y.to_bytes(32, "big")

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
 const KEYS = ['GROQ_API_KEY', 'GROQ_API_KEY_2', 'GROQ_API_KEY_3', 'GROQ_MODEL', 'GROQ_VISION_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_REVIEW_MODEL',
-  'SARVAM_API_KEY', 'SARVAM_API_KEY_FALLBACK', 'SARVAM_MODEL', 'SARVAM_SPEAKER', 'SARVAM_STT_MODEL', 'PASSPORT_SECRET', 'DATA_GOV_API_KEY']
+  'SARVAM_API_KEY', 'SARVAM_API_KEY_FALLBACK', 'SARVAM_MODEL', 'SARVAM_SPEAKER', 'SARVAM_STT_MODEL', 'PASSPORT_SECRET', 'DATA_GOV_API_KEY', 'VAPID_PRIVATE_KEY', 'CRON_SECRET']
 const SECRET = /KEY|SECRET/
 const env = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/)
   .filter(l => l.includes('=') && !l.trim().startsWith('#'))

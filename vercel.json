@@ -30,6 +30,12 @@
     },
     "api/prices.py": {
       "maxDuration": 15
+    },
+    "api/push.py": {
+      "maxDuration": 60
+    },
+    "api/reports.py": {
+      "maxDuration": 10
     }
   },
   "headers": [
@@ -85,6 +91,12 @@
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/push?cron=1",
+      "schedule": "30 1 * * *"
     }
   ]
 }

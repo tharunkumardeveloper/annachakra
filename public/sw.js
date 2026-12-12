@@ -1,6 +1,6 @@
 // AnnaChakra service worker — makes the app installable and lets the shell open offline.
 // Network-first for pages (always fresh), cache-first for hashed /assets/ files. API calls are never cached.
-const CACHE = 'annachakra-v5'
+const CACHE = 'annachakra-v6'
 
 // The sample photos and their saved results are stored at install, so "Try a sample" works with no network
 self.addEventListener('install', (e) => {
@@ -49,4 +49,20 @@ self.addEventListener('notificationclick', (e) => {
     const open = list.find(c => 'focus' in c)
     return open ? open.focus() : self.clients.openWindow('/')
   }))
+})
+
+// A daily farm alert sent while the app is closed. The push carries no text; ask the server for
+// today's message (written in the farmer's language), and show it.
+self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    let msg = {}
+    try {
+      const sub = await self.registration.pushManager.getSubscription()
+      const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'msg', endpoint: sub && sub.endpoint }) })
+      msg = await r.json()
+    } catch {}
+    if (!msg.title) msg = { title: 'AnnaChakra', body: 'Open the app to see today\'s check for your crop.' }
+    await self.registration.showNotification(msg.title, { body: msg.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'farm-daily' })
+  })())
 })

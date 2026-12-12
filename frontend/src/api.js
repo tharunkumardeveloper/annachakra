@@ -13,7 +13,26 @@ const post = async (url, body, retry = 1) => {
 }
 
 // mode: 'crop' | 'produce' | 'food'
-export const scan = (image, lang, mode) => post('/api/scan', { image, lang, mode })
+// A confirmed crop disease is filed as an anonymous sighting for a ~10 km area (crop, problem, day),
+// unless the farmer turned sharing off in Settings. Only a rounded location is sent.
+const nearCtx = () => {
+  try {
+    const crop = JSON.parse(localStorage.getItem('farm') || 'null')?.crop
+    const hint = crop ? { crop_hint: crop } : {}            // My farm's crop helps the model name the right plant
+    if (JSON.parse(localStorage.getItem('shareNear') ?? 'true') === false) return { ...hint, share: false }
+    const p = JSON.parse(localStorage.getItem('place') || 'null')
+    return p?.lat != null ? { ...hint, near: { lat: +(+p.lat).toFixed(2), lon: +(+p.lon).toFixed(2) } } : hint
+  } catch { return {} }
+}
+export const scan = (image, lang, mode) => post('/api/scan', { image, lang, mode, ...(mode === 'crop' ? nearCtx() : {}) })
+
+// Disease sightings within 25 km over 14 days: { enabled, n, issues: [...], timeline: [...] }
+export const nearby = (lat, lon, crop = '') =>
+  fetch(`/api/reports?lat=${(+lat).toFixed(2)}&lon=${(+lon).toFixed(2)}&crop=${encodeURIComponent(crop)}`).then(r => r.json()).catch(() => ({ enabled: false }))
+
+// Web push: alerts that arrive while the app is closed
+export const pushInfo = () => fetch('/api/push').then(r => r.json()).catch(() => ({ enabled: false }))
+export const pushSave = (body) => post('/api/push', body)
 
 // Read a pesticide label; the verdict comes from the government lists on the server
 export const checkBottle = (image, lang, crop = '', issue = '') => post('/api/scan', { image, lang, mode: 'bottle', crop, issue })

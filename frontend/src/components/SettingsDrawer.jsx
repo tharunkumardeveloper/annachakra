@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { player } from '../speech.js'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck, Leaf } from 'lucide-react'
+import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck, Leaf, Users } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { VOICES, LANGUAGES, VOICE_PREVIEWS, TTS_SPEEDS } from '../constants.js'
 import { locate } from './WeatherCard.jsx'
@@ -14,10 +14,10 @@ import { askNotify, canNotify } from '../notify.js'
 export const toneKey = (tone) => `tone_${tone.toLowerCase().replace(/[^a-z]+/g, '_')}`
 const TABS = [['voice', Mic], ['farm', Sprout], ['limits', Gauge], ['app', Smartphone]]
 
-function Toggle({ on, onChange, icon, label }) {
+function Toggle({ on, onChange, icon, label, sub }) {
   return (
     <button className="s-row s-toggle" role="switch" aria-checked={!!on} onClick={() => onChange(!on)}>
-      <span className="s-ic">{icon}</span><span className="s-l">{label}</span>
+      <span className="s-ic">{icon}</span><span className="s-l">{label}{sub && <small className="s-sub">{sub}</small>}</span>
       <span className={`st-sw${on ? ' on' : ''}`}><i /></span>
     </button>
   )
@@ -80,6 +80,7 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
   const [farm, setFarm] = useState(() => LS.get('farm', null) || { crop: 'tomato', sown: '' })
   const [busy, setBusy] = useState(false)
   const [alerts, setAlerts] = useState(() => canNotify() && LS.get('alertsOn', false))
+  const [share, setShare] = useState(() => LS.get('shareNear', true) !== false)
   const save = (f) => { setFarm(f); LS.set('farm', f); window.dispatchEvent(new Event('farm-change')) }
   return (
     <>
@@ -104,6 +105,8 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
       </Row>
       <Toggle on={alerts} icon={<Bell size={15} />} label={t('alerts_l')}
         onChange={async (on) => { const ok = on ? await askNotify() : false; setAlerts(ok); LS.set('alertsOn', ok); window.dispatchEvent(new Event('farm-change')) }} />
+      <Toggle on={share} icon={<Users size={15} />} label={t('share_near_l')} sub={t('share_near_d')}
+        onChange={(on) => { setShare(on); LS.set('shareNear', on) }} />
       <div className="s-list">
         <div className="s-list-h"><FlaskConical size={13} /> {t('spray_log', { n: sprayLog.length })}</div>
         {sprayLog.length === 0 ? <p className="s-empty">{t('spray_none')}</p> : sprayLog.slice(0, 2).map(e => (

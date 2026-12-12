@@ -10,7 +10,7 @@ const PROBLEM = new Set(['act', 'danger', 'watch'])
 const dateLabel = (d, lang) => d.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' })
 const whenLabel = (iso, lang) => new Date(iso).toLocaleString(lang, { weekday: 'short', hour: 'numeric' })
 
-export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], prices, t, lang = 'en-IN' }) {
+export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], prices, near, t, lang = 'en-IN' }) {
   const crop = t(`cn_${farm.crop}`)
   const now = Date.now()
   const out = []
@@ -19,6 +19,11 @@ export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], pr
   // 1 · disease or pest risk from the weather, for this crop
   const r = risks?.[0]
   if (r) out.push({ id: `risk-${r.id}`, title: t('nt_risk_t', { what: t(`al_${r.id}`), crop }), body: t('nt_risk_b', { level: t(`lvl_${r.level}`) }) })
+
+  // 1b · other farms nearby found a disease on the same crop this week
+  const week = new Date(Date.now() - 6 * DAY).toISOString().slice(0, 10)
+  const nb = near?.enabled && (near.issues || []).find(g => g.crop === farm.crop && g.last >= week)
+  if (nb) out.push({ id: `near-${nb.issue}`, title: t('nt_near_t', { what: t(`dz_${nb.issue}`) !== `dz_${nb.issue}` ? t(`dz_${nb.issue}`) : nb.name }), body: t('nt_near_b', { n: nb.n, km: near.km }) })
 
   // 2 · rain is coming: do not spray
   if (w && !w.spray.ok_now && w.spray.reason_id === 'rain') out.push({ id: 'rain', title: t('nt_rain'), body: t('nt_rain_d') })

@@ -180,6 +180,7 @@ ANALYZE_SCHEMA = {
         '"why":"ONE sentence: why it happened (weather, water, spacing, seed, insects carrying it)",'
         '"steps":["2 to 4 actions for TODAY in this order: by hand, growing conditions, then the WHAT TO USE '
         'items by name"],'
+        '"step_uses":[for each step, the number of the WHAT TO USE item it is about, or 0 if it is a different action],'
         '"chemical_note":"one short sentence, numbers as digits: when the registered spray below is worth using, or null",'
         '"dont":["2 or 3 short things NOT to do for THIS problem, e.g. no insect killer for a fungus, no '
         'mixing chemicals in one tank, no spraying before rain or at midday"],'
@@ -251,7 +252,7 @@ def _reg_block(mode, scan):
         return ""
     items = _treat_items(scan)
     use = ("WHAT TO USE (Government IPM list; the app shows each with its photo and dose, so do not give "
-           f"doses): {'; '.join(i['name'] for i in items)}.\n" if items else "")
+           f"doses): {'; '.join(f'{n}. ' + i['name'] for n, i in enumerate(items, 1))}.\n" if items else "")
     if scan.get("plant_part") == "fruit":
         use += "The photo shows the FRUIT: talk about the fruits (pick and bury damaged ones), not only leaves.\n"
     return use + _reg_only(scan)
@@ -590,6 +591,12 @@ def do_analyze(mode, scan, lang, place="", farm=None):
             out[k] = "" if v in ("null", "None") else _no_greeting(v)[:220]
         out["dont"] = _strs(p.get("dont"), 3)
         out["treat"] = _treat_items(scan, lang) if scan.get("issue_type") != "healthy" and not scan.get("unconfirmed") else []
+        # Today shows the top remedy cards with photos; the numbered list keeps only the other actions.
+        # The model tags each step with the card it repeats, which works in every language.
+        tags = p.get("step_uses") if isinstance(p.get("step_uses"), list) else []
+        if out["treat"] and len(tags) == len(out["steps"]):
+            shown = min(3, len(out["treat"]))
+            out["today_steps"] = [s for s, k in zip(out["steps"], tags) if not (str(k).isdigit() and 1 <= int(k) <= shown)]
     elif mode == "produce":
         out["route_reason"] = str(p.get("route_reason") or "").strip()
         out["storage"]      = str(p.get("storage") or "").strip()

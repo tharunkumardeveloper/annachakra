@@ -1176,7 +1176,7 @@ html[data-ts="s"] .col-results > *, html[data-ts="s"] .s-pane { zoom: .92; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 
 /* Phones: the result header already has the KCC button, so the tab row keeps its room for labels */
-@media (max-width: 599px) { .pager-kcc { min-width: 42px; padding: 4px; } .pager-kcc span { display: none; } .pager-tab { font-size: 11.5px !important; } }
+@media (max-width: 599px) { .pager-kcc { min-width: 42px; padding: 4px; } .pager-kcc span { display: none; } .pager-tab { font-size: 12px !important; letter-spacing: -.01em; } }
 .la-opt:not(:has(.la-img)) { justify-content: center; min-height: 120px; }
 
 /* Edge-case result (wrong lens, a screen, a drawing): tips + lens list inside the same tab menu */
@@ -1281,4 +1281,19 @@ html[data-ts="s"] .col-results > *, html[data-ts="s"] .s-pane { zoom: .92; }
 @media (max-width: 560px) {
   .chat-title small, .fs-q, .la-cr, .la-sub, .legend-k, .lim-mid small, .rem.sm .rem-n, .s-foot, .s-item small, .s-list-h,
   .s-tabs button, .s-tag, .stg-next, .stg-steps, .tr-kind, .tr-n, .tr-src { font-size: 12px !important; }
+}
+
+/* My farm: nearby sightings with a 14-day bar timeline */
+.near-line { display: flex; align-items: center; gap: 10px; justify-content: space-between; width: 100%; }
+.spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; flex: none; }
+.spark i { display: block; width: 4px; border-radius: 2px; background: #f59e0b; }
+.s-l .s-sub { display: block; font-size: 12px; color: var(--tx3); font-weight: 500; margin-top: 2px; line-height: 1.35; }
+
+/* Narrow phones: five tab names never fit in Tamil or Malayalam. The open tab shows its full name and
+   takes the extra width; the others show their icon (their name is still read out by screen readers). */
+@media (max-width: 459px) {
+  .pager-tab { font-size: 13px !important; }
+  .pager-tab:not(.on) .pager-l { display: none; }
+  .pager-tab.on { flex: 3.4 1 0 !important; flex-direction: row !important; gap: 6px !important; }
+  .pager-tab.on .pager-l { overflow: visible; text-overflow: clip; }
 }

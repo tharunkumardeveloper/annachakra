@@ -45,6 +45,12 @@ gh repo create tharunkumardeveloper/annachakra --public --source . --remote orig
 4. Open **Environment Variables** and add every variable from step 1 (Production, Preview and Development).
 5. Click **Deploy**. The first build takes about 2 minutes, because it installs onnxruntime for the offline model.
 
+### Optional: nearby sightings and daily alerts
+These need a small free store and two secrets. Without them the app works as before: the Nearby row and the 7 am alert stay off.
+1. In the Vercel project open **Storage → Create → Upstash (Redis)**, free plan, region Mumbai (`bom1`), and connect it to the project. It adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+2. Run `python scripts/make_push_keys.py` and add the two lines it prints (`VAPID_PRIVATE_KEY`, `CRON_SECRET`) as environment variables.
+3. Redeploy. `vercel.json` already has the daily cron (`/api/push?cron=1` at 01:30 UTC = 07:00 IST). Check `https://<your-app>.vercel.app/api/push`: it should say `"enabled": true`.
+
 ## 4. Check it works
 - `https://<your-app>.vercel.app/` → the intro plays, then the camera screen.
 - `https://<your-app>.vercel.app/api/quota` → JSON showing which keys are live.

@@ -180,7 +180,7 @@ def prices(item, state="", district="", lat=None, lon=None, fetch=None):
         modal, lo, hi = _num(r.get("modal_price")), _num(r.get("min_price")), _num(r.get("max_price"))
         if not modal:
             continue
-        out.append({"market": str(r.get("market", "")).strip(), "district": r.get("district", ""), "state": r.get("state", ""),
+        out.append({"market": re.sub(r"\s*\(\s*(.*?)\s*\)", r" (\1)", str(r.get("market", ""))).strip(), "district": r.get("district", ""), "state": r.get("state", ""),
                     "variety": r.get("variety", ""), "date": r.get("arrival_date", ""),
                     "min": lo, "modal": modal, "max": hi, "near": bool(d) and d in str(r.get("district", "")).lower()})
     if not out:

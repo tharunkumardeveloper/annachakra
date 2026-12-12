@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useContext } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sprout, CalendarDays, MapPin, BellRing, BellOff, Hourglass, CheckCircle2, IndianRupee, Timer, Pencil, ScanText, X, ChevronRight,
-  Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, Recycle } from 'lucide-react'
+  Users, Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, Recycle } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { weather as apiWeather } from '../api.js'
 import { usePrices, perKg } from './MandiPrices.jsx'
 import { LS } from '../useStore.js'
 import { cropKey } from '../bodies.js'
-import { notifyOnce, canNotify, askNotify } from '../notify.js'
+import { notifyOnce, canNotify, askNotify, pushSubscribe, pushUnsubscribe } from '../notify.js'
+import { nearby as apiNearby } from '../api.js'
 import { farmAlerts, sendFarmAlerts } from '../farmAlerts.js'
 import { LangCtx } from '../i18n.js'
 import BottleCheck from './BottleCheck.jsx'
@@ -131,6 +132,16 @@ function Setup({ farm, place, onSave, onCancel }) {
   )
 }
 
+// 14 tiny bars, one per day, oldest first: is it growing or fading near me?
+function Spark({ data = [], title }) {
+  const max = Math.max(1, ...data)
+  return (
+    <span className="spark" role="img" aria-label={`${title}: ${data.join(', ')}`} title={title}>
+      {data.map((v, i) => <i key={i} style={{ height: `${Math.max(8, (v / max) * 100)}%`, opacity: v ? 1 : 0.25 }} />)}
+    </span>
+  )
+}
+
 // "My farm": the app keeps watch and says it first, so the farmer does not have to ask.
 export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   const t = useT()
@@ -145,6 +156,7 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
     const f = () => { setFarmRaw(LS.get('farm', null)); setAlerts(canNotify() && LS.get('alertsOn', false)) }
     window.addEventListener('farm-change', f); return () => window.removeEventListener('farm-change', f)
   }, [])
+  const [near, setNear] = useState(null)
   const prices = usePrices(farm ? (farm.crop === 'cucurbit' ? 'bottle gourd' : farm.crop) : '', farm ? place : null)
 
   useEffect(() => {
@@ -154,6 +166,20 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
     return () => { on = false }
   }, [farm, place?.lat, place?.lon])
 
+  // Disease sightings by other farms within 25 km (anonymous, from their confirmed scans)
+  useEffect(() => {
+    if (!farm || !place?.lat) return
+    let on = true
+    apiNearby(place.lat, place.lon, farm.crop).then(d => on && setNear(d))
+    return () => { on = false }
+  }, [farm?.crop, place?.lat, place?.lon])
+  // Alerts on: keep this phone's push subscription fresh (crop, place, language) once a day
+  useEffect(() => {
+    if (!alerts || !farm || !place?.lat) return
+    if (LS.get('pushAt', '') === new Date().toISOString().slice(0, 10) && LS.get('pushFor', '') === `${farm.crop}|${lang}`) return
+    pushSubscribe({ farm, place, t }).then(ok => ok && LS.set('pushFor', `${farm.crop}|${lang}`))
+  }, [alerts, farm?.crop, place?.lat, lang]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const st = farm ? stageOf(farm.crop, farm.sown) : null
   const mine = (w?.alerts || []).filter(a => !farm || a.crops.includes(cropKey(farm.crop) || farm.crop))
   const last = (sprayLog || []).filter(e => e.phi > 0).map(e => ({ ...e, safe: new Date(new Date(e.d).getTime() + e.phi * 864e5) }))
@@ -162,13 +188,13 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   // Phone alerts, one message per scenario (risk, rain, safe-to-pick, re-check, spray window, new stage, harvest)
   useEffect(() => {
     if (!alerts || !w || !farm) return
-    sendFarmAlerts(farmAlerts({ farm, st, w, risks: mine, sprayLog, scanLog, prices: prices.data, t, lang }))
-  }, [alerts, w, farm, prices.data]) // eslint-disable-line react-hooks/exhaustive-deps
+    sendFarmAlerts(farmAlerts({ farm, st, w, risks: mine, sprayLog, scanLog, prices: prices.data, near, t, lang }))
+  }, [alerts, w, farm, prices.data, near]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!farm || editing) return <Setup farm={farm} place={place} onSave={setFarm} onCancel={farm ? () => setEditing(false) : null} />
 
   const toggleAlerts = async () => {
-    if (alerts) { setAlerts(false); LS.set('alertsOn', false); return }
+    if (alerts) { setAlerts(false); LS.set('alertsOn', false); pushUnsubscribe(); return }
     const ok = await askNotify()
     setAlerts(ok); LS.set('alertsOn', ok)
     if (ok) notifyOnce(`on-${farm.crop}`, t('nt_on_t', { crop: t(`cn_${farm.crop}`) }), t('nt_on_b'), { ever: true })
@@ -200,7 +226,11 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
           w.spray.ok_now ? <b>{t('spray_ok')}</b> : <><b>{t('spray_wait')}</b> · {t(`wr_${w.spray.reason_id}`)}</>, w.spray.ok_now ? 'ok' : 'wait')}
         {last && row(3, <Timer size={14} />, <><b>{t('safe_pick')}</b> {last.safe.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · {last.what.split(' ')[0]}</>)}
         {prices.data?.found && row(4, <IndianRupee size={14} />, <><b>{perKg(prices.data.median)}</b> {t('mandi_typical')}{prices.data.best && <> · {t('best_at')} {prices.data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{prices.data.best.km > 4 && ` (${prices.data.best.km} km)`} {perKg(prices.data.best.modal)}</>}</>)}
-        {!w && place?.lat && row(5, <Hourglass size={14} />, <span className="muted">{t('wx_loading')}</span>)}
+        {near?.enabled && row(5, <Users size={14} />, near.issues?.length
+          ? <span className="near-line"><span><b>{t('near_t')}</b> {t(`dz_${near.issues[0].issue}`) !== `dz_${near.issues[0].issue}` ? t(`dz_${near.issues[0].issue}`) : near.issues[0].name} · {t(`cn_${near.issues[0].crop}`) !== `cn_${near.issues[0].crop}` ? t(`cn_${near.issues[0].crop}`) : near.issues[0].crop} · {t('near_n', { n: near.issues[0].n, km: Math.max(near.issues[0].km, 5) })}</span>
+              <Spark data={near.timeline} title={t('near_days', { n: near.days })} /></span>
+          : <span className="muted">{t('near_none', { km: near.km })}</span>, near.issues?.some(g => g.crop === farm.crop) ? 'al medium' : '')}
+        {!w && place?.lat && row(6, <Hourglass size={14} />, <span className="muted">{t('wx_loading')}</span>)}
       </div>
       <div className="brief-tools">
         <button className={`tool${alerts ? ' on' : ''}`} onClick={toggleAlerts}>{alerts ? <BellRing size={14} /> : <BellOff size={14} />} {t(alerts ? 'alerts_on' : 'alerts_off')}</button>
