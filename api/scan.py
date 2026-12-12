@@ -255,6 +255,7 @@ def _groq_vision(data_url, prompt):
             "Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": UA})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
+                groqkeys.note(key, r.headers)     # remember how much credit this key has left
                 out = json.loads(r.read())
             return json.loads(out["choices"][0]["message"]["content"].strip())
         except urllib.error.HTTPError as e:

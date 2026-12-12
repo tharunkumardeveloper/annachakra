@@ -484,7 +484,7 @@ function App() {
       </main>
 
       <div className="mobile-only"><BottomBar {...barProps} /></div>
-      {!showIntro && idle && <InstallCard />}
+      {!showIntro && <InstallCard idle={idle} />}
 
       <input ref={captureRef} {...inputProps} capture="environment" />
       <input ref={uploadRef}  {...inputProps} />

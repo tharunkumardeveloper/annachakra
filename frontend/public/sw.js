@@ -1,6 +1,6 @@
 // AnnaChakra service worker — makes the app installable and lets the shell open offline.
 // Network-first for pages (always fresh), cache-first for hashed /assets/ files. API calls are never cached.
-const CACHE = 'annachakra-v4'
+const CACHE = 'annachakra-v5'
 
 // The sample photos and their saved results are stored at install, so "Try a sample" works with no network
 self.addEventListener('install', (e) => {
@@ -40,4 +40,13 @@ self.addEventListener('fetch', (e) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req.mode === 'navigate' ? '/' : req, copy)) }
     return res
   }).catch(async () => (await caches.match(req.mode === 'navigate' ? '/' : req)) || Response.error()))
+})
+
+// Tapping a notification (welcome or crop alert) opens the app, or focuses it if already open.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find(c => 'focus' in c)
+    return open ? open.focus() : self.clients.openWindow('/')
+  }))
 })

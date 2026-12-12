@@ -11,6 +11,9 @@ const SECRET = /KEY|SECRET/
 const env = Object.fromEntries(fs.readFileSync('.env', 'utf8').split(/\r?\n/)
   .filter(l => l.includes('=') && !l.trim().startsWith('#'))
   .map(l => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).split(' #')[0].trim()] }))
+// every extra Groq key in .env (GROQ_API_KEY_4, _5 …), not only the first three
+for (const n of Object.keys(env).filter(n => /^GROQ_API_KEY_\d+$/.test(n)).sort((a, b) => +a.split('_').pop() - +b.split('_').pop()))
+  if (!KEYS.includes(n)) KEYS.splice(KEYS.indexOf('GROQ_MODEL'), 0, n)
 if (!env.GEMINI_REVIEW_MODEL) env.GEMINI_REVIEW_MODEL = 'gemini-3.1-flash-lite'   // must differ from GEMINI_MODEL
 
 // The CLI prints hint and banner lines on stderr; show the first line that is an actual error

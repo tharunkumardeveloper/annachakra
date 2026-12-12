@@ -10,7 +10,7 @@ const emit = () => subs.forEach(fn => fn())
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; emit() })
-  window.addEventListener('appinstalled', () => { installed = true; deferred = null; emit() })
+  window.addEventListener('appinstalled', () => { installed = true; deferred = null; emit(); window.dispatchEvent(new Event('ac-installed')) })
 }
 
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
@@ -22,9 +22,17 @@ export async function promptInstall() {
   deferred = null; emit()
   e.prompt()
   const { outcome } = await e.userChoice
-  if (outcome === 'accepted') { installed = true; emit() }
+  if (outcome === 'accepted') {
+    installed = true; emit()
+    // ask for notifications straight after the install click, while the tap still counts
+    try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission() } catch {}
+    window.dispatchEvent(new Event('ac-installed'))
+  }
   return outcome
 }
+
+export const standalone = () => typeof window !== 'undefined' && (
+  window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
 
 export function useInstall() {
   const [, force] = useState(0)

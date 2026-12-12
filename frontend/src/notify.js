@@ -20,3 +20,12 @@ export async function notifyOnce(id, title, body) {
   } catch {}
   try { new Notification(title, opts) } catch {}
 }
+
+// One welcome notification after the app is installed (once ever, not once a day).
+export async function welcome(title, body) {
+  try { if (localStorage.getItem('welcomed')) return false } catch {}
+  if (!canNotify() || Notification.permission !== 'granted') return false
+  try { localStorage.setItem('welcomed', '1') } catch {}
+  await notifyOnce('welcome', title, body)
+  return true
+}

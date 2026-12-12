@@ -315,13 +315,15 @@ def _sys_chat(mode, scan, lang_code, context="", place=""):
         "questions (max 6 words each) the user might ask next, in the same language."
     )
 
-def _post(url, body_dict, extra_hdrs, timeout=30):
+def _post(url, body_dict, extra_hdrs, timeout=30, on_headers=None):
     data = json.dumps(body_dict, ensure_ascii=False).encode()
     req  = urllib.request.Request(
         url, data=data,
         headers={"Content-Type": "application/json", "User-Agent": UA, **extra_hdrs},
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
+        if on_headers:
+            on_headers(r.headers)
         return json.loads(r.read())
 
 
@@ -349,7 +351,8 @@ def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout
     last = None
     for key in groqkeys.usable():         # every Groq key before Gemini
         try:
-            out = _post(GROQ_URL, body, {"Authorization": f"Bearer {key}"}, timeout)
+            out = _post(GROQ_URL, body, {"Authorization": f"Bearer {key}"}, timeout,
+                        on_headers=lambda h, k=key: groqkeys.note(k, h))   # remember credit left
             return out["choices"][0]["message"]["content"].strip()
         except urllib.error.HTTPError as e:
             last = e

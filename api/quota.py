@@ -59,6 +59,7 @@ def _groq_model(model, key=None):
     try:
         with urllib.request.urlopen(req, timeout=12) as r:
             h, status, err = r.headers, "active", None
+            groqkeys.note(key or GROQ_KEY, h)
     except urllib.error.HTTPError as e:
         h = e.headers
         status = "limited" if e.code == 429 else "inactive"
@@ -80,13 +81,15 @@ def check_groq():
     ks = groqkeys.keys()
     if not ks:
         return {"status": "missing", "error": "No GROQ_API_KEY set"}
-    per_key = []
+    def one(i, k):
+        models = [_groq_model(m, k) for m in dict.fromkeys([GROQ_VISION, GROQ_MODEL])]
+        st = "inactive" if any(m["status"] == "inactive" for m in models) else \
+             "limited" if any(m["status"] == "limited" for m in models) else "active"
+        return {"label": "Primary" if i == 0 else f"Fallback {i}", "status": st, "models": models}
     try:
-        for i, k in enumerate(ks):
-            models = [_groq_model(m, k) for m in dict.fromkeys([GROQ_VISION, GROQ_MODEL])]
-            st = "inactive" if any(m["status"] == "inactive" for m in models) else \
-                 "limited" if any(m["status"] == "limited" for m in models) else "active"
-            per_key.append({"label": "Primary" if i == 0 else f"Fallback {i}", "status": st, "models": models})
+        from concurrent.futures import ThreadPoolExecutor   # all keys at once, so Settings stays quick
+        with ThreadPoolExecutor(max_workers=min(8, len(ks))) as ex:
+            per_key = list(ex.map(lambda ik: one(*ik), enumerate(ks)))
     except Exception as e:
         return {"status": "unknown", "error": f"Could not reach Groq ({type(e).__name__})"}
     # the app is fine while any key works; show the models of the key it will actually use
