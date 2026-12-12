@@ -9,16 +9,17 @@ export async function askNotify() {
   try { return (await Notification.requestPermission()) === 'granted' } catch { return false }
 }
 
-export async function notifyOnce(id, title, body) {
-  if (!canNotify() || Notification.permission !== 'granted') return
-  const key = `nt-${id}-${new Date().toISOString().slice(0, 10)}`
-  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1') } catch {}
+// Returns true if it was shown now. { ever: true } shows it once ever instead of once a day.
+export async function notifyOnce(id, title, body, { ever = false } = {}) {
+  if (!canNotify() || Notification.permission !== 'granted') return false
+  const key = ever ? `nt-${id}` : `nt-${id}-${new Date().toISOString().slice(0, 10)}`
+  try { if (localStorage.getItem(key)) return false; localStorage.setItem(key, '1') } catch {}
   const opts = { body, icon: '/icon-192.png', badge: '/icon-192.png', tag: id }
   try {
     const reg = await navigator.serviceWorker?.getRegistration()
-    if (reg) return reg.showNotification(title, opts)
+    if (reg) { await reg.showNotification(title, opts); return true }
   } catch {}
-  try { new Notification(title, opts) } catch {}
+  try { new Notification(title, opts); return true } catch { return false }
 }
 
 // One welcome notification after the app is installed (once ever, not once a day).

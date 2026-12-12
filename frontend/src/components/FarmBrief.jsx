@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useContext } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Sprout, CalendarDays, MapPin, BellRing, BellOff, Hourglass, CheckCircle2, IndianRupee, Timer, Pencil, ScanText, X, ChevronRight } from 'lucide-react'
+import { Sprout, CalendarDays, MapPin, BellRing, BellOff, Hourglass, CheckCircle2, IndianRupee, Timer, Pencil, ScanText, X, ChevronRight,
+  Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, Recycle } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { weather as apiWeather } from '../api.js'
 import { usePrices, perKg } from './MandiPrices.jsx'
 import { LS } from '../useStore.js'
 import { cropKey } from '../bodies.js'
 import { notifyOnce, canNotify, askNotify } from '../notify.js'
+import { farmAlerts, sendFarmAlerts } from '../farmAlerts.js'
+import { LangCtx } from '../i18n.js'
 import BottleCheck from './BottleCheck.jsx'
 
 export const FARM_CROPS = ['tomato', 'potato', 'brinjal', 'chilli', 'okra', 'onion', 'cabbage', 'cauliflower', 'cucurbit', 'rice', 'wheat', 'maize',
@@ -26,37 +29,112 @@ const WATCH = {
   cotton: { veg: 'w_sucking', flower: 'w_pbw', fruit: 'w_pbw' },
   maize: { veg: 'w_faw', flower: 'w_faw', fruit: 'w_cob' },
 }
+// Each crop gets its own line icon and colour, so the picker reads at a glance
+export const CROP_LOOK = {
+  tomato: [Cherry, '#ef4444'], potato: [Nut, '#d97706'], brinjal: [Vegan, '#a855f7'], chilli: [Flame, '#f97316'], okra: [Leaf, '#84cc16'],
+  onion: [Sprout, '#f472b6'], cabbage: [Salad, '#4ade80'], cauliflower: [Flower2, '#e5e7eb'], cucurbit: [Citrus, '#22c55e'], rice: [Wheat, '#eab308'],
+  wheat: [Wheat, '#f59e0b'], maize: [Popcorn, '#facc15'], cotton: [Cloud, '#cbd5e1'], groundnut: [Nut, '#b45309'], soybean: [Bean, '#a3e635'],
+  banana: [Banana, '#fde047'], mango: [Apple, '#fb923c'], grape: [Grape, '#c084fc'], sugarcane: [Shrub, '#22c55e'],
+}
+export const CropIcon = ({ crop, size = 18 }) => { const [I, c] = CROP_LOOK[crop] || [Sprout, '#22c55e']; return <I size={size} color={c} strokeWidth={1.9} /> }
+const STAGES = [['seed', 0], ['veg', 0.15], ['flower', 0.4], ['fruit', 0.55], ['harvest', 0.9]]
+export const FARM_TYPES = ['organic', 'natural', 'chemical']
+export const WATER = ['irrigated', 'rainfed']
+
 export function stageOf(crop, sown) {
   if (!sown || PERENNIAL.has(crop)) return null
   const day = Math.max(0, Math.floor((Date.now() - new Date(sown).getTime()) / 864e5)) + 1
   const D = DAYS[crop] || 120, f = day / D
   const id = f < 0.15 ? 'seed' : f < 0.4 ? 'veg' : f < 0.55 ? 'flower' : f < 0.9 ? 'fruit' : 'harvest'
-  return { day, id, watch: WATCH[crop]?.[id] }
+  const ni = STAGES.findIndex(([k]) => k === id) + 1
+  const next = STAGES[ni] ? { id: STAGES[ni][0], inDays: Math.max(1, Math.round(STAGES[ni][1] * D - day)) } : null
+  return { day, id, watch: WATCH[crop]?.[id], pct: Math.min(100, Math.round(f * 100)), next, total: D }
 }
 
+function Seg({ value, options, onChange, label }) {
+  return (
+    <div className="fs-seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, icon, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>
+          {icon}<span>{text}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// Set up "My farm": what is grown, when it went in, and how it is farmed. One card, no scrolling on a PC;
+// on a phone the crop row scrolls sideways.
 function Setup({ farm, place, onSave, onCancel }) {
   const t = useT()
   const [crop, setCrop] = useState(farm?.crop || 'tomato')
   const [sown, setSown] = useState(farm?.sown || new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10))
+  const [type, setType] = useState(farm?.type || 'chemical')
+  const [water, setWater] = useState(farm?.water || 'irrigated')
+  const ago = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10)
+  const QUICK = [[3, 'fs_week'], [14, 'fs_2w'], [30, 'fs_1m'], [60, 'fs_2m'], [90, 'fs_3m']]
+  const tree = PERENNIAL.has(crop)
+  const st = tree ? null : stageOf(crop, sown)
   return (
-    <motion.div className="card brief brief-setup" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-      <div className="brief-top"><Sprout size={16} /> <b>{t('farm_setup')}</b>
-        {onCancel && <button className="panel-x" onClick={onCancel} aria-label={t('close')}><X size={14} /></button>}</div>
-      <div className="setup-grid">
-        <label><span>{t('farm_crop')}</span>
-          <select value={crop} onChange={e => setCrop(e.target.value)}>{FARM_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}</select></label>
-        {!PERENNIAL.has(crop) && <label><span>{t('farm_sown')}</span><input type="date" value={sown} max={new Date().toISOString().slice(0, 10)} onChange={e => setSown(e.target.value)} /></label>}
+    <motion.div className="card brief fs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="fs-head">
+        <span className="fs-badge"><Sprout size={18} /></span>
+        <span className="fs-title"><b>{t('farm_setup')}</b><small>{t('fs_sub')}</small></span>
+        {onCancel && <button className="panel-x" onClick={onCancel} aria-label={t('close')}><X size={14} /></button>}
       </div>
-      <p className="brief-place"><MapPin size={12} /> {place?.name || t('farm_locating')}</p>
-      <button className="btn btn-primary btn-sm" style={{ width: '100%', marginTop: 8 }} onClick={() => onSave({ crop, sown: PERENNIAL.has(crop) ? '' : sown })}>{t('farm_save')}</button>
-      <p className="fine" style={{ marginTop: 6 }}>{t('farm_private')}</p>
+
+      <div className="fs-q">{t('fs_q_crop')}</div>
+      <div className="fs-crops" role="radiogroup" aria-label={t('farm_crop')}>
+        {FARM_CROPS.map(c => (
+          <button key={c} type="button" role="radio" aria-checked={crop === c} className={`fs-crop${crop === c ? ' on' : ''}`}
+            style={{ '--cc': (CROP_LOOK[c] || [])[1] }} onClick={() => setCrop(c)}>
+            <span className="fs-ci"><CropIcon crop={c} size={17} /></span><span>{t(`cn_${c}`)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="fs-q">{tree ? t('fs_tree') : t('fs_q_sown')}</div>
+      {!tree && (
+        <div className="fs-when">
+          <div className="fs-quick">
+            {QUICK.map(([d, k]) => <button key={k} type="button" className={sown === ago(d) ? 'on' : ''} onClick={() => setSown(ago(d))}>{t(k)}</button>)}
+          </div>
+          <label className="fs-date"><CalendarDays size={14} /><input type="date" value={sown} max={new Date().toISOString().slice(0, 10)} onChange={e => setSown(e.target.value)} aria-label={t('farm_sown')} /></label>
+        </div>
+      )}
+      {st && (
+        <p className="fs-preview">
+          <b>{t('day_n', { n: st.day })} · {t(`stg_${st.id}`)}</b>
+          {st.next && <> · {t('fs_next', { stage: t(`stg_${st.next.id}`), n: st.next.inDays })}</>}
+        </p>
+      )}
+
+      <div className="fs-two">
+        <div>
+          <div className="fs-q">{t('fs_q_type')}</div>
+          <Seg value={type} onChange={setType} label={t('fs_q_type')} options={[
+            ['organic', <Leaf size={14} />, t('ft_organic')], ['natural', <Recycle size={14} />, t('ft_natural')], ['chemical', <FlaskConical size={14} />, t('ft_chemical')]]} />
+        </div>
+        <div>
+          <div className="fs-q">{t('fs_q_water')}</div>
+          <Seg value={water} onChange={setWater} label={t('fs_q_water')} options={[
+            ['irrigated', <Droplets size={14} />, t('fw_irrigated')], ['rainfed', <CloudRain size={14} />, t('fw_rainfed')]]} />
+        </div>
+      </div>
+
+      <div className="fs-foot">
+        <span className="brief-place"><MapPin size={12} /> {place?.name || t('farm_locating')}</span>
+        <button className="btn btn-primary btn-sm" onClick={() => onSave({ crop, sown: tree ? '' : sown, type, water })}>{t('farm_save')}</button>
+      </div>
+      <p className="fine">{t('farm_private')}</p>
     </motion.div>
   )
 }
 
 // "My farm": the app keeps watch and says it first, so the farmer does not have to ask.
-export default function FarmBrief({ place, sprayLog }) {
+export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   const t = useT()
+  const lang = useContext(LangCtx)
   const [farm, setFarmRaw] = useState(() => LS.get('farm', null))
   const [editing, setEditing] = useState(false)
   const [w, setW] = useState(null)
@@ -81,13 +159,11 @@ export default function FarmBrief({ place, sprayLog }) {
   const last = (sprayLog || []).filter(e => e.phi > 0).map(e => ({ ...e, safe: new Date(new Date(e.d).getTime() + e.phi * 864e5) }))
     .filter(e => e.safe > Date.now()).sort((a, b) => b.safe - a.safe)[0]
 
-  // A daily heads-up on the phone: the worst alert for this crop, or the spray window
+  // Phone alerts, one message per scenario (risk, rain, safe-to-pick, re-check, spray window, new stage, harvest)
   useEffect(() => {
     if (!alerts || !w || !farm) return
-    const a = mine[0]
-    if (a) notifyOnce(`al-${a.id}`, t(`al_${a.id}`), `${t(`lvl_${a.level}`)} · ${t('al_next48')}. ${t('nt_check')}`)
-    else if (!w.spray.ok_now && w.spray.reason_id === 'rain') notifyOnce('rain', t('nt_rain'), t('nt_rain_d'))
-  }, [alerts, w, farm]) // eslint-disable-line react-hooks/exhaustive-deps
+    sendFarmAlerts(farmAlerts({ farm, st, w, risks: mine, sprayLog, scanLog, prices: prices.data, t, lang }))
+  }, [alerts, w, farm, prices.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!farm || editing) return <Setup farm={farm} place={place} onSave={setFarm} onCancel={farm ? () => setEditing(false) : null} />
 
@@ -95,6 +171,7 @@ export default function FarmBrief({ place, sprayLog }) {
     if (alerts) { setAlerts(false); LS.set('alertsOn', false); return }
     const ok = await askNotify()
     setAlerts(ok); LS.set('alertsOn', ok)
+    if (ok) notifyOnce(`on-${farm.crop}`, t('nt_on_t', { crop: t(`cn_${farm.crop}`) }), t('nt_on_b'), { ever: true })
   }
   const row = (i, icon, body, cls = '') => (
     <motion.div className={`brief-row ${cls}`} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.08 * i }}>{icon}<span>{body}</span></motion.div>
@@ -102,10 +179,20 @@ export default function FarmBrief({ place, sprayLog }) {
   return (
     <motion.div className="card brief" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
       <div className="brief-top">
-        <Sprout size={16} /> <b>{t(`cn_${farm.crop}`)}</b>
-        {st && <span className="brief-stage">{t('day_n', { n: st.day })} · {t(`stg_${st.id}`)}</span>}
+        <span className="fs-ci big" style={{ '--cc': (CROP_LOOK[farm.crop] || [])[1] }}><CropIcon crop={farm.crop} size={18} /></span>
+        <span className="brief-name"><b>{t(`cn_${farm.crop}`)}</b>
+          <small>{[st && t('day_n', { n: st.day }), farm.type && t(`ft_${farm.type}`), farm.water && t(`fw_${farm.water}`)].filter(Boolean).join(' · ')}</small></span>
         <button className="panel-x" onClick={() => setEditing(true)} aria-label={t('farm_edit')}><Pencil size={13} /></button>
       </div>
+      {st && (
+        <div className="stg-line" aria-label={`${t(`stg_${st.id}`)} ${st.pct}%`}>
+          <div className="stg-bar"><motion.i initial={{ width: 0 }} animate={{ width: `${st.pct}%` }} transition={{ duration: .9, ease: [0.22, 1, 0.36, 1] }} /></div>
+          <div className="stg-steps">
+            {STAGES.map(([k]) => <span key={k} className={k === st.id ? 'on' : ''}>{t(`stg_${k}`)}</span>)}
+          </div>
+          {st.next && <small className="stg-next">{t('fs_next', { stage: t(`stg_${st.next.id}`), n: st.next.inDays })}</small>}
+        </div>
+      )}
       <div className="brief-rows">
         {st?.watch && row(0, <CalendarDays size={14} />, <><b>{t('watch_l')}</b> {t(st.watch)}</>)}
         {mine.slice(0, 1).map(a => row(1, <BellRing size={14} />, <><b>{t(`al_${a.id}`)}</b> · {t(`lvl_${a.level}`)} · {t('al_next48')}</>, `al ${a.level}`))}

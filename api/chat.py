@@ -259,13 +259,33 @@ def _names_line(scan, lang_code, lang_name):
             "problem; never name a different crop.\n\n") if names else ""
 
 
-def _sys_analyze(mode, scan, lang_code, place=""):
+FARM_NOTE = {
+    "organic": "This farmer farms ORGANICALLY: give only organic and bio options (neem, Trichoderma, Pseudomonas, "
+               "Beauveria, traps, cultural steps). Do not recommend a synthetic chemical; if nothing organic can work, "
+               "say so and tell them to call the KVK.",
+    "natural": "This farmer follows NATURAL farming (zero budget, no bought inputs): prefer home-made options "
+               "(neem kashayam, jeevamrutham, buttermilk spray, traps, cultural steps). Do not recommend a synthetic chemical.",
+    "chemical": "",
+}
+
+
+def _farm_note(mode, farm):
+    if mode != "crop" or not isinstance(farm, dict):
+        return ""
+    note = FARM_NOTE.get(str(farm.get("type") or ""), "")
+    if farm.get("water") == "rainfed":
+        note += (" " if note else "") + "The field is RAIN-FED: no irrigation steps that need a pump or canal."
+    return note + "\n" if note else ""
+
+
+def _sys_analyze(mode, scan, lang_code, place="", farm=None):
     lang_name, style_note = LANG_STYLE.get(lang_code, LANG_STYLE["en-IN"])
     where = f" The user is near {place}." if place else ""
     return (
         f"You are {ROLE[mode]} inside AnnaChakra, an app that keeps food in a loop from seed to plate "
         f"to soil.{where}\n"
-        f"What the camera found: {_scan_facts(mode, scan)}\n\n"
+        f"What the camera found: {_scan_facts(mode, scan)}\n"
+        f"{_farm_note(mode, farm)}\n"
         f"{_reg_block(mode, scan)}"
         f"{_names_line(scan, lang_code, lang_name)}"
         f"LANGUAGE: {style_note}\n\n{VOICE_RULES}\n"
@@ -288,12 +308,13 @@ CHAT_SCOPE = {
 }
 
 
-def _sys_chat(mode, scan, lang_code, context="", place=""):
+def _sys_chat(mode, scan, lang_code, context="", place="", farm=None):
     lang_name, style_note = LANG_STYLE.get(lang_code, LANG_STYLE["en-IN"])
     return (
         f"You are the friendly follow-up helper inside AnnaChakra, speaking as {ROLE[mode]}.\n"
         + (f"The user is near {place}, India. Adapt to that state's crops, the current season (kharif, rabi or zaid), local mandis and state schemes.\n" if place else "Do not assume any one state; give advice that works across India.\n")
         + f"What the camera found: {_scan_facts(mode, scan)}\n"
+        + _farm_note(mode, farm)
         + (f"What the app already told them: {context}\n" if context else "")
         + "Answer their LATEST question:\n"
         "- 2 or 3 short sentences, practical and specific. For a yes or no question, start with yes or no.\n"
@@ -503,8 +524,8 @@ def _strs(v, n):
     return [str(x).strip() for x in v if str(x).strip()][:n] if isinstance(v, list) else []
 
 
-def do_analyze(mode, scan, lang, place=""):
-    sys_text  = _sys_analyze(mode, scan, lang, str(place)[:60])
+def do_analyze(mode, scan, lang, place="", farm=None):
+    sys_text  = _sys_analyze(mode, scan, lang, str(place)[:60], farm)
     msgs      = [{"role": "user", "content": "Give the advice now."}]
     budget = (2000 if lang.startswith("en") else 3200) if mode == "crop" else (1500 if lang.startswith("en") else 2400)
 
@@ -542,6 +563,8 @@ def do_analyze(mode, scan, lang, place=""):
         out["chemical"] = ({**opts[0], "note": "" if note in ("null", "None") else note, "alternatives": opts[1:]}
                            if opts and serious else None)
         out["chemical_gap"] = bool(serious and not opts and scan.get("issue_type") not in ("healthy", "nutrient", "water"))
+        if isinstance(farm, dict) and farm.get("type") in ("organic", "natural"):
+            out["chemical"], out["chemical_gap"] = None, False   # organic and natural farms: no synthetic sprays
         out["prevention"] = _strs(p.get("prevention"), 3)
         for k in ("check_first", "act_or_watch", "why", "call_if", "recheck"):
             v = str(p.get(k) or "").strip()
@@ -558,8 +581,8 @@ def do_analyze(mode, scan, lang, place=""):
     return out
 
 
-def do_chat(mode, scan, lang, messages, context="", place=""):
-    sys_text = _sys_chat(mode, scan, lang, str(context)[:900], str(place)[:60])
+def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
+    sys_text = _sys_chat(mode, scan, lang, str(context)[:900], str(place)[:60], farm)
     history  = [{"role": m["role"], "content": str(m["content"])[:500]}
                 for m in messages
                 if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")]
@@ -605,16 +628,17 @@ class handler(BaseHTTPRequestHandler):
             scan = d.get("scan") if isinstance(d.get("scan"), dict) else None
             lang = str(d.get("lang") or "en-IN")
             place = str(d.get("place") or "")
+            farm = d.get("farm") if isinstance(d.get("farm"), dict) else None
             if not scan:
                 return self._send(400, {"error": "No scan result provided."})
             if not groqkeys.keys() and not GEMINI_KEY:
                 return self._send(503, {"error": "No LLM API keys set.", "disabled": True})
 
             if d.get("type") == "chat":
-                result = do_chat(mode, scan, lang, d.get("messages", []), d.get("context", ""), place)
+                result = do_chat(mode, scan, lang, d.get("messages", []), d.get("context", ""), place, farm)
             else:
                 try:
-                    result = do_analyze(mode, scan, lang, place)
+                    result = do_analyze(mode, scan, lang, place, farm)
                 except (json.JSONDecodeError, KeyError):
                     result = do_chat(mode, scan, lang, [])
                     result = {"type": "analyze", "mode": mode, "summary": result["text"], "steps": [],

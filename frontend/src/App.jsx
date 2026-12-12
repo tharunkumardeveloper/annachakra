@@ -473,7 +473,7 @@ function App() {
 
           {(idle || store.phase === 'loaded') && !store.anaData && (
             <>
-              {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} />}
+              {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}
               {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
               <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} />

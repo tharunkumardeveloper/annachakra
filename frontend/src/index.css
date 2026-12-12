@@ -405,7 +405,7 @@ select { appearance: none; -webkit-appearance: none; }
   padding: 11px 13px; font-size: 16px; color: var(--tx); outline: none; transition: border-color .2s; }
 .chat-composer input:focus { border-color: var(--ac); }
 .chat-composer button { width: 46px; height: 46px; border-radius: 12px; flex: none; display: grid; place-items: center; color: #fff;
-  background: linear-gradient(135deg, var(--ac), var(--acl)); box-shadow: 0 4px 14px var(--acg); transition: opacity .15s, transform .1s; }
+  background: var(--ac); box-shadow: none; transition: opacity .15s, transform .1s; }
 .chat-composer button:disabled { opacity: .4; box-shadow: none; }
 .chat-composer button:active:not(:disabled) { transform: scale(.92); }
 
@@ -1213,3 +1213,66 @@ html[data-ts="s"] .col-results > *, html[data-ts="s"] .s-pane { zoom: .92; }
 .rem.sm { margin: 6px 0 0; padding: 6px; max-width: 320px; }
 .rem.sm .rem-n { font-size: 11.5px; }
 .rem.sm .rem-k { display: none; }
+
+/* Voice button in the chat: a flat, outlined mic (no gradient, no glow); red and pulsing while recording */
+.chat-composer button.mic { background: var(--s3) !important; border: 1.5px solid var(--ln2) !important; color: var(--tx) !important; box-shadow: none !important; }
+.chat-composer button.mic:hover:not(:disabled) { border-color: var(--ac) !important; color: var(--ac) !important; }
+.chat-composer button.mic.rec { background: rgba(239, 68, 68, .14) !important; border-color: #ef4444 !important; color: #fca5a5 !important; animation: pulse 1.2s infinite; }
+
+/* My farm: setup card with a visual crop picker, quick sowing dates and farming type */
+.fs { gap: 6px; }
+.fs-head { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+.fs-badge { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: rgba(34,197,94,.12); color: #22c55e; }
+.fs-title { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.fs-title b { font-size: 15px; } .fs-title small { font-size: 12px; color: var(--tx3); }
+.fs-q { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--tx3); margin-top: 6px; }
+.fs-crops { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.fs-crop { display: flex; align-items: center; gap: 7px; padding: 6px 8px; min-height: 38px; border-radius: 10px; background: var(--s3); border: 1.5px solid var(--ln2);
+  color: var(--tx2); font-size: 12.5px; font-weight: 600; text-align: left; transition: border-color .15s, background .15s; }
+.fs-crop span:last-child { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+.fs-crop.on { border-color: var(--cc, #22c55e); color: var(--tx); background: color-mix(in srgb, var(--cc, #22c55e) 12%, var(--s3)); }
+.fs-ci { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--cc, #22c55e) 14%, transparent); }
+.fs-crop:not(.on) .fs-ci { background: rgba(255,255,255,.04); }
+.fs-ci.big { width: 34px; height: 34px; border-radius: 10px; }
+.fs-when { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; }
+.fs-quick { display: flex; gap: 5px; flex-wrap: wrap; flex: 1 1 auto; }
+.fs-quick button { padding: 6px 10px; min-height: 34px; border-radius: 99px; background: var(--s3); border: 1.5px solid var(--ln2); color: var(--tx2); font-size: 12.5px; font-weight: 600; }
+.fs-quick button.on { border-color: #22c55e; color: #22c55e; background: rgba(34,197,94,.1); }
+.fs-date { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 99px; background: var(--s3); border: 1.5px solid var(--ln2); color: var(--tx3); min-height: 34px; }
+.fs-date input { background: none; border: 0; color: var(--tx); font: inherit; font-size: 12.5px; color-scheme: dark; outline: none; min-width: 0; }
+.fs-preview { margin: 2px 0 0; font-size: 12.5px; color: var(--tx3); } .fs-preview b { color: #22c55e; font-weight: 700; }
+.fs-two { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; }
+.fs-seg { display: flex; padding: 3px; gap: 3px; border-radius: 12px; background: var(--s3); border: 1px solid var(--ln2); }
+.fs-seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 4px 6px; border-radius: 9px;
+  font-size: 12.5px; font-weight: 600; color: var(--tx3); white-space: nowrap; }
+.fs-seg button.on { background: var(--s1, #0c1410); color: var(--tx); box-shadow: 0 0 0 1px rgba(34,197,94,.45); }
+.fs-seg button.on svg { color: #22c55e; }
+.fs-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.fs-foot .btn { min-width: 140px; }
+.fs .fine { margin: 2px 0 0; }
+
+/* My farm: header and crop-stage timeline */
+.brief-name { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.brief-name b { font-size: 15px; } .brief-name small { font-size: 12px; color: var(--tx3); font-weight: 600; }
+.stg-line { display: flex; flex-direction: column; gap: 5px; }
+.stg-bar { height: 6px; border-radius: 99px; background: var(--s3); overflow: hidden; }
+.stg-bar i { display: block; height: 100%; border-radius: 99px; background: #22c55e; }
+.stg-steps { display: grid; grid-template-columns: repeat(5, 1fr); font-size: 10.5px; color: var(--tx3); font-weight: 600; }
+.stg-steps span { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stg-steps span:first-child { text-align: left; } .stg-steps span:last-child { text-align: right; }
+.stg-steps span.on { color: #22c55e; }
+.stg-next { font-size: 11.5px; color: var(--tx3); }
+
+@media (max-width: 560px) {
+  .fs-crops { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; margin: 0 -2px; scrollbar-width: none; }
+  .fs-crops::-webkit-scrollbar { display: none; }
+  .fs-crop { flex: none; scroll-snap-align: start; }
+  .fs-crop span:last-child { white-space: nowrap; }
+  .fs-when, .fs-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .fs-when::-webkit-scrollbar, .fs-quick::-webkit-scrollbar { display: none; }
+  .fs-quick { overflow: visible; flex: none; }
+  .fs-quick button, .fs-date { flex: none; white-space: nowrap; }
+  .fs-two { grid-template-columns: 1fr; gap: 0; }
+  .fs-foot { flex-direction: column-reverse; align-items: stretch; }
+  .fs-foot .btn { width: 100%; }
+}

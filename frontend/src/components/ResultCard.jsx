@@ -18,6 +18,8 @@ import { PanelBoundary } from './ErrorBoundary.jsx'
 import { TreatList, BottleOption, RemedyStrip } from './TreatPanel.jsx'
 import FieldWalk from './FieldWalk.jsx'
 import LookAlike from './LookAlike.jsx'
+import { waText } from '../share.js'
+import { LS } from '../useStore.js'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const KCC = 'tel:18001801551'
@@ -254,14 +256,6 @@ function LoopCard({ onCrop }) {
   )
 }
 
-// Plain-text summary for WhatsApp — the channel farmers already use with family, dealers and buyers
-function shareText(cls, ana, lang) {
-  const head = cls.mode === 'crop' ? `🌱 ${cls.crop}: ${localName(cls, lang)}` : cls.mode === 'produce' ? `🧺 ${localName(cls, lang, 'item')}: ${cls.grade}` : `🍲 ${localName(cls, lang, 'item')}`
-  const steps = (ana.steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n')
-  const chem = ana.chemical ? `\n🧪 ${ana.chemical.name}${ana.chemical.per_litre ? ` ${range(ana.chemical.per_litre[0], ana.chemical.per_litre[1], ana.chemical.unit)}/L` : ''}${ana.chemical.phi_days != null ? ` · ${ana.chemical.phi_days} d` : ''}` : ''
-  return `${head}\n${ana.summary || ''}\n\n${steps}${chem}\n\n— AnnaChakra (${location.origin})`
-}
-
 // ── Shared shell ─────────────────────────────────────────────────────────────
 // Wide screens show "Today" + chat in the middle column and tab the rest on the right;
 // everything narrower gets one swipeable pager with four tabs, so no screen needs a long scroll.
@@ -305,10 +299,13 @@ export function Pager({ panels, tab, setTab, kcc }) {
   )
 }
 
-export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake }) {
+export default function ResultCard({ ana: rawAna, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const wide = useWide()
+  // Organic and natural farms (My farm) never see a synthetic spray, even in the ready-made sample advice
+  const noChem = cls.mode === 'crop' && ['organic', 'natural'].includes(LS.get('farm', null)?.type)
+  const ana = noChem && rawAna ? { ...rawAna, chemical: null, chemical_gap: false } : rawAna
   const [tab, setTab] = useState('today')
   useEffect(() => { setTab(wide ? '' : 'today') }, [ana, wide])
   if (!ana || !cls) return null
@@ -372,7 +369,7 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
           )}
         </span>
         <a className="btn btn-ghost btn-sm wa" style={{ flex: 1 }} target="_blank" rel="noreferrer"
-           href={`https://wa.me/?text=${encodeURIComponent(shareText(cls, ana, lang))}`}>
+           href={`https://wa.me/?text=${encodeURIComponent(waText({ cls, ana, lang, t, place }))}`}>
           <Share2 size={15} /> {t('share_whatsapp')}
         </a>
       </div>

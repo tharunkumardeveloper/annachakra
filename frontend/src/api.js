@@ -26,12 +26,15 @@ const slim = (s) => {
   return rest
 }
 
+// How the farmer farms (My farm), so advice fits: organic farmers get no chemical sprays
+const farmCtx = () => { try { const f = JSON.parse(localStorage.getItem('farm') || 'null'); return f ? { type: f.type || '', water: f.water || '' } : null } catch { return null } }
+
 export const analyze = (mode, scanResult, lang, place = '') =>
-  post('/api/chat', { type: 'analyze', mode, scan: slim(scanResult), lang, place })
+  post('/api/chat', { type: 'analyze', mode, scan: slim(scanResult), lang, place, farm: farmCtx() })
 
 // context = what the app already told the user (so answers stay consistent)
 export const chat = (mode, scanResult, lang, messages, context = '', place = '') =>
-  post('/api/chat', { type: 'chat', mode, scan: slim(scanResult), lang, messages, context, place })
+  post('/api/chat', { type: 'chat', mode, scan: slim(scanResult), lang, messages, context, place, farm: farmCtx() })
 
 export const weather = async (lat, lon) => {
   const r = await fetch(`/api/weather?lat=${lat}&lon=${lon}`)

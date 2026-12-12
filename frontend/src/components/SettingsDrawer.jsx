@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import { player } from '../speech.js'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck } from 'lucide-react'
+import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck, Leaf } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { VOICES, LANGUAGES, VOICE_PREVIEWS, TTS_SPEEDS } from '../constants.js'
 import { locate } from './WeatherCard.jsx'
 import LimitsPanel from './LimitsPanel.jsx'
 import { useInstall } from '../install.js'
 import { LS } from '../useStore.js'
-import { FARM_CROPS } from './FarmBrief.jsx'
+import { FARM_CROPS, FARM_TYPES, WATER } from './FarmBrief.jsx'
 import { askNotify, canNotify } from '../notify.js'
 
 export const toneKey = (tone) => `tone_${tone.toLowerCase().replace(/[^a-z]+/g, '_')}`
@@ -93,6 +93,14 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
           {FARM_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}
         </select>
         <input className="s-date" type="date" value={farm.sown || ''} max={new Date().toISOString().slice(0, 10)} onChange={e => save({ ...farm, sown: e.target.value })} aria-label={t('farm_sown')} />
+      </Row>
+      <Row icon={<Leaf size={15} />} label={t('fs_q_type')}>
+        <select className="s-select" value={farm.type || 'chemical'} onChange={e => save({ ...farm, type: e.target.value })}>
+          {FARM_TYPES.map(v => <option key={v} value={v}>{t(`ft_${v}`)}</option>)}
+        </select>
+        <select className="s-select" value={farm.water || 'irrigated'} onChange={e => save({ ...farm, water: e.target.value })} aria-label={t('fs_q_water')}>
+          {WATER.map(v => <option key={v} value={v}>{t(`fw_${v}`)}</option>)}
+        </select>
       </Row>
       <Toggle on={alerts} icon={<Bell size={15} />} label={t('alerts_l')}
         onChange={async (on) => { const ok = on ? await askNotify() : false; setAlerts(ok); LS.set('alertsOn', ok); window.dispatchEvent(new Event('farm-change')) }} />
