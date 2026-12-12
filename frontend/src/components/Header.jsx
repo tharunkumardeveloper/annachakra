@@ -27,7 +27,7 @@ export default function Header({ lang, onLangChange, onSettingsOpen, logoReady =
         </span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span>
-          <span className="desktop-only" style={{ fontSize: 11, color: 'var(--tx3)', fontWeight: 500, lineHeight: 1 }}>
+          <span className="desktop-only" style={{ fontSize: 12, color: 'var(--tx3)', fontWeight: 500, lineHeight: 1 }}>
             Crop doctor · Farm passport · Food saver
           </span>
         </div>

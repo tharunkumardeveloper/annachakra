@@ -168,7 +168,9 @@ ANALYZE_SCHEMA = {
         '"value_ideas":["2 or 3 ways to earn from lower-grade pieces: pickle, puree, dried chips, sell '
         'to hotels or juice shops"],'
         '"follow_ups":["3 short questions (max 6 words) the farmer might ask next"],'
-        '"speech":"The advice as ONE natural spoken paragraph. Do not say Step 1."}'
+        '"speech":"The advice as ONE natural spoken paragraph. Do not say Step 1."}\n'
+        "Never tell them to wash or rinse produce before crating or storing it: wet produce rots faster. "
+        "Say wipe or brush off dirt, and only wash just before sale if it is dried fully in shade."
     ),
     "food": (
         '{"summary":"One warm sentence: is it safe and how long it lasts",'
@@ -179,6 +181,8 @@ ANALYZE_SCHEMA = {
         '"hazard_note":"short warning if it may be unsafe (mould, sour smell, rice left out) or null",'
         '"follow_ups":["3 short questions (max 6 words) the user might ask next"],'
         '"speech":"The advice as ONE natural spoken paragraph. Do not say Step 1."}\n'
+        "Never tell anyone to taste or sniff-test food to decide if it is safe: germs that make people ill "
+        "often have no taste or smell. Follow the FSSAI facts given; when unsure, say do not eat it.\n"
         "If unsafe, never suggest eating it: say how to compost it (or discard it if it is mouldy "
         "meat, dairy or oily food) and how to avoid this next time."
     ),
@@ -240,7 +244,11 @@ def _sys_chat(mode, scan, lang_code, context="", place=""):
         + "Answer their LATEST question:\n"
         "- 2 or 3 short sentences, practical and specific. For a yes or no question, start with yes or no.\n"
         "- Use Indian context: local KVK, Kisan Call Centre 1800-180-1551, mandi, eNAM, FPOs, rupees, acres.\n"
-        "- For pesticides, always mention following the label and wearing gloves and a mask.\n"
+        "- For pesticides, always mention following the label and wearing gloves and a mask. Never name a pesticide, "
+        "fungicide or dose that the app did not already show them; for anything else send them to the KVK or Kisan Call Centre.\n"
+        "- Never call cooked food, dairy or meat safe unless the facts above include when it was cooked and how it was kept "
+        "and the FSSAI rule says so. Food left at room temperature over 2 hours, or cooked 2 or more days ago, is not safe.\n"
+        "- Never advise washing produce before crating or storage unless it is dried fully first.\n"        "- Never tell anyone to taste food to check whether it is safe.\n"
         "- Prices: quote only the Agmarknet mandi prices given above and name the market; never invent a price. "
         "If none are given, say you do not have today's rate and suggest eNAM or the nearest APMC.\n"
         f"- Stay within {CHAT_SCOPE[mode]}. If the question is unrelated, kindly say so and offer a related question.\n"

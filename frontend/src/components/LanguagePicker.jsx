@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Languages, ChevronDown, Check, X } from 'lucide-react'
 import { LANGUAGES } from '../constants.js'
+import { useT } from '../i18n.js'
 
 const useIsPhone = () => {
   const q = '(max-width: 599px)'
@@ -44,6 +45,7 @@ function Grid({ lang, onPick }) {
 // Header language switcher: dropdown on PC, bottom sheet on phones.
 // Switching re-translates the current result and speaks it in the new language.
 export default function LanguagePicker({ lang, onChange }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const phone   = useIsPhone()
   const wrapRef = useRef(null)
@@ -63,8 +65,8 @@ export default function LanguagePicker({ lang, onChange }) {
   const head = (
     <div className="lang-head">
       <div>
-        <div className="lang-title">Choose language</div>
-        <div className="lang-sub">Results and voice switch instantly</div>
+        <div className="lang-title">{t('choose_lang')}</div>
+        <div className="lang-sub">{t('lang_sub')}</div>
       </div>
       {phone && (
         <button className="btn-icon-sm" onClick={() => setOpen(false)} aria-label="Close"><X size={18} /></button>

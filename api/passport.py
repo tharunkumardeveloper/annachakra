@@ -33,6 +33,20 @@ def _s(v, n=60):
     return str(v or "").strip()[:n]
 
 
+def _item_key(name):
+    """'Tomatoes', 'tomato (hybrid)' and 'Tomato' are the same item; a receipt for tomatoes is not one for onions."""
+    n = str(name or "").lower().strip()
+    try:
+        from _lib.agri import canon_crop
+        c = canon_crop(n)
+        if c:
+            return c
+    except Exception:
+        pass
+    n = n.split("(")[0].strip()
+    return n[:-2] if n.endswith("es") else n[:-1] if n.endswith("s") else n
+
+
 def _kg(v):
     m = re.search(r"\d+(\.\d+)?", str(v or ""))
     if not m:
@@ -83,7 +97,8 @@ def issue(d):
     # The grade counts as AI-checked only with a sealed receipt from our own scanner, for this item, this week
     grade, grade_ev = _s(d.get("grade"), 1).upper() or None, "self"
     rc, rc_ok = unseal(d.get("attest") or "")
-    if grade and rc_ok and isinstance(rc, dict) and rc.get("g") == grade and time.time() - float(rc.get("t", 0)) < 7 * 86400:
+    same_item = isinstance(rc, dict) and _item_key(rc.get("i")) == _item_key(crop)
+    if grade and rc_ok and same_item and rc.get("g") == grade and time.time() - float(rc.get("t", 0)) < 7 * 86400:
         grade_ev = "ai"
     kid = _signed(d.get("sig"), f"issue|{crop}|{harvest}|{_s(d.get('qty'), 20)}|{by}")   # exact strings the phone signed
     pp = {

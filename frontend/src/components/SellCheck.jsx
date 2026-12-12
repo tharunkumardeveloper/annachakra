@@ -1,28 +1,17 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { HandCoins, Truck, Store, ShieldAlert, CheckCircle2 } from 'lucide-react'
-import { getPrices } from '../api.js'
 import { useT } from '../i18n.js'
-import Dots from './Dots.jsx'
 
 const kg = (v) => `₹${v >= 100 ? Math.round(v) : v.toFixed(1)}`
 
 // Before a farmer says yes to a trader: is the offer fair, which mandi pays most after transport,
 // and how much of the shop price actually reaches the farm?
-export default function SellCheck({ item, place }) {
+export default function SellCheck({ data, cached, place }) {
   const t = useT()
-  const parts = String(place?.name || '').split(',').map(s => s.trim()).filter(Boolean)
-  const [data, setData] = useState(null)
   const [offer, setOffer] = useState('')
   const [retail, setRetail] = useState('')
   const [rate, setRate] = useState(0.04)          // ₹ per kg per km: a shared pickup/tempo, roughly
-  useEffect(() => {
-    let live = true
-    getPrices(item, parts.at(-1) || '', parts.length > 1 ? parts[0] : '', place?.lat, place?.lon).then(d => live && setData(d)).catch(() => live && setData({ found: false }))
-    return () => { live = false }
-  }, [item, place?.name])
-
-  if (!data) return <div className="panel"><div className="muted" style={{ display: 'flex', gap: 8 }}><Dots color="var(--tx3)" /> {t('mandi_loading')}</div></div>
-  if (!data.found) return <div className="panel"><p className="muted">{t('mandi_none')}</p></div>
+  if (!data?.found) return null
 
   const floor = data.floor_per_kg
   const typical = data.median_per_kg
@@ -67,7 +56,7 @@ export default function SellCheck({ item, place }) {
         <span><i>₹</i><input inputMode="decimal" value={retail} onChange={e => setRetail(e.target.value.replace(/[^\d.]/g, ''))} placeholder="—" /><i>/kg</i></span>
       </label>
       {r > 0 && <p className="sell-share">{t('sell_share_a')} <b>{Math.min(100, Math.round(((o > 0 ? o : typical) / r) * 100))}%</b> {t('sell_share_b')}</p>}
-      <p className="src-line">{data.source} · {data.date}{net.length ? ` · ${t('sell_km_note')}` : ''}</p>
+      <p className="src-line">{data.source} · {cached ? `${t('mandi_saved')} ${cached}` : data.date}{net.length ? ` · ${t('sell_km_note')}` : ''}</p>
     </div>
   )
 }

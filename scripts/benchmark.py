@@ -4,7 +4,8 @@ Runs BOTH vision models on every photo through the app's own scan code, then sco
   - each model alone, and the app's combined answer
   - how often the models agree, and how accurate they are when they agree vs disagree
 usage: python scripts/benchmark.py <plantdoc_dir_with_manifest.json> <out.json> [--gemini-only]
-       python scripts/benchmark.py --report <out.json>
+       python scripts/benchmark.py --report <out.json> [--public frontend/public/accuracy.json]
+--public also writes the file the app's /accuracy page reads (summary, per crop, confusion, every answer).
 --gemini-only fills in photos with just the second-opinion model (when the Groq daily quota is spent).
 """
 import json, os, sys, time, io, base64
@@ -108,8 +109,39 @@ def report(rows):
     return rep
 
 
+def public(rows, rep, path):
+    """Everything the /accuracy page shows, including every individual answer, so nobody has to trust a headline."""
+    gem = [r for r in rows if r["gemini"]]
+    crops = {}
+    for r in gem:
+        sc = score(r["gemini"], r["label"]); c = crops.setdefault(TRUTH[r["label"]][0], {"n": 0, "crop_ok": 0, "dx": 0, "health": 0})
+        c["n"] += 1; c["crop_ok"] += sc["crop"]; c["dx"] += sc["dx"]; c["health"] += sc["health"]
+    conf = {"sick_as_sick": 0, "sick_as_healthy": 0, "healthy_as_healthy": 0, "healthy_as_sick": 0}
+    for r in gem:
+        truth_h = TRUTH[r["label"]][1] == "healthy"
+        said_h = r["gemini"].get("issue_type") == "healthy" or canon_issue(r["gemini"].get("issue"), r["gemini"].get("crop")) == "healthy"
+        conf[("healthy" if truth_h else "sick") + "_as_" + ("healthy" if said_h else "sick")] += 1
+    items = [{"truth": r["label"], "file": r["file"],
+              "gemini": f'{(r["gemini"] or {}).get("crop", "")} · {(r["gemini"] or {}).get("issue", "")}'.strip(" ·") or None,
+              "groq": f'{(r["groq"] or {}).get("crop", "")} · {(r["groq"] or {}).get("issue", "")}'.strip(" ·") or None,
+              "agree": ((r["app"] or {}).get("verify") or {}).get("agree") if r["groq"] and r["gemini"] else None,
+              "right": score(r["gemini"], r["label"])["dx"] if r["gemini"] else None} for r in rows]
+    out = {**rep, "per_crop": [{"crop": k, **v} for k, v in sorted(crops.items(), key=lambda kv: -kv[1]["n"])],
+           "healthy_confusion": conf, "items": items,
+           "dataset": {"name": "PlantDoc test set", "cite": "Singh et al., CODS-COMAD 2020", "license": "CC BY 4.0",
+                       "url": "https://github.com/pratikkayal/PlantDoc-Dataset"},
+           "script": "https://github.com/tharunkumardeveloper/annachakra/blob/main/scripts/benchmark.py",
+           "date": time.strftime("%Y-%m-%d")}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    print("wrote", path)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--report":
-        report(json.load(open(sys.argv[2])))
+        rows = json.load(open(sys.argv[2], encoding="utf-8"))
+        rep = report(rows)
+        if "--public" in sys.argv:
+            public(rows, rep, sys.argv[sys.argv.index("--public") + 1])
     else:
         main(sys.argv[1], sys.argv[2], "--gemini-only" in sys.argv)

@@ -80,17 +80,17 @@ def analyse(fc):
 
     h0 = hours[0] if hours else {}
     if ok and ok[0]:
-        reason = "calm, dry and daylight"
+        reason, rid = "calm, dry and daylight", "ok"
     elif not h0.get("day", True):
-        reason = "it is dark — spray in daylight"
+        reason, rid = "it is dark — spray in daylight", "dark"
     elif h0.get("wind", 0) >= 12:
-        reason = f"too windy ({round(h0['wind'])} km/h) — spray will drift"
+        reason, rid = f"too windy ({round(h0['wind'])} km/h) — spray will drift", "windy"
     elif not dry_after(0) or h0.get("pop", 0) >= 30:
-        reason = "rain is likely soon — it would wash the spray off"
+        reason, rid = "rain is likely soon — it would wash the spray off", "rain"
     elif h0.get("temp", 0) >= 35:
-        reason = "too hot — spray evaporates and can burn leaves"
+        reason, rid = "too hot — spray evaporates and can burn leaves", "hot"
     else:
-        reason = "conditions are not ideal"
+        reason, rid = "conditions are not ideal", "other"
 
     wet = sum(1 for h in hours if h["rh"] >= 85 and 18 <= h["temp"] <= 30)
     risk = "high" if wet >= 10 else "medium" if wet >= 4 else "low"
@@ -100,7 +100,7 @@ def analyse(fc):
         "now": {"temp": c.get("temperature_2m"), "humidity": c.get("relative_humidity_2m"),
                 "wind": c.get("wind_speed_10m"), "rain": c.get("precipitation"),
                 "code": c.get("weather_code"), "time": c.get("time")},
-        "spray": {"ok_now": bool(ok and ok[0]), "reason": reason, "window": window},
+        "spray": {"ok_now": bool(ok and ok[0]), "reason": reason, "reason_id": rid, "window": window},
         "fungal_risk": {"level": risk, "wet_hours": wet},
         "alerts": disease_alerts(hours),
         "rain_24h_mm": rain24,

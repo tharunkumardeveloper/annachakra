@@ -42,7 +42,7 @@ function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: active ? 'var(--ac)' : 'var(--tx)', lineHeight: 1.2 }}>{v.name}</div>
-          <div style={{ fontSize: 10, color: 'var(--tx3)', marginTop: 1 }}>{v.tone}</div>
+          <div style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 1 }}>{v.tone}</div>
         </div>
       </div>
 
@@ -54,7 +54,7 @@ function VoiceCard({ v, active, onSelect, onPreview, playingId }) {
           background: isPlaying ? 'var(--acg)' : 'var(--s3)',
           border: `1px solid ${isPlaying ? 'var(--ac)' : 'var(--ln2)'}`,
           borderRadius: 8, padding: '5px 8px',
-          fontSize: 11, fontWeight: 600,
+          fontSize: 12, fontWeight: 600,
           color: isPlaying ? 'var(--ac)' : 'var(--tx3)',
           transition: 'all .15s',
         }}
@@ -118,7 +118,7 @@ export default function SettingsDrawer({
   })
 
   const tabStyle = (t) => ({
-    flex: 1, padding: '8px 0', fontSize: 12, fontWeight: 600, borderRadius: 8,
+    flex: 1, padding: '8px 0', fontSize: 13, fontWeight: 600, borderRadius: 8,
     background: tab === t ? 'var(--s3)' : 'transparent',
     color: tab === t ? 'var(--tx)' : 'var(--tx3)',
     border: tab === t ? '1px solid var(--ln2)' : '1px solid transparent',
@@ -126,7 +126,7 @@ export default function SettingsDrawer({
   })
 
   const gTabStyle = (t) => ({
-    flex: 1, padding: '6px 0', fontSize: 11.5, fontWeight: 600, borderRadius: 7,
+    flex: 1, padding: '6px 0', fontSize: 12, fontWeight: 600, borderRadius: 7,
     background: genderTab === t ? 'var(--acs)' : 'transparent',
     color: genderTab === t ? 'var(--ac)' : 'var(--tx3)',
     border: genderTab === t ? '1px solid var(--acg)' : '1px solid transparent',
@@ -190,20 +190,20 @@ export default function SettingsDrawer({
                 <>
                   {/* Language grid */}
                   <div style={{ marginBottom: 14 }}>
-                    <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)', marginBottom: 8 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)', marginBottom: 8 }}>
                       Output language
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
                       {LANGUAGES.map(l => (
                         <button key={l.code} onClick={() => onLangChange(l)} style={{
-                          padding: '7px 4px', borderRadius: 10, fontSize: 11, fontWeight: 600,
+                          padding: '7px 4px', borderRadius: 10, fontSize: 12, fontWeight: 600,
                           background: lang.code === l.code ? 'var(--acs)' : 'var(--s2)',
                           border: `1.5px solid ${lang.code === l.code ? 'var(--ac)' : 'var(--ln2)'}`,
                           color: lang.code === l.code ? 'var(--ac)' : 'var(--tx2)',
                           transition: 'all .15s', textAlign: 'center',
                         }}>
                           <div>{l.short}</div>
-                          <div style={{ fontSize: 8.5, opacity: .7, marginTop: 1 }}>{l.label}</div>
+                          <div style={{ fontSize: 12, opacity: .7, marginTop: 1 }}>{l.label}</div>
                         </button>
                       ))}
                     </div>
@@ -219,7 +219,7 @@ export default function SettingsDrawer({
                   <div style={{ marginBottom: 14 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7 }}>
                       <Gauge size={11} color="var(--tx3)" />
-                      <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>Speed</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>Speed</span>
                     </div>
                     <div style={{ display: 'flex', gap: 7 }}>
                       {TTS_SPEEDS.map(s => (
@@ -236,10 +236,10 @@ export default function SettingsDrawer({
 
                   {/* Voice section header */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.07em', color: 'var(--tx3)' }}>
                       Voice · {voice.name} selected
                     </span>
-                    <span style={{ fontSize: 10, color: 'var(--tx3)' }}>{filtered.length} voices</span>
+                    <span style={{ fontSize: 12, color: 'var(--tx3)' }}>{filtered.length} voices</span>
                   </div>
 
                   {/* Gender filter + search row */}
@@ -260,7 +260,7 @@ export default function SettingsDrawer({
                         style={{
                           background: 'var(--s2)', border: '1px solid var(--ln2)',
                           borderRadius: 9, padding: '7px 10px 7px 26px',
-                          fontSize: 12, color: 'var(--tx)', width: 90, outline: 'none',
+                          fontSize: 13, color: 'var(--tx)', width: 90, outline: 'none',
                         }}
                       />
                     </div>

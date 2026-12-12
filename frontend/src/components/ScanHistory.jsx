@@ -3,14 +3,16 @@ import { motion } from 'framer-motion'
 import { Clock, Trash2 } from 'lucide-react'
 import { STATUS, MODE } from '../constants.js'
 import { LENS_ICON, Tile } from '../icons.jsx'
+import { useT } from '../i18n.js'
 
 export default function ScanHistory({ log, onClear }) {
+  const t = useT()
   if (!log || log.length === 0) return null
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Clock size={12} color="var(--tx3)" /><span className="eyebrow">Recent scans</span>
+          <Clock size={12} color="var(--tx3)" /><span className="eyebrow">{t('recent_scans')}</span>
         </div>
         <button onClick={onClear} className="mini-btn"><Trash2 size={10} /> Clear</button>
       </div>

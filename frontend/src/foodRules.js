@@ -17,12 +17,12 @@ export function foodVerdict(cls, when, kept) {
   let safe, rule, donate = false
   if (photo === 'no') {
     safe = 'no'; rule = 'photo_spoiled'
+  } else if (when === 'older') {
+    safe = 'no'; rule = kept === 'fridge' ? 'fridge_old' : 'too_old'           // 2+ days: never safe, however it was kept
   } else if (kept === 'room' && when !== 'lt2h') {
     safe = 'no'; rule = 'room_2h'
-  } else if (kept === 'fridge' && when === 'older') {
-    safe = 'no'; rule = 'fridge_old'
-  } else if (kept === 'fridge' && when === 'yesterday') {
-    safe = photo === 'yes' ? 'yes' : 'check'; rule = 'fridge_reheat'
+  } else if (when === 'yesterday') {
+    safe = 'check'; rule = kept === 'hot' ? 'hot_overnight' : 'fridge_reheat'   // eat yourself after reheating; never donate
   } else {
     safe = photo; rule = kept === 'room' ? 'room_ok' : kept === 'hot' ? 'hot_ok' : 'fridge_ok'
     donate = safe === 'yes'                                // fresh enough to share with others today
@@ -41,6 +41,8 @@ export const RULE_EN = {
   room_2h: 'FSSAI: cooked food left at room temperature for over 2 hours is not safe to eat or share',
   fridge_old: 'FSSAI food-recovery guidance: refrigerated cooked food is fit for 12-24 hours; this is older, so do not eat or share it',
   fridge_reheat: 'refrigerated under 24 hours: eat it yourself only after reheating until steaming hot (74 °C); do not donate',
+  too_old: 'cooked 2 or more days ago: not safe to eat or share, however it was kept; compost it',
+  hot_overnight: 'kept hot since yesterday: only if it stayed above 65 °C the whole time; reheat to 74 °C, eat it yourself, do not donate, and if unsure throw it out',
   room_ok: 'within the 2-hour window: eat now or refrigerate right away',
   hot_ok: 'kept hot above 65 °C: safe to serve or share today',
   fridge_ok: 'refrigerated and fresh: reheat to 74 °C before eating; fine to share today',

@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import QRCode from 'qrcode'
-import { X, QrCode, Download, Share2, ExternalLink, Leaf, CheckCircle2 } from 'lucide-react'
+import { X, QrCode, Download, Share2, ExternalLink, Leaf, CheckCircle2, Lock } from 'lucide-react'
 import { issuePassport } from '../api.js'
 import { signText } from '../devicekey.js'
 import Dots from './Dots.jsx'
+import { useT } from '../i18n.js'
 
 const today = () => new Date().toISOString().slice(0, 10)
-const ORGANIC = ['Neem oil spray', 'Farmyard manure / compost', 'No chemical pesticide used', 'Drip irrigation']
+// Stored in English on the record (buyers anywhere can read it); shown to the farmer in their language
+const ORGANIC = [['Neem oil spray', 'pp_o_neem'], ['Farmyard manure / compost', 'pp_o_fym'], ['No chemical pesticide used', 'pp_o_none'], ['Drip irrigation', 'pp_o_drip']]
 export const passportUrl = (token) => `${location.origin}/p/${token}`
 
 export async function qrFor(token, width = 360) {
@@ -36,7 +38,10 @@ export async function downloadSticker(pp, token) {
 }
 
 export default function PassportModal({ cls, sprayLog, place, onClose, onIssued }) {
+  const t = useT()
   const [farmer, setFarmer] = useState(() => localStorage.getItem('farmerName') || '')
+  // After an AI grade the crop is fixed to what was scanned: the grade belongs to that item, not to whatever is typed
+  const scanned = !!(cls?.attest && cls?.item)
   const [crop, setCrop] = useState(cls?.item || '')
   const [variety, setVariety] = useState(cls?.variety || '')
   const [qty, setQty] = useState('')
@@ -69,7 +74,7 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
     const r = await issuePassport({ farmer: f, crop: c, variety, qty: q, place: where, harvest, grade: cls?.grade, attest: cls?.attest,
       shelf_ambient: cls?.shelf_ambient, shelf_cool: cls?.shelf_cool, practices, sig }).catch(() => null)
     setBusy(false)
-    if (!r?.token) return setErr(r?.error || 'Could not create the passport — try again.')
+    if (!r?.token) return setErr(r?.error || t('pp_fail'))
     const qr = await qrFor(r.token)
     setDone({ ...r, qr })
     onIssued?.({ id: r.passport.id, crop: r.passport.crop, grade: r.passport.grade, token: r.token, ts: Date.now() })
@@ -79,7 +84,7 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
     const url = passportUrl(done.token)
     try {
       if (navigator.share) await navigator.share({ title: `${done.passport.crop} · Farm Passport`, url })
-      else { await navigator.clipboard.writeText(url); setErr('Link copied!') }
+      else { await navigator.clipboard.writeText(url); setErr(t('pp_copied')) }
     } catch {}
   }
 
@@ -91,7 +96,7 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
           <QrCode size={18} color="#eab308" />
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: 'var(--fh)', fontWeight: 800, fontSize: 18 }}>Farm Passport</div>
-            <div className="muted">Signed record that travels with your harvest</div>
+            <div className="muted">{t('pp_sub')}</div>
           </div>
           <button className="icon-x" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
@@ -99,54 +104,58 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
         {!done ? (
           <form onSubmit={submit} className="pform">
             <div className="prow">
-              <label>Farmer / FPO name<input required value={farmer} onChange={e => setFarmer(e.target.value)} placeholder="e.g. Ramesh Patil" maxLength={40} /></label>
-              <label>Village / district<input value={where} onChange={e => setWhere(e.target.value)} placeholder="e.g. Nashik, Maharashtra" maxLength={60} /></label>
+              <label>{t('pp_farmer')}<input required value={farmer} onChange={e => setFarmer(e.target.value)} placeholder="e.g. Ramesh Patil" maxLength={40} /></label>
+              <label>{t('pp_place')}<input value={where} onChange={e => setWhere(e.target.value)} placeholder="e.g. Nashik, Maharashtra" maxLength={60} /></label>
             </div>
             <div className="prow">
-              <label>Crop<input required value={crop} onChange={e => setCrop(e.target.value)} maxLength={40} /></label>
-              <label>Variety<input value={variety} onChange={e => setVariety(e.target.value)} placeholder="optional" maxLength={40} /></label>
+              <label>{t('pp_crop')}{scanned && <span className="locked"><Lock size={11} /> {t('pp_from_scan')}</span>}
+                <input required value={crop} readOnly={scanned} aria-readonly={scanned} onChange={e => !scanned && setCrop(e.target.value)} maxLength={40} /></label>
+              <label>{t('pp_variety')}<input value={variety} onChange={e => setVariety(e.target.value)} placeholder={t('pp_optional')} maxLength={40} /></label>
             </div>
             <div className="prow">
-              <label>Quantity (kg)<input inputMode="decimal" value={qty} onChange={e => setQty(e.target.value.replace(/[^\d.]/g, ''))} placeholder="e.g. 200" maxLength={9} /></label>
-              <label>Harvest date<input type="date" value={harvest} max={today()} onChange={e => setHarvest(e.target.value)} /></label>
+              <label>{t('pp_qty')}<input inputMode="decimal" value={qty} onChange={e => setQty(e.target.value.replace(/[^\d.]/g, ''))} placeholder="e.g. 200" maxLength={9} /></label>
+              <label>{t('pp_harvest')}<input type="date" value={harvest} max={today()} onChange={e => setHarvest(e.target.value)} /></label>
             </div>
 
             <p className="src-line" style={{ marginTop: 0 }}>
-              {cls?.attest ? 'The grade will show as AI-checked (from this scan).' : 'No scan receipt: the grade will show as self-declared.'} Your details are self-declared and signed with a key that stays on this phone.
+              {cls?.attest ? t('pp_ai_note') : t('pp_self_note')} {t('pp_signed_note')}
             </p>
-            <div className="eyebrow" style={{ marginTop: 6 }}>Inputs used on this crop (honesty earns trust)</div>
-            {recent.length === 0 && <p className="muted">No sprays logged. Crop Doctor adds them when you tap “I sprayed this”.</p>}
+            <div className="eyebrow" style={{ marginTop: 6 }}>{t('pp_inputs')}</div>
+            {recent.length === 0 && <p className="muted">{t('pp_no_sprays')}</p>}
             <div className="chips">
               {recent.map(s => (
                 <button type="button" key={s.ts} className={`chip pick${picked.has(s.ts) ? ' on' : ''}`} onClick={() => toggle(picked, setPicked, s.ts)}>
-                  🧪 {s.what} · {s.d}{s.phi ? ` · wait ${s.phi}d` : ''}
+                  🧪 {s.what} · {s.d}{s.phi ? ` · ${t('pp_wait')} ${s.phi}d` : ''}
                 </button>
               ))}
-              {ORGANIC.map(o => (
+              {ORGANIC.map(([o, k]) => (
                 <button type="button" key={o} className={`chip pick${organic.has(o) ? ' on' : ''}`} onClick={() => toggle(organic, setOrganic, o)}>
-                  <Leaf size={11} /> {o}
+                  <Leaf size={11} /> {t(k)}
                 </button>
               ))}
             </div>
             {err && <p className="muted" style={{ color: '#fca5a5' }}>{err}</p>}
             <button className="btn btn-primary" type="submit" disabled={busy} style={{ marginTop: 6 }}>
-              {busy ? <><Dots color="#fff" /> Sealing…</> : <><QrCode size={17} /> Seal &amp; create QR</>}
+              {busy ? <><Dots color="#fff" /> {t('pp_sealing')}</> : <><QrCode size={17} /> {t('pp_seal')}</>}
             </button>
           </form>
         ) : (
           <div className="pdone">
             <img src={done.qr} alt="Farm Passport QR code" className="pqr" />
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontWeight: 800, fontSize: 17 }}>{done.passport.crop}{done.passport.grade ? ` · Grade ${done.passport.grade}` : ''}</div>
-              <div className="muted">{done.passport.id} · sealed {done.passport.events[0].t.replace('T', ' ')}</div>
-              <div className={`phi-badge ${done.passport.phi_ok ? 'ok' : 'bad'}`}>
-                <CheckCircle2 size={14} /> {done.passport.phi_ok ? 'All sprays cleared their waiting period' : `Not safe to sell until ${done.passport.safe_after}`}
-              </div>
+              <div style={{ fontWeight: 800, fontSize: 17 }}>{done.passport.crop}{done.passport.grade ? ` · ${t('pp_grade')} ${done.passport.grade}` : ''}</div>
+              <div className="muted">{done.passport.id} · {t('pp_sealed')} {done.passport.events[0].t.replace('T', ' ')}</div>
+              {/* Only claim a cleared waiting period when a spray was actually declared */}
+              {done.passport.practices?.some(p => !p.organic) && (
+                <div className={`phi-badge ${done.passport.phi_ok ? 'ok' : 'bad'}`}>
+                  <CheckCircle2 size={14} /> {done.passport.phi_ok ? t('pp_phi_ok') : `${t('pp_phi_bad')} ${done.passport.safe_after}`}
+                </div>
+              )}
             </div>
             <div className="prow" style={{ width: '100%' }}>
-              <button className="btn btn-ghost btn-sm" onClick={() => downloadSticker(done.passport, done.token)}><Download size={15} /> Sticker</button>
-              <button className="btn btn-ghost btn-sm" onClick={share}><Share2 size={15} /> Share</button>
-              <a className="btn btn-primary btn-sm" href={`/p/${done.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open</a>
+              <button className="btn btn-ghost btn-sm" onClick={() => downloadSticker(done.passport, done.token)}><Download size={15} /> {t('pp_sticker')}</button>
+              <button className="btn btn-ghost btn-sm" onClick={share}><Share2 size={15} /> {t('pp_share')}</button>
+              <a className="btn btn-primary btn-sm" href={`/p/${done.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> {t('pp_open')}</a>
             </div>
             {err && <p className="muted">{err}</p>}
           </div>

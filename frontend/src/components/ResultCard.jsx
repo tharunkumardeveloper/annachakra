@@ -1,44 +1,47 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useContext } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Volume2, Square, AlertTriangle, BadgeCheck, HandCoins, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
-  PackageCheck, Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun, Thermometer, Snowflake, IndianRupee,
+  Volume2, Square, AlertTriangle, BadgeCheck, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
+  Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun, Thermometer, Snowflake, Store,
 } from 'lucide-react'
-import { STATUS, SEVERITY, GRADE, PRODUCE_ROUTES, FOOD_ROUTES, HELPLINES } from '../constants.js'
+import { STATUS, SEVERITY, PRODUCE_ROUTES, FOOD_ROUTES } from '../constants.js'
 import WeatherCard from './WeatherCard.jsx'
 import Authorities from './Authorities.jsx'
-import { useT } from '../i18n.js'
+import { useT, LangCtx } from '../i18n.js'
 import { ROUTE_ICON, STATUS_ICON, Tile } from '../icons.jsx'
-import MandiPrices from './MandiPrices.jsx'
+import MandiPrices, { usePrices } from './MandiPrices.jsx'
 import SellCheck from './SellCheck.jsx'
 import FoodCheck from './FoodCheck.jsx'
 import { FSSAI_URL } from '../foodRules.js'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
-const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }
-const container = { hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0, transition: { staggerChildren: .06 } } }
-const P = ({ children }) => <motion.div variants={item}>{children}</motion.div>
+const KCC = 'tel:18001801551'
+// The name the farmer reads: in their language when the scan gave one, else the English name
+export const localName = (cls, lang, field = 'issue') => (lang !== 'en-IN' && cls.name_local) ? cls.name_local : cls[field]
 
 // ── Crop Doctor ──────────────────────────────────────────────────────────────
 function Diagnosis({ cls }) {
   const t = useT()
+  const lang = useContext(LangCtx)
   const sev = SEVERITY[cls.severity] || SEVERITY.moderate
   const col = STATUS[cls.status?.type]?.color || '#f97316'
   return (
     <div className="panel">
       <div className="panel-h"><Stethoscope size={14} /> {t('diagnosis')}</div>
       <div className="kv">
-        <span>{t('crop_l')}</span><b style={{ textTransform: 'capitalize' }}>{cls.crop}</b>
-        <span>{t('problem')}</span><b>{cls.issue}</b>
+        <span>{t('crop_l')}</span><b style={{ textTransform: 'capitalize' }}>{(lang !== 'en-IN' && cls.crop_local) || cls.crop}</b>
+        <span>{t('problem')}</span><b>{localName(cls, lang)}{lang !== 'en-IN' && cls.name_local && cls.name_local !== cls.issue ? <small className="muted"> ({cls.issue})</small> : null}</b>
         {cls.cause && <><span>{t('cause')}</span><b>{cls.cause}</b></>}
       </div>
       <div style={{ marginTop: 12 }}>
-        <div className="meter-label"><span>{t('severity')}: <b style={{ color: col }}>{t(`sev_${cls.severity}`)}</b></span><span>{cls.affected_pct}% of leaf area</span></div>
+        <div className="meter-label"><span>{t('severity')}: <b style={{ color: col }}>{t(`sev_${cls.severity}`)}</b></span><span>{t('leaf_area').replace('{n}', cls.affected_pct)}</span></div>
         <div className="meter"><motion.span initial={{ width: 0 }} animate={{ width: `${sev.pct}%` }} transition={{ duration: .8, ease: [0.22, 1, 0.36, 1] }} style={{ background: `linear-gradient(90deg, #22c55e, #eab308, ${col})` }} /></div>
       </div>
       {cls.signs?.length > 0 && (
         <div className="chips" style={{ marginTop: 10 }}>{cls.signs.map(s => <span key={s} className="chip">🔎 {s}</span>)}</div>
       )}
+      {cls.boxes?.length > 0 && <p className="src-line" style={{ marginTop: 8 }}>{t('marked_spots')}</p>}
+      <a className="acc-link" href="/accuracy" style={{ marginTop: 8 }}><ShieldCheck size={13} /> {t('acc_link')}</a>
     </div>
   )
 }
@@ -64,7 +67,7 @@ function Chemical({ chem, crop, onLog, logged }) {
         <div style={{ fontWeight: 700, fontSize: 15 }}>{chem.name}</div>
         <span className="reg-badge"><BadgeCheck size={12} /> {t('reg_cibrc')}</span>
       </div>
-      {chem.note && <p className="muted" style={{ marginTop: 4, fontSize: 12.5 }}>{chem.note}</p>}
+      {chem.note && <p className="muted" style={{ marginTop: 4, fontSize: 13.5 }}>{chem.note}</p>}
       {lo != null && (
         <div className="dose">
           <div className="dose-row">
@@ -98,8 +101,8 @@ function NoChemical() {
   return (
     <div className="panel">
       <div className="panel-h"><FlaskConical size={14} /> {t('keeps_spreading')}</div>
-      <p style={{ fontSize: 13.5, lineHeight: 1.55 }}>{t('no_reg_match')}</p>
-      <a className="btn btn-primary btn-sm" style={{ marginTop: 10, width: '100%' }} href="tel:18001801551"><Phone size={15} /> {t('call_kcc')}</a>
+      <p style={{ fontSize: 14, lineHeight: 1.55 }}>{t('no_reg_match')}</p>
+      <a className="btn btn-primary btn-sm" style={{ marginTop: 10, width: '100%' }} href={KCC}><Phone size={15} /> {t('call_kcc')}</a>
     </div>
   )
 }
@@ -114,40 +117,17 @@ function ListPanel({ icon, title, items, accent }) {
   )
 }
 
-function Helpline() {
-  const t = useT()
-  return (
-    <div className="panel helpline">
-      <Phone size={16} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t('human_expert')}</div>
-        <div className="muted">{HELPLINES[0].name} · {HELPLINES[0].note}</div>
-      </div>
-      <a className="btn btn-ghost btn-sm" href={`tel:${HELPLINES[0].number.replace(/-/g, '')}`}>{HELPLINES[0].number}</a>
-    </div>
-  )
-}
-
 // ── Harvest Grade ────────────────────────────────────────────────────────────
-function Quality({ cls }) {
+// Shelf life and defects as one short row inside "Today", so grading needs no tab of its own
+function ShelfRow({ cls }) {
   const t = useT()
-  const g = GRADE[cls.grade] || GRADE.B
-  const max = Math.max(cls.shelf_cool, cls.shelf_ambient, 1)
   return (
-    <div className="panel">
-      <div className="panel-h"><PackageCheck size={14} /> {t('quality')}</div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div className="grade" style={{ '--g': g.color }}>{cls.grade}</div>
-        <div>
-          <div style={{ fontWeight: 700 }}>{g.label}</div>
-          <div className="muted" style={{ textTransform: 'capitalize' }}>{cls.ripeness} · {cls.uniformity} uniformity{cls.variety ? ` · ${cls.variety}` : ''}</div>
-        </div>
-      </div>
-      <div className="shelf">
-        <div><span><Thermometer size={13} /> {t('room_temp')}</span><div className="bar"><motion.i initial={{ width: 0 }} animate={{ width: `${(cls.shelf_ambient / max) * 100}%` }} style={{ background: '#f97316' }} /></div><b>{cls.shelf_ambient} d</b></div>
-        <div><span><Snowflake size={13} /> {t('cool_store')}</span><div className="bar"><motion.i initial={{ width: 0 }} animate={{ width: `${(cls.shelf_cool / max) * 100}%` }} style={{ background: '#38bdf8' }} /></div><b>{cls.shelf_cool} d</b></div>
-      </div>
-      {cls.defects?.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{cls.defects.map(d => <span key={d} className="chip">{d}</span>)}</div>}
+    <div className="shelf-row">
+      <span className="chip"><Thermometer size={13} /> {t('room_temp')}: <b>{cls.shelf_ambient} d</b></span>
+      <span className="chip"><Snowflake size={13} /> {t('cool_store')}: <b>{cls.shelf_cool} d</b></span>
+      {cls.ripeness && <span className="chip">{t(`rip_${cls.ripeness}`)}</span>}
+      {cls.uniformity && <span className="chip">{t(`uni_${cls.uniformity}`)}</span>}
+      {(cls.defects || []).map(d => <span key={d} className="chip">{d}</span>)}
     </div>
   )
 }
@@ -163,10 +143,10 @@ function Routes({ routes, pick, reason, title, extra }) {
           return (
             <div key={r.id} className={`route${on ? ' on' : ''}`}>
               <span className="route-n">{i + 1}</span>
-              <Tile icon={ROUTE_ICON[r.id]} color={on ? 'var(--ac)' : 'var(--tx3)'} size={30} />
+              <Tile icon={ROUTE_ICON[r.id]} color={on ? 'var(--ac)' : 'var(--tx2)'} size={30} />
               <div style={{ minWidth: 0 }}>
                 <div className="route-l">{t(r.k)}{on && <em>{t('recommended')}</em>}</div>
-                <div className="route-s">{r.sub}</div>
+                <div className="route-s">{t(r.sk)}</div>
               </div>
             </div>
           )
@@ -178,12 +158,31 @@ function Routes({ routes, pick, reason, title, extra }) {
   )
 }
 
+// Prices + sell check + routes, fetched once. With no price data at all, one honest line replaces both price panels.
+function Market({ cls, ana, place }) {
+  const t = useT()
+  const prices = usePrices(cls.item, place)
+  return (
+    <div className="pager-stack">
+      <Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')}
+        extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} />
+      {prices.data?.found ? (
+        <>
+          <SellCheck data={prices.data} cached={prices.cached} place={place} />
+          <MandiPrices data={prices.data} cached={prices.cached} />
+        </>
+      ) : !prices.loading && <div className="panel"><p className="muted" style={{ display: 'flex', gap: 8 }}><Store size={15} style={{ flex: 'none', marginTop: 2 }} /> {t('mandi_off')}</p></div>}
+      {ana.value_ideas?.length > 0 && <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" />}
+    </div>
+  )
+}
+
 function PassportCTA({ onPassport }) {
   const t = useT()
   return (
     <div className="panel cta">
       <div className="panel-h"><QrCode size={14} /> {t('passport')}</div>
-      <p className="muted">Give this batch a tamper-proof QR. Buyers scan it to see your farm, harvest date, this AI grade and your honest spray log, so they pay more for proven quality.</p>
+      <p className="muted">{t('passport_cta')}</p>
       <button className="btn btn-primary btn-sm" style={{ marginTop: 10, width: '100%' }} onClick={onPassport}><QrCode size={16} /> {t('create_passport')}</button>
     </div>
   )
@@ -200,7 +199,7 @@ function Safety({ cls }) {
         <div className="grade" style={{ '--g': S[0], fontSize: 22 }}>{cls.safe === 'no' ? '✕' : cls.safe === 'yes' ? '✓' : '?'}</div>
         <div>
           <div style={{ fontWeight: 700 }}>{S[1]}</div>
-          <div className="muted">{cls.safe === 'no' ? 'Keep it away from people and pets' : `About ${cls.days_left} day${cls.days_left === 1 ? '' : 's'} left in the fridge`} · <span style={{ textTransform: 'capitalize' }}>{String(cls.condition).replace('_', ' ')}</span></div>
+          <div className="muted">{cls.safe === 'no' ? t('keep_away') : t('days_fridge').replace('{n}', cls.days_left)} · {t(`cond_${cls.condition}`)}</div>
         </div>
       </div>
       {cls.spoilage_signs?.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{cls.spoilage_signs.map(d => <span key={d} className="chip">{d}</span>)}</div>}
@@ -214,8 +213,8 @@ function LoopCard({ onCrop }) {
     <div className="panel loop">
       <Recycle size={18} />
       <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t('closing_loop')}</div>
-        <div className="muted">Food that can’t be eaten becomes compost, and compost feeds the next crop. That’s the AnnaChakra: seed → harvest → plate → soil.</div>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>{t('closing_loop')}</div>
+        <div className="muted">{t('loop_text')}</div>
       </div>
       {onCrop && <button className="btn btn-ghost btn-sm" onClick={onCrop}><Sprout size={15} /> {t('crop')}</button>}
     </div>
@@ -223,16 +222,16 @@ function LoopCard({ onCrop }) {
 }
 
 // Plain-text summary for WhatsApp — the channel farmers already use with family, dealers and buyers
-function shareText(cls, ana) {
-  const head = cls.mode === 'crop' ? `🌱 ${cls.crop}: ${cls.issue}` : cls.mode === 'produce' ? `🧺 ${cls.item}: Grade ${cls.grade}` : `🍲 ${cls.item}`
+function shareText(cls, ana, lang) {
+  const head = cls.mode === 'crop' ? `🌱 ${cls.crop}: ${localName(cls, lang)}` : cls.mode === 'produce' ? `🧺 ${localName(cls, lang, 'item')}: ${cls.grade}` : `🍲 ${localName(cls, lang, 'item')}`
   const steps = (ana.steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n')
-  const chem = ana.chemical ? `\n🧪 ${ana.chemical.name}${ana.chemical.per_litre ? ` ${range(ana.chemical.per_litre[0], ana.chemical.per_litre[1], ana.chemical.unit)}/L` : ''}${ana.chemical.phi_days != null ? ` · wait ${ana.chemical.phi_days} days before harvest` : ''}` : ''
+  const chem = ana.chemical ? `\n🧪 ${ana.chemical.name}${ana.chemical.per_litre ? ` ${range(ana.chemical.per_litre[0], ana.chemical.per_litre[1], ana.chemical.unit)}/L` : ''}${ana.chemical.phi_days != null ? ` · ${ana.chemical.phi_days} d` : ''}` : ''
   return `${head}\n${ana.summary || ''}\n\n${steps}${chem}\n\n— AnnaChakra (${location.origin})`
 }
 
 // ── Shared shell ─────────────────────────────────────────────────────────────
 // Wide screens show "Today" + chat in the middle column and tab the rest on the right;
-// everything narrower gets one swipeable pager, so no screen needs a long scroll.
+// everything narrower gets one swipeable pager with four tabs, so no screen needs a long scroll.
 function useWide() {
   const q = '(min-width: 1280px) and (min-height: 800px)'
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
@@ -243,18 +242,23 @@ function useWide() {
   return wide
 }
 
-function Pager({ panels, tab, setTab }) {
+function Pager({ panels, tab, setTab, kcc }) {
+  const t = useT()
   const idx = Math.max(0, panels.findIndex(p => p.id === tab))
   const go = (d) => { const n = panels[idx + d]; if (n) { haptic(8); setTab(n.id) } }
   return (
     <div className="pager">
-      <div className="pager-tabs" role="tablist">
-        {panels.map(p => (
-          <motion.button layout transition={{ type: 'spring', damping: 30, stiffness: 360 }} key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => setTab(p.id)}>
-            {p.id === panels[idx].id && <motion.span layoutId="pager-pill" className="pager-pill" transition={{ type: 'spring', damping: 28, stiffness: 340 }} />}
-            <span className="pager-ic">{p.icon}</span><span className="pager-l">{p.label}</span>
-          </motion.button>
-        ))}
+      <div className="pager-head">
+        <div className="pager-tabs" role="tablist">
+          {panels.map(p => (
+            <motion.button layout transition={{ type: 'spring', damping: 30, stiffness: 360 }} key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => setTab(p.id)}>
+              {p.id === panels[idx].id && <motion.span layoutId="pager-pill" className="pager-pill" transition={{ type: 'spring', damping: 28, stiffness: 340 }} />}
+              <span className="pager-ic">{p.icon}</span><span className="pager-l">{p.label}</span>
+            </motion.button>
+          ))}
+        </div>
+        {/* The free Kisan Call Centre stays one tap away on every tab */}
+        {kcc && <a className="pager-kcc" href={KCC} title="Kisan Call Centre 1800-180-1551"><Phone size={16} /><span>{t('kcc_short')}</span></a>}
       </div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={panels[idx].id} className="pager-body"
@@ -270,6 +274,7 @@ function Pager({ panels, tab, setTab }) {
 
 export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer }) {
   const t = useT()
+  const lang = useContext(LangCtx)
   const wide = useWide()
   const [tab, setTab] = useState('today')
   useEffect(() => { setTab(wide ? '' : 'today') }, [ana, wide])
@@ -279,14 +284,17 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
   const steps = Array.isArray(ana.steps) ? ana.steps : []
   const logged = mode === 'crop' && ana.chemical && sprayLog?.some(e => e.what.startsWith(ana.chemical.name) && e.d === new Date().toISOString().slice(0, 10))
   const stepsTitle = mode === 'crop' ? t('do_today') : mode === 'produce' ? t('handle_right') : t('do_now')
+  // Food that needs its history: no verdict until the two questions are answered
+  const awaitingFood = mode === 'food' && cls.needs_history && cls.safe !== 'no' && !cls.answers
 
   const today = (
     <div className="ana-main card" style={{ overflow: 'hidden' }}>
       <div style={{ padding: '14px 14px 0' }}>
-        <div className="chip-status" style={{ '--st': st.color }}>{React.createElement(STATUS_ICON[cls.status?.type] || STATUS_ICON.watch, { size: 13 })} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? (GRADE[cls.grade]?.label || 'Graded') : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
-        <p style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.45, marginTop: 8 }}>{ana.summary}</p>
+        <div className="chip-status" style={{ '--st': st.color }}>{React.createElement(STATUS_ICON[cls.status?.type] || STATUS_ICON.watch, { size: 13 })} {mode === 'crop' ? t(`sev_${cls.severity}`) : mode === 'produce' ? t(`g_${cls.grade}`) : ({ yes: t('safe'), check: t('check_first'), no: t('unsafe') }[cls.safe])}</div>
+        <p style={{ fontSize: 15, color: 'var(--tx)', lineHeight: 1.45, marginTop: 8 }}>{awaitingFood ? t('fc_need') : ana.summary}</p>
       </div>
-      {mode === 'food' && cls.needs_history && cls.safe !== 'no' && !cls.answers && <FoodCheck onAnswer={onFoodAnswer} />}
+      {mode === 'produce' && <div style={{ padding: '8px 14px 0' }}><ShelfRow cls={cls} /></div>}
+      {awaitingFood && <FoodCheck onAnswer={onFoodAnswer} />}
       {mode === 'food' && cls.answers && (
         <p className="src-line" style={{ margin: '8px 14px 0' }}>
           {t(`fc_${cls.answers.when}`)} · {t(`fc_${cls.answers.kept}`)} · <button className="linkish" onClick={() => onFoodAnswer && onFoodAnswer('', '')}>{t('fc_change')}</button> · <a href={FSSAI_URL} target="_blank" rel="noreferrer">FSSAI</a>
@@ -297,7 +305,7 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
         {steps.map((s, i) => (
           <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <div className="step-n" style={{ background: `linear-gradient(135deg, ${st.color}, ${st.color}bb)`, boxShadow: `0 2px 8px ${st.glow}` }}>{i + 1}</div>
-            <div style={{ fontSize: 13.5, color: 'var(--tx)', lineHeight: 1.42, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
+            <div style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.42, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
           </div>
         ))}
       </div>
@@ -317,7 +325,7 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
           )}
         </span>
         <a className="btn btn-ghost btn-sm wa" style={{ flex: 1 }} target="_blank" rel="noreferrer"
-           href={`https://wa.me/?text=${encodeURIComponent(shareText(cls, ana))}`}>
+           href={`https://wa.me/?text=${encodeURIComponent(shareText(cls, ana, lang))}`}>
           <Share2 size={15} /> {t('share_whatsapp')}
         </a>
       </div>
@@ -325,37 +333,35 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
   )
 
   const both = (...nodes) => <div className="pager-stack">{nodes.filter(Boolean).map((n, i) => <React.Fragment key={i}>{n}</React.Fragment>)}</div>
-  // One short section per tab, so every tab fits on one screen
+  // Four tabs per lens: Today · two lens tabs · Ask
+  const chemPanel = ana.chemical ? <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> : ana.chemical_gap ? <NoChemical /> : null
   const mid = ({
     crop: [
-      cls.severity !== 'none' && { id: 'a', icon: <Stethoscope size={16} />, label: t('tab_diagnosis'), body: <Diagnosis cls={cls} /> },
+      { id: 'a', icon: <Stethoscope size={16} />, label: t('tab_details'), body: both(
+          cls.severity !== 'none' && <Diagnosis cls={cls} />, chemPanel,
+          <ListPanel icon={<Leaf size={14} />} title={t('prevent')} items={ana.prevention} accent="#22c55e" />,
+          <Authorities mode="crop" />) },
       { id: 'b', icon: <CloudSun size={16} />, label: t('tab_weather'), body: <WeatherCard place={place} onPlace={onPlace} /> },
-      ana.chemical ? { id: 'c', icon: <FlaskConical size={16} />, label: t('tab_dose'), body: <Chemical chem={ana.chemical} crop={cls.crop} onLog={onLogSpray} logged={logged} /> }
-        : ana.chemical_gap && { id: 'c', icon: <FlaskConical size={16} />, label: t('tab_dose'), body: <NoChemical /> },
-      ana.prevention?.length && { id: 'd', icon: <Leaf size={16} />, label: t('tab_prevent'), body: <ListPanel icon={<Leaf size={14} />} title={t('prevent')} items={ana.prevention} accent="#22c55e" /> },
-      { id: 'e', icon: <Phone size={16} />, label: t('tab_help'), body: both(<Helpline />, <Authorities mode="crop" />) },
     ],
     produce: [
-      { id: 'a', icon: <PackageCheck size={16} />, label: t('tab_quality'), body: <Quality cls={cls} /> },
-      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={PRODUCE_ROUTES} pick={cls.route} reason={ana.route_reason} title={t('best_move')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} /> },
-      { id: 'p', icon: <IndianRupee size={16} />, label: t('tab_prices'), body: <MandiPrices item={cls.item} place={place} /> },
-      { id: 's', icon: <HandCoins size={16} />, label: t('tab_sell'), body: both(<SellCheck item={cls.item} place={place} />,
-          ana.value_ideas?.length > 0 && <ListPanel icon={<Lightbulb size={14} />} title={t('lower_grades')} items={ana.value_ideas} accent="#eab308" />) },
+      { id: 'm', icon: <Store size={16} />, label: t('tab_market'), body: <Market cls={cls} ana={ana} place={place} /> },
       { id: 'd', icon: <QrCode size={16} />, label: t('tab_passport'), body: both(<PassportCTA onPassport={onPassport} />, <Authorities mode="produce" />) },
     ],
     food: [
-      { id: 'a', icon: <ShieldCheck size={16} />, label: t('tab_safety'), body: <Safety cls={cls} /> },
-      { id: 'b', icon: <Route size={16} />, label: t('tab_next'), body: <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} /> },
-      ana.uses?.length && { id: 'c', icon: <Utensils size={16} />, label: t('tab_recipes'), body: <ListPanel icon={<Utensils size={14} />} title={t('use_it_up')} items={ana.uses} accent="#f97316" /> },
-      { id: 'd', icon: <Recycle size={16} />, label: t('tab_loop'), body: both(<LoopCard onCrop={() => onSwitchMode('crop')} />, <Authorities mode="food" />) },
+      { id: 'a', icon: <ShieldCheck size={16} />, label: t('tab_safety'), body: both(<Safety cls={cls} />,
+          <Routes routes={FOOD_ROUTES} pick={cls.route} title={t('keep_out_bin')} extra={ana.storage && <p className="muted note"><Snowflake size={14} /> <span>{ana.storage}</span></p>} />) },
+      { id: 'c', icon: <Utensils size={16} />, label: t('tab_recipes'), body: both(
+          <ListPanel icon={<Utensils size={14} />} title={t('use_it_up')} items={ana.uses} accent="#f97316" />,
+          <LoopCard onCrop={() => onSwitchMode('crop')} />, <Authorities mode="food" />) },
     ],
-  }[mode] || []).filter(Boolean)
+  }[mode] || [])
+  const kcc = mode === 'crop'
 
   if (wide) {
     return (
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="ana-grid ana-wide">
         <div className="ana-col pager-body">{today}{chat}</div>
-        <Pager panels={mid} tab={tab} setTab={setTab} />
+        <Pager panels={mid} tab={tab} setTab={setTab} kcc={kcc} />
       </motion.div>
     )
   }
@@ -364,5 +370,5 @@ export default function ResultCard({ ana, cls, speaking, onReadAloud, onStop, ch
     ...mid,
     ...(chat ? [{ id: 'ask', icon: <MessageCircle size={15} />, label: t('tab_ask'), body: chat }] : []),
   ]
-  return <Pager panels={panels} tab={tab} setTab={setTab} />
+  return <Pager panels={panels} tab={tab} setTab={setTab} kcc={kcc} />
 }

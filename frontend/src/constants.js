@@ -37,24 +37,20 @@ export const GRADE = {
 
 // Food-waste hierarchy: keep the highest-value use of every kilo
 export const PRODUCE_ROUTES = [
-  { id: 'sell_now',   k: 'r_sell_now', emoji: '💰', label: 'Sell fresh today',   sub: 'Mandi · eNAM · direct buyers' },
-  { id: 'store_cool', k: 'r_store_cool', emoji: '❄️', label: 'Store cool, sell later', sub: 'Zero-energy cool chamber · cold store' },
-  { id: 'process',    k: 'r_process', emoji: '🫙', label: 'Process & add value', sub: 'Pickle · puree · dry · juice' },
-  { id: 'donate',     k: 'r_donate', emoji: '🤝', label: 'Donate',             sub: 'Food banks · community kitchens' },
-  { id: 'compost',    k: 'r_compost', emoji: '🌱', label: 'Compost → back to soil', sub: 'Feeds the next crop' },
+  { id: 'sell_now', sk: 'rs_sell_now',   k: 'r_sell_now', emoji: '💰', label: 'Sell fresh today',   sub: 'Mandi · eNAM · direct buyers' },
+  { id: 'store_cool', sk: 'rs_store_cool', k: 'r_store_cool', emoji: '❄️', label: 'Store cool, sell later', sub: 'Zero-energy cool chamber · cold store' },
+  { id: 'process', sk: 'rs_process',    k: 'r_process', emoji: '🫙', label: 'Process & add value', sub: 'Pickle · puree · dry · juice' },
+  { id: 'donate', sk: 'rs_donate',     k: 'r_donate', emoji: '🤝', label: 'Donate',             sub: 'Food banks · community kitchens' },
+  { id: 'compost', sk: 'rs_compost',    k: 'r_compost', emoji: '🌱', label: 'Compost → back to soil', sub: 'Feeds the next crop' },
 ]
 export const FOOD_ROUTES = [
-  { id: 'eat',       k: 'r_eat', emoji: '🍽️', label: 'Eat it today',       sub: 'Still fresh and safe' },
-  { id: 'repurpose', k: 'r_repurpose', emoji: '👩‍🍳', label: 'Cook it into something new', sub: 'Zero-waste recipes' },
-  { id: 'donate',    k: 'r_share', emoji: '🤝', label: 'Share or donate',     sub: 'Neighbours · community fridge · food bank' },
-  { id: 'compost',   k: 'r_compost', emoji: '🌱', label: 'Compost → back to soil', sub: 'Closes the AnnaChakra loop' },
-  { id: 'discard',   k: 'r_discard', emoji: '🗑️', label: 'Discard safely',      sub: 'Mouldy meat, dairy or oily food' },
+  { id: 'eat', sk: 'rs_eat',       k: 'r_eat', emoji: '🍽️', label: 'Eat it today',       sub: 'Still fresh and safe' },
+  { id: 'repurpose', sk: 'rs_repurpose', k: 'r_repurpose', emoji: '👩‍🍳', label: 'Cook it into something new', sub: 'Zero-waste recipes' },
+  { id: 'donate', sk: 'rs_share',    k: 'r_share', emoji: '🤝', label: 'Share or donate',     sub: 'Neighbours · community fridge · food bank' },
+  { id: 'compost', sk: 'rs_compost_food',   k: 'r_compost', emoji: '🌱', label: 'Compost → back to soil', sub: 'Closes the AnnaChakra loop' },
+  { id: 'discard', sk: 'rs_discard',   k: 'r_discard', emoji: '🗑️', label: 'Discard safely',      sub: 'Mouldy meat, dairy or oily food' },
 ]
 
-// Rough edible weight saved per scan that avoids waste — for the impact counter
-export const KG_SAVED = { produce: 5, food: 0.5 }
-// India: ~2.5 kg CO2e avoided per kg of food not wasted (FAO food-wastage footprint, rounded)
-export const CO2_PER_KG = 2.5
 
 export const HELPLINES = [
   { name: 'Kisan Call Centre', number: '1800-180-1551', note: 'Free · 6 am–10 pm · 22 languages' },

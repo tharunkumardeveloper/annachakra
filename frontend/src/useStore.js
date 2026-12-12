@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react'
-import { VOICES, LANGUAGES, TTS_SPEEDS, MODE, KG_SAVED } from './constants.js'
+import { VOICES, LANGUAGES, TTS_SPEEDS, MODE } from './constants.js'
 import { player } from './speech.js'
 
 // Downscale to a 64px JPEG thumbnail. Waits for the image to decode first —
@@ -62,6 +62,11 @@ const LS = {
   set: (k, v)  => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} },
 }
 
+// Reading aloud by itself helps a farmer on a phone; on a laptop (a judge, an office) it surprises people
+const defaultAutoRead = () => {
+  try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(pointer: coarse)').matches } catch { return false }
+}
+
 export function useStore() {
   // image + result (restored after a reload)
   const [restored]            = useState(loadSession)
@@ -81,7 +86,7 @@ export function useStore() {
   const setLang  = useCallback((l) => { setLangRaw(l);  LS.set('lang',  l.code) }, [])
   const setSpeed = useCallback((s) => { setSpeedRaw(s); LS.set('ttsSpeed', s.id) }, [])
   // read results aloud on their own (default on: many users read slowly or not at all)
-  const [autoRead, setAutoReadRaw] = useState(() => LS.get('autoRead', true) !== false)
+  const [autoRead, setAutoReadRaw] = useState(() => { const v = LS.get('autoRead', null); return v === null ? defaultAutoRead() : v !== false })
   const setAutoRead = useCallback((v) => { setAutoReadRaw(v); LS.set('autoRead', v) }, [])
   // high-contrast light theme for reading a phone in direct sun
   const [sunlight, setSunlightRaw] = useState(() => !!LS.get('sunlight', false))
@@ -153,19 +158,16 @@ export function useStore() {
     LS.set('scanLog', [])
   }, [])
 
-  // impact counter: scans, diseases caught early, kilos of food kept out of the bin
-  const [impact, setImpact] = useState(() => ({ scans: 0, caught: 0, kg: 0, passports: 0, ...LS.get('impact', {}) }))
+  // impact counter: only things we actually know (scans, crop problems found, passports issued).
+  // No "kg saved": a photo cannot tell us how much food was really kept out of the bin.
+  const [impact, setImpact] = useState(() => { const v = LS.get('impact', {}); return { scans: v.scans || 0, caught: v.caught || 0, passports: v.passports || 0 } })
   const recordImpact = useCallback((m, cls, extra = {}) => {
-    let kg = 0
-    if (m === 'produce' && cls?.route && cls.route !== 'compost') kg = KG_SAVED.produce
-    if (m === 'food' && cls?.route && !['discard'].includes(cls.route)) kg = KG_SAVED.food
     const caught = m === 'crop' && cls?.severity && cls.severity !== 'none' ? 1 : 0
     setImpact(prev => {
       const next = { ...prev, scans: prev.scans + (extra.passport ? 0 : 1), caught: prev.caught + caught,
-                     kg: Math.round((prev.kg + kg) * 10) / 10, passports: prev.passports + (extra.passport ? 1 : 0) }
+                     passports: prev.passports + (extra.passport ? 1 : 0) }
       LS.set('impact', next); return next
     })
-    return kg
   }, [])
 
   // API usage from this device — today + all-time, kept in localStorage

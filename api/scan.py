@@ -63,7 +63,13 @@ COMMON_TAIL = (
     "confidence: 0 to 1, how sure you are of the main answer.\n"
     "announce: ONE short, warm spoken sentence in {lang} only (no English words unless the language "
     "is English) that says the key finding, like a helpful neighbour. If the photo is not what this lens "
-    "needs, kindly say what you see and what to photograph instead.\n"
+    "needs, kindly say what you see and what to photograph instead. Never name or suggest a chemical, "
+    "fungicide or pesticide in this sentence (the app gives organic steps first and only Government-"
+    "registered sprays when needed), and never call cooked food, dairy or meat safe to eat (the app first "
+    "asks when it was cooked and how it was kept).\n"
+    "name_local: the main name (the crop problem for a plant, otherwise the item) written in {lang}, "
+    "in plain everyday words a farmer uses; same as the English name if {lang} is English.\n"
+    "crop_local (plant photos only): the crop's name written in {lang}.\n"
     "Reply ONLY with the JSON object."
 )
 
@@ -75,7 +81,8 @@ PROMPTS = {
         '{"subject":"plant","crop":"tomato","plant_part":"leaf","issue_type":"disease",'
         '"issue":"Early blight","cause":"Alternaria solani (fungus)","severity":"moderate",'
         '"affected_pct":25,"spreads":true,"signs":["brown spots with rings","yellowing around spots"],'
-        '"confidence":0.85,"alternatives":[{"issue":"Septoria leaf spot","confidence":0.1}],"announce":"..."}\n\n'
+        '"boxes":[[y0,x0,y1,x1]],"confidence":0.85,"alternatives":[{"issue":"Septoria leaf spot","confidence":0.1}],'
+        '"name_local":"...","announce":"..."}\n\n'
         "subject: plant if a crop or plant is visible; otherwise produce (harvested fruit/veg), food, "
         "object, person, animal, document (screenshot/text), scene, or unclear (dark/blurry).\n"
         "issue_type: one of disease, pest, nutrient, water_stress, weed, healthy.\n"
@@ -87,6 +94,9 @@ PROMPTS = {
         "spreads: true if it can spread to nearby plants.\n"
         "signs: up to 3 short visible symptoms you used to decide.\n"
         "alternatives: up to 2 other plausible problems; [] if certain.\n"
+        "boxes: up to 4 tight boxes around the most clearly affected spots, lesions or pests that YOU can see "
+        "in THIS photo, each [ymin, xmin, ymax, xmax] as whole numbers scaled 0-1000 over the whole image "
+        "(0,0 is the top-left corner); [] if healthy or nothing is visible. Never copy example numbers.\n"
     ),
     "produce": (
         "You are a produce quality inspector at an Indian APMC mandi (AGMARK-style grading). Look at the "
@@ -147,6 +157,19 @@ def _num(v, default, lo=0.0, hi=1.0):
         return default
 
 
+def _boxes(v):
+    """Up to 4 [ymin, xmin, ymax, xmax] boxes on a 0-1000 grid; anything malformed is dropped."""
+    out = []
+    for b in (v if isinstance(v, list) else [])[:6]:
+        try:
+            y0, x0, y1, x1 = (max(0, min(1000, int(float(n)))) for n in b)
+        except (TypeError, ValueError):
+            continue
+        if y1 - y0 >= 15 and x1 - x0 >= 15 and (y1 - y0) * (x1 - x0) < 900_000:   # not a sliver, not the whole photo
+            out.append([y0, x0, y1, x1])
+    return out[:4]
+
+
 def _list(v, n=3):
     return [_txt(x) for x in (v or []) if _txt(x)][:n] if isinstance(v, list) else []
 
@@ -181,7 +204,7 @@ def _status(t):
 # ── Vision providers ────────────────────────────────────────────────────────
 def _groq_vision(data_url, prompt):
     body = json.dumps({
-        "model": VISION_MODEL, "max_tokens": 600, "temperature": 0,
+        "model": VISION_MODEL, "max_tokens": 800, "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [{"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": data_url}},
@@ -212,7 +235,7 @@ def _gemini_vision(data_url, prompt, model=None):
     body = json.dumps({
         "contents": [{"role": "user", "parts": [
             {"inline_data": {"mime_type": mime, "data": b64}}, {"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 600, "temperature": 0,
+        "generationConfig": {"maxOutputTokens": 800, "temperature": 0,
                              "responseMimeType": "application/json"},
     }).encode()
     req = urllib.request.Request(
@@ -306,7 +329,7 @@ def _shape(mode, v, source):
         return _not_target(mode, subject, v, conf, source)
 
     base = {"mode": mode, "is_target": True, "subject": subject, "confidence": round(conf, 3),
-            "announce": _txt(v.get("announce")), "source": source}
+            "announce": _txt(v.get("announce")), "source": source, "name_local": _txt(v.get("name_local"))[:60]}
 
     if mode == "crop":
         itype = _txt(v.get("issue_type"), "disease").lower()
@@ -324,6 +347,7 @@ def _shape(mode, v, source):
                 "plant_part": _txt(v.get("plant_part"), "leaf"),
                 "affected_pct": int(_num(v.get("affected_pct"), 0, 0, 100)),
                 "spreads": bool(v.get("spreads")), "signs": _list(v.get("signs")),
+                "boxes": [] if sev == "none" else _boxes(v.get("boxes")), "crop_local": _txt(v.get("crop_local"))[:30],
                 "status": _status(_status_crop(itype, sev)), "alternatives": alts}
 
     if mode == "produce":
@@ -407,8 +431,20 @@ def _receipt(out):
     return out
 
 
+def _with_boxes(out, *srcs):
+    """Draw Gemini's boxes when we have them: it is trained to return boxes on this 0-1000 grid."""
+    if out and out.get("mode") == "crop" and out.get("severity") != "none":
+        ranked = sorted([x for x in srcs if x and x.get("boxes")], key=lambda x: x.get("source") != "gemini")
+        out["boxes"] = ranked[0]["boxes"] if ranked else []
+    return out
+
+
 def _combine(mode, first, second):
     """Merge the fast answer with the second opinion."""
+    return _with_boxes(_combine_core(mode, first, second), first, second)
+
+
+def _combine_core(mode, first, second):
     if not (first and first.get("is_target")) or not (second and second.get("is_target")):
         return first or second
     names = {"groq": "Groq", "gemini": "Gemini"}

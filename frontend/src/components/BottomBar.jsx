@@ -37,7 +37,7 @@ export default function BottomBar({ phase, notWaste, mode, onTakePhoto, onUpload
           {canListen && (
             <button onClick={speaking ? onStop : onListen}
               className={`btn btn-ghost bar-listen${speaking ? ' is-on' : ''}`}
-              aria-label={speaking ? 'Stop reading' : 'Read steps aloud'}>
+              aria-label={speaking ? t('stop_reading') : t('read_aloud')}>
               {speaking ? <Square size={17} /> : <Volume2 size={18} />}
               <span className="bar-listen-label">{speaking ? t('stop') : t('listen')}</span>
             </button>

@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { X, SwitchCamera, Upload, CameraOff, Smartphone } from 'lucide-react'
+import { useT } from '../i18n.js'
 
 // Live camera for laptops/desktops (and any browser where the native camera
 // picker isn't available). Mobile uses the OS camera via <input capture>.
 export default function CameraModal({ onCapture, onClose, onUploadInstead, onNativeCamera }) {
+  const t = useT()
   const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
   const videoRef  = useRef(null)
   const streamRef = useRef(null)
@@ -55,10 +57,10 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
       } catch (e) {
         if (cancelled) return
         setError(
-          e?.name === 'NotAllowedError'  ? 'Camera permission was blocked. Allow it from the address bar, or upload a photo instead.' :
-          e?.name === 'NotFoundError'    ? 'No camera found on this device. You can upload a photo instead.' :
-          e?.name === 'NotReadableError' ? 'Your camera is being used by another app. Close it and try again, or upload a photo.' :
-                                           'Could not start the camera. You can upload a photo instead.'
+          e?.name === 'NotAllowedError'  ? t('cam_blocked') :
+          e?.name === 'NotFoundError'    ? t('cam_none') :
+          e?.name === 'NotReadableError' ? t('cam_busy') :
+                                           t('cam_fail')
         )
       }
     })()
@@ -119,9 +121,9 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
       >
         {/* Top bar */}
         <div style={{ display: 'flex', alignItems: 'center', padding: '12px 14px', gap: 10 }}>
-          <span className="eyebrow" style={{ flex: 1 }}>{touch ? 'Point at the item' : 'Point at the item · Space to snap'}</span>
+          <span className="eyebrow" style={{ flex: 1 }}>{touch ? t('cam_point') : `${t('cam_point')} · ${t('cam_space')}`}</span>
           {touch && onNativeCamera && (
-            <button onClick={onNativeCamera} className="btn btn-ghost" style={{ minHeight: 40, padding: '0 12px', fontSize: 12.5, borderRadius: 12 }}>
+            <button onClick={onNativeCamera} className="btn btn-ghost" style={{ minHeight: 40, padding: '0 12px', fontSize: 13, borderRadius: 12 }}>
               <Smartphone size={15} /> Camera app
             </button>
           )}

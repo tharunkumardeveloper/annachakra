@@ -1,8 +1,8 @@
-import React, { useState } from 'react'
+import React, { useState, useRef, useEffect, useCallback, useContext } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { STATUS, MODE, GRADE, SEVERITY } from '../constants.js'
-import { useT } from '../i18n.js'
-import { AlertTriangle, BadgeCheck, ScanSearch, Phone } from 'lucide-react'
+import { STATUS, MODE } from '../constants.js'
+import { useT, LangCtx } from '../i18n.js'
+import { AlertTriangle, BadgeCheck, ScanSearch, Phone, Eye, EyeOff } from 'lucide-react'
 import { LENS_ICON, STATUS_ICON, Tile } from '../icons.jsx'
 
 const isImage = (f) => f && (f.type?.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || ''))
@@ -16,22 +16,69 @@ function Corner({ pos, color }) {
 }
 
 // One line under the name: the finding that matters most for this lens
-function subline(c) {
-  if (!c?.is_target) return 'Not what this lens looks for'
-  if (c.mode === 'crop') return c.severity === 'none' ? 'Looks healthy' : `${SEVERITY[c.severity]?.label || 'Moderate'} ${c.issue_type === 'pest' ? 'pest attack' : c.issue_type === 'nutrient' ? 'deficiency' : 'infection'} · ${c.crop}`
-  if (c.mode === 'produce') return `${GRADE[c.grade]?.label || 'Graded'} · ${c.shelf_ambient} days left`
-  return c.safe === 'no' ? 'Not safe to eat' : c.safe === 'check' ? 'Check before eating' : `Safe · about ${c.days_left} day${c.days_left === 1 ? '' : 's'} left`
+function subline(c, t, lang) {
+  if (!c?.is_target) return t('sub_not_target')
+  if (c.mode === 'crop') return c.severity === 'none' ? t('sub_healthy')
+    : `${t(`sev_${c.severity}`)} ${t(c.issue_type === 'pest' ? 'sub_pest' : c.issue_type === 'nutrient' ? 'sub_nutrient' : 'sub_disease')} · ${(lang !== 'en-IN' && c.crop_local) || c.crop}`
+  if (c.mode === 'produce') return `${t(`g_${c.grade}`)} · ${t('sub_days_left').replace('{n}', c.shelf_ambient)}`
+  // cooked food: no "safe" until the farmer has said when it was cooked and how it was kept
+  if (c.needs_history && !c.answers && c.safe !== 'no') return t('check_first')
+  return c.safe === 'no' ? t('unsafe') : c.safe === 'check' ? t('check_first') : t('sub_safe_days').replace('{n}', c.days_left)
 }
 // Plain words instead of a percentage: farmers act on "very sure / not sure", not on 73 %.
 // Calibrated on 93 real field photos: even when both models agree on a crop disease they are right about
 // half the time, so a disease name is never shown as "very sure" (see README, Measured accuracy).
 export const sureKey = (c) => (c.verify && !c.verify.agree) || c.confidence < 0.6 ? 'sure_low'
   : c.confidence >= 0.8 && c.mode !== 'crop' ? 'sure_high' : 'sure_mid'
-const title = (c) => !c ? '' : c.mode === 'crop' && c.is_target ? c.issue : c.label
+// For food and produce the confidence is about WHAT it is, not whether it is safe: say so on the badge
+const sureLabel = (c, t) => t(c.mode === 'crop' ? sureKey(c) : `id_${sureKey(c)}`)
+const title = (c, lang) => !c ? '' : (lang !== 'en-IN' && c.is_target && c.name_local) ? c.name_local : c.mode === 'crop' && c.is_target ? c.issue : c.label
+
+// The spots the AI based its answer on, drawn over the photo (boxes on a 0-1000 grid of the image).
+// The photo is letterboxed (object-fit: contain), so boxes are placed on the image's on-screen rectangle.
+function Marks({ boxes, frame }) {
+  const t = useT()
+  const [rect, setRect] = useState(null)
+  const [show, setShow] = useState(true)
+  const measure = useCallback(() => {
+    const box = frame.current, im = box?.querySelector('img.photo-main')
+    if (!box || !im?.naturalWidth) return
+    const cw = box.clientWidth, ch = box.clientHeight, k = Math.min(cw / im.naturalWidth, ch / im.naturalHeight)
+    const w = im.naturalWidth * k, h = im.naturalHeight * k
+    setRect({ left: (cw - w) / 2, top: (ch - h) / 2, width: w, height: h })
+  }, [frame])
+  useEffect(() => {
+    measure()
+    const im = frame.current?.querySelector('img.photo-main')
+    im?.addEventListener('load', measure)
+    const ro = new ResizeObserver(measure); frame.current && ro.observe(frame.current)
+    return () => { ro.disconnect(); im?.removeEventListener('load', measure) }
+  }, [measure, frame])
+  if (!boxes?.length || !rect) return null
+  return (
+    <>
+      {show && (
+        <div className="marks" style={rect} aria-hidden="true">
+          {boxes.map(([y0, x0, y1, x1], i) => (
+            <motion.span key={i} className="mark" initial={{ opacity: 0, scale: 1.25 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 + i * 0.12 }}
+              style={{ top: `${y0 / 10}%`, left: `${x0 / 10}%`, height: `${(y1 - y0) / 10}%`, width: `${(x1 - x0) / 10}%` }}>
+              <i>{i + 1}</i>
+            </motion.span>
+          ))}
+        </div>
+      )}
+      <button className="marks-toggle" aria-label={show ? t('marks_hide') : t('marks_show')} title={show ? t('marks_hide') : t('marks_show')} onClick={(e) => { e.stopPropagation(); setShow(v => !v) }} aria-pressed={show}>
+        {show ? <EyeOff size={13} /> : <Eye size={13} />}<span>{show ? t('marks_hide') : t('marks_show')}</span>
+      </button>
+    </>
+  )
+}
 
 export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick }) {
   const m = MODE[mode] || MODE.crop
   const t = useT()
+  const lang = useContext(LangCtx)
+  const frame = useRef(null)
   const [drag, setDrag] = useState(false)
   const binInfo = clsData ? (STATUS[clsData.status?.type] || STATUS.none) : null
   const hasResult = clsData && (phase === 'analysing' || phase === 'result')
@@ -85,20 +132,20 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
           <motion.div
             animate={drag ? { scale: 1.12 } : { scale: [1, 1.05, 1] }}
             transition={drag ? { type: 'spring', damping: 12 } : { repeat: Infinity, duration: 2.6, ease: 'easeInOut' }}
-            style={{ position: 'relative', borderRadius: 22, boxShadow: `0 10px 36px ${m.color}33` }}
+            className="drop-icon" style={{ position: 'relative', borderRadius: 22, boxShadow: `0 10px 36px ${m.color}33` }}
           >
             <Tile icon={LENS_ICON[m.id]} color={m.color} size={72} />
           </motion.div>
           <div style={{ position: 'relative' }}>
             <p style={{ fontFamily: 'var(--fh)', fontWeight: 700, fontSize: 19, letterSpacing: '-.02em', color: 'var(--tx)' }}>
-              {drag ? 'Drop it here' : t(`prompt_${m.id}`)}
+              {drag ? t('drop_here') : t(`prompt_${m.id}`)}
             </p>
-            <p style={{ color: 'var(--tx2)', fontSize: 13.5, maxWidth: '30ch', lineHeight: 1.55, marginTop: 6 }}>
+            <p className="drop-hint" style={{ color: 'var(--tx2)', fontSize: 13.5, maxWidth: '30ch', lineHeight: 1.55, marginTop: 6 }}>
               {t(`hint_${m.id}`)} {t('explain_aloud')}
             </p>
           </div>
-          <small className="desktop-only" style={{ color: 'var(--tx3)', fontSize: 11.5, position: 'relative' }}>
-            Drag &amp; drop · paste with Ctrl+V · or click to browse
+          <small className="desktop-only" style={{ color: 'var(--tx3)', fontSize: 12, position: 'relative' }}>
+            {t('drop_hint')}
           </small>
         </div>
       )}
@@ -117,14 +164,17 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
           flexDirection: 'column',
         }}>
           {/* Photo — fixed 16:11 so it doesn't eat all screen */}
-          <div className="photo" style={{ position: 'relative', overflow: 'hidden', background: '#000' }}>
+          <div className="photo" ref={frame} style={{ position: 'relative', overflow: 'hidden', background: '#000' }}>
             {/* Blurred copy fills the empty space instead of black bars */}
             <img src={img64} alt="" aria-hidden="true" className="photo-blur" />
             <img
+              className="photo-main"
               src={img64}
               alt="Your photo"
               style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'contain' }}
             />
+
+            {hasResult && clsData?.mode === 'crop' && <Marks boxes={clsData.boxes} frame={frame} />}
 
             {/* Classifying spinner */}
             <AnimatePresence>
@@ -149,7 +199,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                     }}
                   />
                   <span style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, fontWeight: 500 }}>
-                    {mode === 'crop' ? 'Examining the plant…' : mode === 'produce' ? 'Grading the harvest…' : 'Checking the food…'}
+                    {t(`busy_${mode}`)}
                   </span>
                 </motion.div>
               )}
@@ -187,30 +237,30 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                     letterSpacing: '-.02em', textTransform: 'capitalize',
                     wordBreak: 'break-word',
                   }}>
-                    {title(clsData)}
+                    {title(clsData, lang)}
                   </div>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, opacity: .93, marginTop: 3, textTransform: 'none' }}>
-                    {subline(clsData)}
+                  <div style={{ fontSize: 13, fontWeight: 600, opacity: .93, marginTop: 3, textTransform: 'none' }}>
+                    {subline(clsData, t, lang)}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
                     {clsData.is_target && (
                       <div className="sure-pill" title={`${Math.round(clsData.confidence * 100)}%`}>
-                        {t(sureKey(clsData))}
+                        {sureLabel(clsData, t)}
                       </div>
                     )}
                     {clsData.source === 'onnx' && (
-                      <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,.3)', borderRadius: 999, padding: '3px 10px', fontSize: 10, fontWeight: 700 }}>
-                        OFFLINE MODEL
+                      <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,.3)', borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700 }}>
+                        {t('offline_model')}
                       </div>
                     )}
                     {clsData.mode === 'crop' && clsData.spreads && clsData.severity !== 'none' && (
                       <div style={{
                         display: 'inline-flex', alignItems: 'center', gap: 5,
                         background: 'rgba(0,0,0,.3)', border: '1px solid rgba(255,255,255,.25)',
-                        borderRadius: 999, padding: '3px 10px', fontSize: 10, fontWeight: 700,
+                        borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700,
                         letterSpacing: '.04em', textTransform: 'uppercase',
                       }}>
-                        <AlertTriangle size={11} /> Can spread
+                        <AlertTriangle size={11} /> {t('can_spread')}
                       </div>
                     )}
                     {clsData.verify?.agree && (
@@ -249,7 +299,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                   borderTopColor: 'var(--ac)', flexShrink: 0,
                 }}
               />
-              <span style={{ fontSize: 12.5, color: 'var(--tx3)' }}>Getting detailed analysis…</span>
+              <span style={{ fontSize: 13, color: 'var(--tx2)' }}>{t('getting_detail')}</span>
             </div>
           )}
         </div>

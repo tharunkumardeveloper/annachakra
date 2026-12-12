@@ -1,25 +1,23 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState, useCallback, useContext } from 'react'
 import { CloudSun, MapPin, Wind, Droplets, Thermometer, LocateFixed, CheckCircle2, Hourglass, BellRing, CalendarDays } from 'lucide-react'
 import { CALENDAR } from '../calendar.js'
 import { weather as apiWeather } from '../api.js'
 import Dots from './Dots.jsx'
-import { useT } from '../i18n.js'
+import { useT, LangCtx } from '../i18n.js'
 
-const dayOf = (d) => d.toDateString() === new Date().toDateString() ? 'today'
-  : d.toDateString() === new Date(Date.now() + 864e5).toDateString() ? 'tomorrow'
-  : d.toLocaleDateString('en-IN', { weekday: 'long' })
-const hr = (d) => d.toLocaleTimeString('en-IN', { hour: 'numeric', hour12: true }).replace(' ', '\u00a0')
+// Day and hour names in the farmer's language (the browser knows every Indian locale)
+const loc = (lang) => (lang === 'od-IN' ? 'or-IN' : lang)
+const dayOf = (d, t, lang) => d.toDateString() === new Date().toDateString() ? t('d_today')
+  : d.toDateString() === new Date(Date.now() + 864e5).toDateString() ? t('d_tomorrow')
+  : d.toLocaleDateString(loc(lang), { weekday: 'long' })
+const hr = (d, lang) => d.toLocaleTimeString(loc(lang), { hour: 'numeric', hour12: true }).replace(' ', '\u00a0')
 // "tomorrow 6 am – 6 pm" or "today 4 pm – tomorrow 9 am"
-const span = (a, b) => {
-  const s = new Date(a), e = new Date(b)
-  return dayOf(s) === dayOf(e) ? `${dayOf(s)} ${hr(s)} – ${hr(e)}` : `${dayOf(s)} ${hr(s)} – ${dayOf(e)} ${hr(e)}`
+const span = (a, b, t, lang) => {
+  const s = new Date(a), e = new Date(b), ds = dayOf(s, t, lang), de = dayOf(e, t, lang)
+  return ds === de ? `${ds} ${hr(s, lang)} – ${hr(e, lang)}` : `${ds} ${hr(s, lang)} – ${de} ${hr(e, lang)}`
 }
 
-const RISK = {
-  low:    { color: '#22c55e', text: 'Low fungal risk' },
-  medium: { color: '#eab308', text: 'Medium fungal risk' },
-  high:   { color: '#ef4444', text: 'High fungal risk' },
-}
+const RISK = { low: { color: '#22c55e' }, medium: { color: '#eab308' }, high: { color: '#ef4444' } }
 
 // Ask the browser for a location once; name it with a free reverse-geocoder.
 export async function locate() {
@@ -37,11 +35,12 @@ export async function locate() {
 
 function MonthCard() {
   const t = useT()
+  const lang = useContext(LangCtx)
   const m = new Date().getMonth() + 1
   return (
     <div className="month-card">
-      <div className="panel-h" style={{ marginBottom: 4 }}><CalendarDays size={13} /> {t('this_month')} · {new Date().toLocaleString('en-IN', { month: 'long' })}</div>
-      <ul className="ticks">{CALENDAR[m].map(x => <li key={x} style={{ '--tick': '#22c55e' }}>{x}</li>)}</ul>
+      <div className="panel-h" style={{ marginBottom: 4 }}><CalendarDays size={13} /> {t('this_month')} · {new Date().toLocaleString(loc(lang), { month: 'long' })}</div>
+      <ul className="ticks">{CALENDAR[m].map((x, i) => <li key={i} style={{ '--tick': '#22c55e' }}>{t(`cal_${m}${'ab'[i]}`)}</li>)}</ul>
       <p className="src-line">{t('cal_note')}</p>
     </div>
   )
@@ -50,6 +49,7 @@ function MonthCard() {
 // Weather turned into decisions: can I spray now, and how risky is the week for fungus?
 export default function WeatherCard({ place, onPlace, compact = false }) {
   const t = useT()
+  const lang = useContext(LangCtx)
   const [w, setW] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,14 +58,14 @@ export default function WeatherCard({ place, onPlace, compact = false }) {
     if (!place) return
     let live = true
     setErr(''); setW(null)
-    apiWeather(place.lat, place.lon).then(d => live && setW(d)).catch(() => live && setErr('Weather unavailable right now.'))
+    apiWeather(place.lat, place.lon).then(d => live && setW(d)).catch(() => live && setErr('wx_err'))
     return () => { live = false }
   }, [place?.lat, place?.lon])
 
   const ask = useCallback(async () => {
     setBusy(true); setErr('')
     try { onPlace(await locate()) }
-    catch { setErr('Location blocked — allow location access to get your spray window.') }
+    catch { setErr('wx_blocked') }
     finally { setBusy(false) }
   }, [onPlace])
 
@@ -77,24 +77,24 @@ export default function WeatherCard({ place, onPlace, compact = false }) {
 
       {!place && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <p className="muted">Spraying before rain wastes money and pollutes. Share your farm’s location to see when it’s safe to spray.</p>
+          <p className="muted">{t('wx_ask')}</p>
           <button className="btn btn-ghost btn-sm" onClick={ask} disabled={busy}>
             {busy ? <Dots color="var(--tx2)" /> : <><LocateFixed size={15} /> {t('use_location')}</>}
           </button>
         </div>
       )}
 
-      {place && !w && !err && <div className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><Dots color="var(--tx3)" /> Reading the sky…</div>}
-      {err && <p className="muted" style={{ color: '#fca5a5' }}>{err}</p>}
+      {place && !w && !err && <div className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><Dots color="var(--tx3)" /> {t('wx_loading')}</div>}
+      {err && <p className="muted" style={{ color: '#fca5a5' }}>{t(err)}</p>}
 
       {w && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className={`spray ${w.spray.ok_now ? 'ok' : 'wait'}`}>
             <div className="spray-big">{w.spray.ok_now ? <CheckCircle2 size={17} /> : <Hourglass size={17} />}<span>{w.spray.ok_now ? t('spray_ok') : t('spray_wait')}</span></div>
             <div className="spray-sub">
-              {w.spray.ok_now ? 'Calm, dry and daylight — go ahead.' : `Because ${w.spray.reason}.`}
-              {!w.spray.ok_now && w.spray.window && <> {t('next_window')}: <b>{span(w.spray.window.start, w.spray.window.end)}</b></>}
-              {!w.spray.ok_now && !w.spray.window && <> No safe window in the next 48 hours.</>}
+              {w.spray.ok_now ? t('wx_go') : `${t('wx_because')} ${w.spray.reason_id ? t(`wr_${w.spray.reason_id}`) : w.spray.reason}.`}
+              {!w.spray.ok_now && w.spray.window && <> {t('next_window')}: <b>{span(w.spray.window.start, w.spray.window.end, t, lang)}</b></>}
+              {!w.spray.ok_now && !w.spray.window && <> {t('wx_no_window')}</>}
             </div>
           </div>
           {!compact && (

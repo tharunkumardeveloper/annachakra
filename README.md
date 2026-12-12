@@ -6,7 +6,7 @@
 
 **One camera, three lenses: from seed to plate to soil, with nothing wasted.**
 
-Diagnose a sick crop · grade a harvest and give it a tamper-proof **Farm Passport** · rescue food before it's thrown away.
+Diagnose a sick crop · grade a harvest and give it a tamper-evident **Farm Passport** · rescue food before it's thrown away.
 Every answer is **spoken in 11 Indian languages**, and you can **ask back by voice**.
 
 ### 👉 Try it live: **[annachakra-seven.vercel.app](https://annachakra-seven.vercel.app)**
@@ -65,6 +65,8 @@ What we changed because of it:
 
 _The two-model figures cover the first 36 photos only, because the free Groq quota ran out partway through. Re-run with `python scripts/benchmark.py <plantdoc_dir> <out.json>` (it resumes) to extend them._
 
+Every individual answer is public at **[/accuracy](https://annachakra-seven.vercel.app/accuracy)**, with a per-crop breakdown and a healthy-vs-sick table. Regenerate it with `python scripts/benchmark.py --report <out.json> --public frontend/public/accuracy.json`.
+
 ## Designed for farmers ("How might we…")
 | How might we… | So AnnaChakra… |
 |---|---|
@@ -106,6 +108,17 @@ React + Vite + Framer Motion (installable PWA) · Python serverless functions on
 
 - [AnnaChakra_SnowCode2026.pptx](docs/AnnaChakra_SnowCode2026.pptx) (PowerPoint, with speaker notes)
 - [AnnaChakra_SnowCode2026.pdf](docs/AnnaChakra_SnowCode2026.pdf)
+
+## Sample photos
+
+The **Try a sample** buttons load real scans with their saved results, so the app can be tried without a sick leaf to hand, and they still work offline. The photos come from Wikimedia Commons:
+- Tomato leaf with early blight: Clemson University, USDA Cooperative Extension Slide Series, CC BY 3.0 US
+- Potato leaf with late blight: Howard F. Schwartz, Colorado State University, CC BY 3.0 US
+- Cherry tomatoes: PattayaPatrol, CC BY-SA 4.0
+- Bananas: Meltdown reverter, CC BY-SA 4.0
+- Rice with chicken: Queen Asali, CC BY-SA 4.0
+
+Each card in the app links to its source page and licence.
 
 ## Run it
 **Windows:** double-click `install.bat`, then `start.bat` → http://localhost:3001

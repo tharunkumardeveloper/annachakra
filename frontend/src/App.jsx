@@ -1,11 +1,11 @@
-import React, { useRef, useCallback, useState, useEffect } from 'react'
+import React, { useRef, useCallback, useState, useEffect, lazy, Suspense } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { STATUS, MODE } from './constants.js'
 import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
 import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp, priceFacts } from './api.js'
 import { player, buildScript, stepsScript } from './speech.js'
 import { useStore } from './useStore.js'
-import { LangCtx } from './i18n.js'
+import { LangCtx, makeT } from './i18n.js'
 
 import Header            from './components/Header.jsx'
 import ModeTabs          from './components/ModeTabs.jsx'
@@ -14,7 +14,6 @@ import Skeleton          from './components/Skeleton.jsx'
 import ResultCard        from './components/ResultCard.jsx'
 import ChatCard          from './components/ChatCard.jsx'
 import BottomBar         from './components/BottomBar.jsx'
-import SettingsDrawer    from './components/SettingsDrawer.jsx'
 import Footer            from './components/Footer.jsx'
 import ConfidenceWarning from './components/ConfidenceWarning.jsx'
 import ScanHistory       from './components/ScanHistory.jsx'
@@ -24,15 +23,27 @@ import CameraModal       from './components/CameraModal.jsx'
 import HowItWorks        from './components/HowItWorks.jsx'
 import NotTargetCard     from './components/NotTargetCard.jsx'
 import InstallCard       from './components/InstallCard.jsx'
-import PassportModal     from './components/PassportModal.jsx'
-import PassportView      from './components/PassportView.jsx'
+import Samples           from './components/Samples.jsx'
+// Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
+const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
+const PassportModal  = lazy(() => import('./components/PassportModal.jsx'))
+const PassportView   = lazy(() => import('./components/PassportView.jsx'))
+const AccuracyPage   = lazy(() => import('./components/AccuracyPage.jsx'))
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 
 // /p/<token> is the public trace page a buyer lands on after scanning a crate's QR
+// /accuracy is the public benchmark page
 export default function Root() {
   const m = location.pathname.match(/^\/p\/([A-Za-z0-9_\-.]+)$/)
-  return m ? <PassportView token={m[1]} /> : <App />
+  if (!m && location.pathname !== '/accuracy') return <App />
+  let lang = 'en-IN'
+  try { lang = JSON.parse(localStorage.getItem('lang') || '"en-IN"') || 'en-IN' } catch {}
+  return (
+    <LangCtx.Provider value={lang}>
+      <Suspense fallback={<div className="pv-wrap" />}>{m ? <PassportView token={m[1]} /> : <AccuracyPage />}</Suspense>
+    </LangCtx.Provider>
+  )
 }
 
 function App() {
@@ -41,9 +52,13 @@ function App() {
   const uploadRef  = useRef(null)   // file picker (all devices)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [chatLoading, setChatLoading] = useState(false)
-  const [savedNow, setSavedNow]       = useState(0)
   const [passportOpen, setPassportOpen] = useState(false)
-  const [showIntro, setShowIntro] = useState(() => !sessionStorage.getItem('ac-intro'))
+  const [settingsUsed, setSettingsUsed] = useState(false)     // mount the drawer only after it is first opened
+  useEffect(() => { if (store.settingsOpen) setSettingsUsed(true) }, [store.settingsOpen])
+  // The 4-second intro tells the story once; returning visitors go straight to the camera
+  const [showIntro, setShowIntro] = useState(() => { try { return !localStorage.getItem('ac-intro') } catch { return false } })
+  const autoScan = useRef(false)    // a freshly chosen photo is scanned without an extra tap
+  const tr = makeT(store.lang.code)
   const langSeq = useRef(0)     // drops stale responses when language is switched quickly
   const busy = store.phase === 'classifying' || store.phase === 'analysing'
   const placeName = store.place?.name || ''
@@ -65,10 +80,10 @@ function App() {
   const handleFile = useCallback((file) => {
     if (!file) return
     setCameraOpen(false)
-    const fail = (msg) => { store.setError(msg); haptic([50, 100, 50]) }
-    if (file.type && !file.type.startsWith('image/')) return fail('That file isn’t an image — choose a photo (JPG or PNG).')
-    if (file.size === 0) return fail('That image is empty — please try another photo.')
-    if (file.size > 40 * 1024 * 1024) return fail('That image is too large (over 40 MB). Try a smaller photo or a screenshot of it.')
+    const fail = (k) => { store.setError(tr(k)); haptic([50, 100, 50]) }
+    if (file.type && !file.type.startsWith('image/')) return fail('err_not_image')
+    if (file.size === 0) return fail('err_empty')
+    if (file.size > 40 * 1024 * 1024) return fail('err_big')
     haptic(10)
     const url = URL.createObjectURL(file)
     const im  = new Image()
@@ -77,7 +92,7 @@ function App() {
       try {
         const w = im.naturalWidth, h = im.naturalHeight
         if (!w || !h) throw new Error('empty')
-        if (Math.min(w, h) < 48) return fail('That image is too small to recognise — use a bigger photo.')
+        if (Math.min(w, h) < 48) return fail('err_small')
         const MAX = 640, sc = Math.min(1, MAX / Math.max(w, h))
         const cv = document.createElement('canvas')
         cv.width = Math.max(1, Math.round(w * sc))
@@ -97,18 +112,19 @@ function App() {
         store.setError('')
         store.setImg64(data)
         store.setPhase('loaded')
+        autoScan.current = true
       } catch {
-        fail('Could not read that image — try a JPG or PNG photo.')
+        fail('err_read')
       } finally {
         URL.revokeObjectURL(url)
       }
     }
     im.onerror = () => {
       URL.revokeObjectURL(url)
-      fail('Could not open that image (HEIC/RAW formats may not work in this browser) — try a JPG or PNG.')
+      fail('err_read')
     }
     im.src = url
-  }, [store])
+  }, [store, tr])
 
   // ── Camera / upload ────────────────────────────────────────────
   // In-app camera on every device: the page never leaves the screen, so phones
@@ -152,8 +168,7 @@ function App() {
     store.setPhase('result')
     store.setHistory([])
 
-    const kg = store.recordImpact(c.mode, c)
-    if (kg) { setSavedNow(kg); setTimeout(() => setSavedNow(0), 3000) }
+    store.recordImpact(c.mode, c)
     haptic([10, 50, 20, 50, 30])
     store.addScan({ label: c.mode === 'crop' ? `${c.crop}: ${c.issue}` : c.label, status: c.status?.type, mode: c.mode, img64: store.img64, ts: Date.now() })
 
@@ -179,7 +194,7 @@ function App() {
     } catch (err) {
       console.error(err)
       store.setPhase('loaded')
-      store.setError(String(err.message || '').includes('busy') ? err.message : 'Could not read the photo — check your connection and try again.')
+      store.setError(tr('err_scan'))
       haptic([50, 100, 50])
       return
     }
@@ -202,10 +217,35 @@ function App() {
       console.error(err)
       store.setClsData(null)
       store.setPhase('loaded')
-      store.setError('Could not load the advice right now — tap Scan to try again.')
+      store.setError(tr('err_advice'))
       haptic([50, 100, 50])
     }
-  }, [store, busy, ttsOpts, finish])
+  }, [store, busy, ttsOpts, finish, tr])
+
+  // Start scanning as soon as a photo is chosen (camera, upload, drop or paste)
+  useEffect(() => {
+    if (autoScan.current && store.phase === 'loaded' && store.img64) { autoScan.current = false; handleAnalyse() }
+  }, [store.phase, store.img64, handleAnalyse])
+
+  // ── Sample photos: saved results load instantly, so a demo works even when the AI services are busy ──
+  const handleSample = useCallback(async (smp) => {
+    haptic(10)
+    store.stopSpeaking()
+    if (smp.mode !== store.mode) store.setMode(smp.mode)
+    store.setError(''); store.setHistory([])
+    store.setImg64(smp.img)
+    store.setClsData(smp.cls)
+    const lang = store.lang.code
+    if (lang === 'en-IN' || !smp.ana) { store.setAnaData(smp.ana); store.setPhase('result'); return }
+    // Other languages: rewrite the saved advice in the farmer's language; keep the English if that fails
+    store.setAnaData(null); store.setPhase('analysing')
+    try {
+      const a = await apiAnalyze(smp.mode, smp.cls, lang, placeName)
+      store.bumpUsage('chat')
+      store.setAnaData(a && !a.error ? a : smp.ana)
+    } catch { store.setAnaData(smp.ana) }
+    store.setPhase('result')
+  }, [store, placeName])
 
   // ── Food Saver: time + temperature answers → FSSAI verdict → re-advise ──
   const handleFoodAnswer = useCallback(async (when, kept) => {
@@ -228,8 +268,8 @@ function App() {
       store.setAnaData(a)
       store.setPhase('result')
       if (store.autoRead) triggerTTS(buildScript(a, c, store.lang.code))
-    } catch { store.setPhase('result'); store.setError('Could not update the advice — try again.') }
-  }, [store, triggerTTS, placeName])
+    } catch { store.setPhase('result'); store.setError(tr('err_update')) }
+  }, [store, triggerTTS, placeName, tr])
 
   // ── Low confidence: user picks the right answer → re-advise ────
   const handleConfirm = useCallback(async (label) => {
@@ -249,8 +289,8 @@ function App() {
       store.setAnaData(a)
       store.setPhase('result')
       triggerTTS(buildScript(a, c, store.lang.code))
-    } catch { store.setPhase('result'); store.setError('Could not update the advice — try again.') }
-  }, [store, triggerTTS, placeName])
+    } catch { store.setPhase('result'); store.setError(tr('err_update')) }
+  }, [store, triggerTTS, placeName, tr])
 
   // ── Language change — rewrite the advice + chat in the new language ──
   const handleLangChange = useCallback(async (newLang) => {
@@ -300,23 +340,23 @@ function App() {
       store.setHistory(h => [...h, { role: 'assistant', content: r.text, provider: r.provider, next: r.next || [] }])
       triggerTTS(r.text)
     } catch {
-      store.setHistory(h => [...h, { role: 'assistant', content: 'Could not answer that right now — please try again.', provider: null, failed: true, retry: text }])
+      store.setHistory(h => [...h, { role: 'assistant', content: tr('err_chat'), provider: null, failed: true, retry: text }])
     } finally { setChatLoading(false) }
-  }, [store, triggerTTS, chatLoading, placeName])
+  }, [store, triggerTTS, chatLoading, placeName, tr])
 
   const handleReadAloud = useCallback(() => {
     if (!store.anaData || !store.clsData) return
     triggerTTS(buildScript(store.anaData, store.clsData, store.lang.code))
   }, [store, triggerTTS])
 
-  // Switching lens keeps the photo (so "try Food Saver instead" is one tap) but clears the result
+  // Switching lens starts fresh: a sick leaf must never be offered for "Grade harvest"
   const switchMode = useCallback((m) => {
-    if (m === store.mode && !store.clsData) return
+    if (m === store.mode && !store.clsData && !store.img64) return
     haptic(8)
     store.stopSpeaking()
     store.setMode(m)
-    store.setClsData(null); store.setAnaData(null); store.setHistory([]); store.setError('')
-    store.setPhase(store.img64 ? 'loaded' : 'idle')
+    store.setImg64(null); store.setClsData(null); store.setAnaData(null); store.setHistory([]); store.setError('')
+    store.setPhase('idle')
   }, [store])
 
   const idle = store.phase === 'idle'
@@ -337,7 +377,7 @@ function App() {
     <LangCtx.Provider value={store.lang.code}>
     <div className="app">
       <AnimatePresence>
-        {showIntro && <Splash key="splash" onDone={() => { setShowIntro(false); try { sessionStorage.setItem('ac-intro', '1') } catch {} }} />}
+        {showIntro && <Splash key="splash" onDone={() => { setShowIntro(false); try { localStorage.setItem('ac-intro', '1') } catch {} }} />}
       </AnimatePresence>
 
       <Header logoReady={!showIntro} lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
@@ -345,7 +385,7 @@ function App() {
       <main className={`app-main${['classifying', 'analysing', 'result'].includes(store.phase) ? ' has-result' : ''}`}>
         <section className="col-capture" aria-label="Photo">
           <ModeTabs mode={store.mode} onChange={switchMode} disabled={busy} />
-          <ImpactBar impact={store.impact} savedNow={savedNow} />
+          <ImpactBar impact={store.impact} />
           <CameraZone img64={store.img64} clsData={store.clsData} phase={store.phase} mode={store.mode}
             onFile={handleFile} onPick={openUpload} />
           <div className="desktop-only"><BottomBar {...barProps} /></div>
@@ -396,6 +436,7 @@ function App() {
 
           {(idle || store.phase === 'loaded') && !store.anaData && (
             <>
+              {idle && <Samples mode={store.mode} onPick={handleSample} />}
               {idle && <InstallCard variant="banner" />}
               {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
               <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} />
@@ -417,6 +458,7 @@ function App() {
         )}
       </AnimatePresence>
 
+      <Suspense fallback={null}>
       <AnimatePresence>
         {passportOpen && (
           <PassportModal key="pp" cls={store.clsData} sprayLog={store.sprayLog} place={store.place}
@@ -425,7 +467,7 @@ function App() {
         )}
       </AnimatePresence>
 
-      <SettingsDrawer
+      {settingsUsed && <SettingsDrawer
         open={store.settingsOpen}
         onClose={() => store.setSettingsOpen(false)}
         voice={store.voice}
@@ -442,7 +484,8 @@ function App() {
         onRemoveSpray={store.removeSpray}
         passports={store.passports}
         usage={store.usage}
-      />
+      />}
+      </Suspense>
     </div>
     </LangCtx.Provider>
   )
