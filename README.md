@@ -38,11 +38,13 @@ Most apps solve one of these. The problems are linked, though: the same tomato i
 | 🧺 **Harvest Grade** (field → market) | Farmers · FPOs · buyers | a crate or heap of produce | AGMARK-style **grade A/B/C**, ripeness, defects, **shelf life at room temperature vs cool storage**, and the **best next move** (sell now → store cool → process → donate → compost), **today's mandi prices**, a **sell check** ("don't sell below ₹X", is this trader's offer fair, best mandi after transport, your share of the shop price), ways to earn from lower grades → **Farm Passport QR** |
 | 🍲 **Food Saver** (plate → soil) | Homes · hostels · canteens · vendors | leftovers, surplus or ripening food | **Is it safe?** Never from the photo alone for cooked food, dairy or meat: two taps (when cooked, how kept) apply **FSSAI's 2-hour rule** and its 24-hour limit for sharing, days left, zero-waste recipes, storage, and the right route (eat → repurpose → share → compost → discard). Compost goes back to the farm, which closes the loop |
 
-### Farm Passport: supply-chain transparency with no database and no blockchain
-A small sealed record (HMAC-SHA256) of the crop, farm, harvest, grade, spray log and every handover. The whole record travels **inside the QR**, so it works on a printed sticker and costs ₹0 to run. It is honest about what it can and cannot prove:
+### Farm Passport: supply-chain transparency with no blockchain
+A small sealed record (HMAC-SHA256) of the crop, farm, harvest, grade, spray log and every handover. The whole record travels **inside the QR**, so it works on a printed sticker and costs ₹0 to run; the only thing kept on the server is one small counter per link of the chain (below). It is honest about what it can and cannot prove:
 - **every claim is labelled**: *self-declared* (typed by a person), *AI-checked* (the grade is backed by a sealed receipt from our own scanner) or *signed* (signed with an ECDSA P-256 key created on that person's phone, which never leaves it);
 - **each handover is signed and hash-chained** to the one before, so links can't be dropped, reordered or added by someone else;
 - **quantities are conserved**: a handover can't claim more kilos than the batch held, and any drop is shown as **loss along the chain**, which makes food loss between farm and shop visible;
+- **one batch, one buyer**: each link of the chain can be handed on only once. An atomic Upstash counter per link (`INCRBYFLOAT`) records the kilos that left it, so a second buyer scanning the same old QR is told "already handed on, scan the newest QR". Tested with 8 buyers at once on the same QR: 1 accepted ([`api/passport.py`](api/passport.py));
+- **lots can be split**: a holder of 500 kg can hand 300 kg to one buyer and later 200 kg to another. Each buyer gets their own QR carrying the full history, the seller's page shows what is still there, and the kilos always add up;
 - **any edit breaks the seal**, and produce harvested before a spray's waiting period ended is flagged.
 
 ## Measured accuracy
@@ -112,7 +114,7 @@ A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leav
 | A healthy tomato leaf was called "magnesium deficiency, mild" when only one model answered | One model alone saying "mild" is shown as "Possibly healthy" with "look again in a few days", and it is not shared as a nearby sighting |
 | Lab words in "Seen" ("water-soaked lesion, tissue collapse") | The farmer-words filter now covers the signs as well as the marks on the photo |
 
-**Known limits.** Without a server database, one batch can still be handed to two buyers and both copies verify, and a single produce scan can back several passports for a week. Rate limits are per server instance (30 scans a minute per IP, so a venue Wi-Fi works), so they slow a script down rather than stop it. A shared store (Upstash or Vercel KV) would close all three. Still wrong on the re-test: a maize field read as maize dwarf mosaic, a pixelated leaf as bacterial leaf spot, a healthy soybean leaf as bacterial pustule, and people standing in a field as "maize · healthy". Disease names are right about 7 to 9 times in 11, which is why a name is never shown as "Very sure".
+**Known limits.** A single produce scan can still back several passports for a week. Rate limits are per server instance (30 scans a minute per IP, so a venue Wi-Fi works), so they slow a script down rather than stop it. If Upstash is unreachable, a passport handover goes ahead without the one-buyer lock rather than blocking the sale. Still wrong on the re-test: a maize field read as maize dwarf mosaic, a pixelated leaf as bacterial leaf spot, a healthy soybean leaf as bacterial pustule, and people standing in a field as "maize · healthy". Disease names are right about 7 to 9 times in 11, which is why a name is never shown as "Very sure".
 
 ## Designed for farmers ("How might we…")
 | How might we… | So AnnaChakra… |
@@ -138,6 +140,12 @@ We compared AnnaChakra with Plantix, Bharat-VISTAAR, the National Pest Surveilla
 - **Size from a coin.** In Harvest Grade, a coin beside the produce gives a size in mm; without one the app never guesses a size.
 - **Somewhere to give safe surplus.** Food Saver links to FSSAI's list of food recovery partners in each city and to Robin Hood Army.
 - **Clearer at a glance**: lens names say what to photograph (Sick plant · Grade harvest · Leftover food), tab icons were redrawn and a long press shows any tab's name, and sunlight mode turns on by itself in daytime on a phone until the farmer chooses.
+
+- **Soil Health Card reader.** A photo of the government Soil Health Card is **copied, never judged**: each value with the lab's own rating, and the card's own fertilizer table turned into **kilos and bags per acre** (urea in 45 kg bags, the rest in 50 kg). We apply no rating limits of our own, because ICAR, state labs and universities use different cut-offs and test methods, and we add no dose the card doesn't print; a card that gives N-P2O5-K2O is converted to DAP, urea and MOP by their fixed nutrient content ([`api/_lib/soilcard.py`](api/_lib/soilcard.py)).
+- **Grade the whole lot.** Buyers sample a lot from several places, so Harvest Grade takes up to **3 photos** and gives the middle grade, and warns when the photos differ by two grades ("mixed lot: sort it before selling").
+- **Kitchen waste log.** A hostel, canteen or home weighs its bin each day and sees the last 7 days, today and the change from the week before, so Food Saver has a number to improve.
+- **Bharat-VISTAAR, 155261.** The government's 24-hour AI voice helpline sits beside the Kisan Call Centre on every result and in Government help; it answers on any phone, including schemes and mandi prices.
+- **Busy, not broken.** Every AI call stops after 8 s and a whole scan after 14 s; if no AI answered in time, the phone offers **Try again** or **Save for later** instead of an error page.
 
 We chose not to build a WhatsApp bot or a Play Store app: both need a business account and review, and the app already installs from the browser.
 

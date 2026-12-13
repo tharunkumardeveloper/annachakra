@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { BadgeCheck, PenLine, TrendingDown, ShieldCheck, ShieldAlert, MapPin, Calendar, Package, Sprout, Truck, Store, Factory, HeartHandshake, User, Bot, Leaf, FlaskConical, Download, QrCode } from 'lucide-react'
+import { BadgeCheck, PenLine, TrendingDown, Split, ShieldCheck, ShieldAlert, MapPin, Calendar, Package, Sprout, Truck, Store, Factory, HeartHandshake, User, Bot, Leaf, FlaskConical, Download, QrCode } from 'lucide-react'
 import { verifyPassport, appendPassport } from '../api.js'
 import { signText, myKeyId } from '../devicekey.js'
 import { qrFor, downloadSticker } from './PassportModal.jsx'
@@ -29,11 +29,14 @@ export default function PassportView({ token: initial }) {
   const [token, setToken] = useState(initial)
   const [res, setRes] = useState(null)
   const [qr, setQr] = useState('')
-  const [form, setForm] = useState({ by: '', role: 'aggregator', at: '', kg: '' })
+  const [form, setForm] = useState({ by: '', role: 'aggregator', at: '', kg: '', split: false })
   const [kid, setKid] = useState(null)
   useEffect(() => { myKeyId().then(setKid) }, [])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [lot, setLot] = useState(null)      // the QR of the part just split off, for the buyer
+  const [lotQr, setLotQr] = useState('')
+  useEffect(() => { if (lot) qrFor(lot.token, 260).then(setLotQr) }, [lot])
 
   useEffect(() => { document.title = 'Farm Passport · AnnaChakra' }, [])
   useEffect(() => {
@@ -46,18 +49,29 @@ export default function PassportView({ token: initial }) {
   const handover = async (e) => {
     e.preventDefault(); setBusy(true); setMsg('')
     const f = { ...form, by: form.by.trim(), at: form.at.trim(), kg: form.kg.trim() }
-    if (res.held_kg != null && f.kg && +f.kg > res.held_kg + 0.5) { setBusy(false); return setMsg(`${t('pv_only')} ${res.held_kg} kg`) }
-    const sig = await signText(`${res.passport.id}|${res.prev}|${f.role}|${f.by}|${f.at}|${f.kg}`)
+    if (left != null && f.kg && +f.kg > left + 0.5) { setBusy(false); return setMsg(`${t('pv_only')} ${left} kg`) }
+    // a split only counts when it leaves something behind; the server applies the same rule
+    f.split = !!(f.split && f.kg && left != null && +f.kg < left - 0.05)
+    const sig = await signText(`${res.passport.id}|${res.prev}|${f.role}|${f.by}|${f.at}|${f.kg}${f.split ? '|split' : ''}`)
     const r = await appendPassport(token, { ...f, sig }).catch(() => null)
     setBusy(false)
     if (!r?.token) return setMsg(r?.error || t('pv_fail'))
+    if (f.split) {
+      // The buyer's lot gets its own QR; the seller keeps this page for the rest
+      setLot({ token: r.token, kg: f.kg }); setForm({ by: '', role: form.role, at: '', kg: '', split: false })
+      verifyPassport(token).then(setRes)
+      return setMsg(t('pv_split_done', { kg: f.kg }))
+    }
     history.replaceState(null, '', `/p/${r.token}`)
-    setToken(r.token); setForm({ by: '', role: form.role, at: '', kg: '' })
+    setToken(r.token); setForm({ by: '', role: form.role, at: '', kg: '', split: false })
     setMsg(t('pv_sealed_msg'))
   }
 
   if (!res) return <div className="pv-wrap"><div className="pv-loading"><Dots color="var(--tx2)" /> {t('pv_verifying')}</div></div>
   const pp = res.passport
+  // What is still here on this QR: after a split, less than the last stated quantity
+  const left = res.left_kg != null ? res.left_kg : res.held_kg
+  const gone = res.locked && left != null && left <= 0.05
   if (!pp) return <div className="pv-wrap"><div className="card" style={{ padding: 20 }}>{t('pv_invalid')}</div></div>
 
   return (
@@ -79,7 +93,7 @@ export default function PassportView({ token: initial }) {
           <div className="pv-facts">
             {pp.grade && <div><b className="pv-grade">{pp.grade}</b><span>{t('pv_grade')} <Ev ev={pp.grade_ev || 'self'} /></span></div>}
             {pp.qty && <div><b>{pp.qty}</b><span>{t('pv_qty')}</span></div>}
-            {res.held_kg != null && pp.qty_kg != null && res.held_kg < pp.qty_kg && <div><b>{res.held_kg} kg</b><span>{t('pv_left')}</span></div>}
+            {left != null && pp.qty_kg != null && left < pp.qty_kg && <div><b>{left} kg</b><span>{t('pv_left')}</span></div>}
             <div><b>{pp.harvest}</b><span><Calendar size={11} /> {t('pv_harvested')}</span></div>
             {pp.shelf?.a != null && <div><b>{pp.shelf.a} / {pp.shelf.c} d</b><span>{t('pv_shelf')}</span></div>}
           </div>
@@ -114,6 +128,7 @@ export default function PassportView({ token: initial }) {
                     <div className="pv-tl-t">{['harvested', 'graded', 'received'].includes(e.e) ? t(`e_${e.e}`) : e.e} · <span>{ROLE_ICON[e.role] ? t(`role_${e.role}`) : String(e.role).replace('_', ' ')}</span> <Ev ev={e.ev || (e.role === 'ai' ? 'ai' : 'self')} kid={e.kid} /></div>
                     <div className="muted">{e.by}{e.at ? ` · ${e.at}` : ''}{e.kg != null ? ` · ${e.kg} kg` : ''}{e.note ? ` · ${e.note}` : ''}</div>
                     {e.loss_kg > 0 && <div className="pv-loss"><TrendingDown size={12} /> {e.loss_kg} kg {t('pv_lost')}</div>}
+                    {e.split_of > 0 && <div className="pv-split"><Split size={12} /> {t('pv_split_of', { kg: e.kg, of: e.split_of })}</div>}
                     <div className="pv-tl-time">{e.t.replace('T', ' ')}</div>
                   </div>
                 </motion.li>
@@ -121,7 +136,15 @@ export default function PassportView({ token: initial }) {
             })}
           </ol>
 
-          {res.valid && (
+          {lot && (
+            <div className="pv-lot">
+              {lotQr && <img src={lotQr} alt="QR for the split lot" />}
+              <div><b><Split size={14} /> {t('pv_lot_qr', { kg: lot.kg })}</b><div className="muted">{t('pv_lot_give')}</div>
+                <a className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} href={`/p/${lot.token}`} target="_blank" rel="noreferrer">{t('pv_lot_open')}</a></div>
+            </div>
+          )}
+          {res.valid && gone && <p className="pv-gone"><ShieldAlert size={14} /> {t('pv_gone')}</p>}
+          {res.valid && !gone && (
             <form className="pform" onSubmit={handover} style={{ marginTop: 14 }}>
               <div className="eyebrow">{t('pv_add')}</div>
               <div className="prow">
@@ -130,8 +153,12 @@ export default function PassportView({ token: initial }) {
               </div>
               <div className="prow">
                 <label>{t('pv_at')}<input value={form.at} onChange={e => setForm({ ...form, at: e.target.value })} placeholder="e.g. Azadpur Mandi, Delhi" maxLength={60} /></label>
-                <label>{t('pv_kg')}{res.held_kg != null ? ` (${t('pv_max')} ${res.held_kg})` : ''}<input inputMode="decimal" value={form.kg} onChange={e => setForm({ ...form, kg: e.target.value.replace(/[^\d.]/g, '') })} placeholder={res.held_kg != null ? String(res.held_kg) : t('pp_optional')} maxLength={9} /></label>
+                <label>{t('pv_kg')}{left != null ? ` (${t('pv_max')} ${left})` : ''}<input inputMode="decimal" value={form.kg} onChange={e => setForm({ ...form, kg: e.target.value.replace(/[^\d.]/g, '') })} placeholder={left != null ? String(left) : t('pp_optional')} maxLength={9} /></label>
               </div>
+              {res.locked && left != null && (
+                <label className="pv-split-opt"><input type="checkbox" checked={form.split} onChange={e => setForm({ ...form, split: e.target.checked })} />
+                  <span><b>{t('pv_split_l')}</b><small>{t('pv_split_s')}</small></span></label>
+              )}
               <p className="src-line" style={{ marginTop: 0 }}>{kid ? `${t('pv_signed_with')} (${kid.slice(0, 4)}…)` : t('pv_cannot_sign')}</p>
               <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? <Dots color="#fff" /> : <><Truck size={15} /> {t('pv_record')}</>}</button>
               {msg && <p className="muted">{msg}</p>}

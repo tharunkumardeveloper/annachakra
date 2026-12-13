@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sprout, CalendarDays, MapPin, BellRing, BellOff, Hourglass, CheckCircle2, IndianRupee, Timer, Pencil, ScanText, X, ChevronRight,
-  Users, Plus, ChevronDown, ListChecks, Landmark, Phone, ExternalLink, Trash2, Sun, Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, Recycle } from 'lucide-react'
+  Users, Plus, ChevronDown, ListChecks, Landmark, Phone, ExternalLink, Trash2, Sun, Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, FlaskRound, Recycle } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { weather as apiWeather } from '../api.js'
 import { usePrices, perKg } from './MandiPrices.jsx'
@@ -12,6 +12,7 @@ import { nearby as apiNearby } from '../api.js'
 import { farmAlerts, sendFarmAlerts } from '../farmAlerts.js'
 import { LangCtx } from '../i18n.js'
 import BottleCheck from './BottleCheck.jsx'
+import SoilCard from './SoilCard.jsx'
 import { getPlots, activePlotId, choosePlot, saveFarm, removePlot } from '../plots.js'
 import { localDay, daysSince, fromDay } from '../day.js'
 
@@ -135,17 +136,23 @@ export function Setup({ farm, place, onSave, onCancel, onRemove }) {
 }
 
 // Government help a farmer is owed, in the order it is usually needed
-function Schemes() {
+function Schemes({ crop }) {
   const t = useT()
+  const [soil, setSoil] = useState(false)
+  const card = LS.get('soilCard', null)
   return (
     <div className="schemes">
       <div className="plan-h"><Landmark size={14} /> {t('sch_title')}</div>
       <p className="sch-pmfby"><b>{t('sch_pmfby_t')}</b> {t('sch_pmfby_b')} <a href="tel:14447"><Phone size={12} /> 14447</a></p>
+      <p className="sch-pmfby"><b>{t('sch_vistaar_t')}</b> {t('sch_vistaar_b')} <a href="tel:155261"><Phone size={12} /> 155261</a></p>
       <div className="sch-links">
         <a href="https://pmkisan.gov.in/" target="_blank" rel="noreferrer">{t('sch_pmkisan')} <ExternalLink size={11} /></a>
         <a href="https://pmfby.gov.in/" target="_blank" rel="noreferrer">{t('sch_pmfby')} <ExternalLink size={11} /></a>
         <a href="https://soilhealth.dac.gov.in/" target="_blank" rel="noreferrer">{t('sch_shc')} <ExternalLink size={11} /></a>
       </div>
+      {/* The same camera reads the Soil Health Card: the card's own doses, per acre and in bags */}
+      {soil ? <SoilCard crop={crop} onClose={() => setSoil(false)} />
+        : <button className="btn btn-ghost btn-sm sch-soil" onClick={() => setSoil(true)}><FlaskRound size={15} /> {card ? t('sc_open_saved', { d: card.at }) : t('sc_btn')}</button>}
     </div>
   )
 }
@@ -295,7 +302,7 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
                     <Spark data={near.timeline} title={t('near_days', { n: near.days })} /></span>
                 : <span className="muted">{t('near_none', { km: near.km })}</span>, nearMine ? 'al medium' : '')}
             </div>
-            <Schemes />
+            <Schemes crop={farm.crop} />
           </motion.div>
         )}
       </AnimatePresence>

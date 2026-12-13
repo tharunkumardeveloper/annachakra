@@ -63,3 +63,25 @@ export function sampleIn(c, lang) {
   else if (out.verify && !out.verify.agree && c._en?.other) out.verify = { ...out.verify, other: c._en.other }
   return out
 }
+
+// A chosen file -> { data: JPEG data URL (max px on the long side), bad: a photoProblem key or null }
+export function fileToJpeg(file, max = 640) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), im = new Image()
+    im.onload = () => {
+      try {
+        const sc = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight))
+        const cv = document.createElement('canvas')
+        cv.width = Math.max(1, Math.round(im.naturalWidth * sc)); cv.height = Math.max(1, Math.round(im.naturalHeight * sc))
+        const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height)
+        ctx.drawImage(im, 0, 0, cv.width, cv.height)
+        const bad = photoProblem(cv)
+        const data = bad ? null : cv.toDataURL('image/jpeg', .88)
+        cv.width = cv.height = 0
+        resolve({ data, bad })
+      } catch (e) { reject(e) } finally { URL.revokeObjectURL(url) }
+    }
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('read')) }
+    im.src = url
+  })
+}

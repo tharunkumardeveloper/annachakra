@@ -2,7 +2,7 @@ import { localDay } from './day.js'
 // Backup of what a farmer would hate to lose (plots, spray log, passports, settings), never photos.
 // A short code kept on the server for 180 days, or a file to keep anywhere.
 const KEYS = ['plots', 'plotId', 'farm', 'sprayLog', 'fieldWalks', 'passports', 'lang', 'voice', 'ttsSpeed', 'textSize', 'sunlight',
-  'shareNear', 'expertWa', 'autoRead', 'alertsOn', 'place', 'impact']
+  'shareNear', 'expertWa', 'autoRead', 'alertsOn', 'place', 'impact', 'soilCard', 'wasteLog']
 
 export function collect() {
   const data = {}

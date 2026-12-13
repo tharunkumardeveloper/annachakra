@@ -21,6 +21,7 @@ import LookAlike from './LookAlike.jsx'
 import { waText } from '../share.js'
 import { LS } from '../useStore.js'
 import { localDay } from '../day.js'
+import LotGrade from './LotGrade.jsx'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const KCC = 'tel:18001801551'
@@ -139,6 +140,8 @@ function HelpPanel({ callIf, recheck }) {
       {recheck && <p className="help-line"><RefreshCw size={14} /> <span><b>{t('recheck_l')}</b> {recheck}</span></p>}
       {callIf && <p className="help-line"><Phone size={14} /> <span><b>{t('call_if_l')}</b> {callIf}</span></p>}
       <a className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: '100%' }} href={KCC}><Phone size={15} /> {t('call_kcc')}</a>
+      {/* The government's own voice helpline: works on any phone, day and night, when KCC is closed */}
+      <a className="btn btn-ghost btn-sm" style={{ marginTop: 8, width: '100%' }} href="tel:155261"><Phone size={15} /> {t('call_vistaar')}</a>
     </div>
   )
 }
@@ -409,6 +412,7 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
         <p style={{ fontSize: 15, color: 'var(--tx)', lineHeight: 1.45, marginTop: 8 }}>{awaitingFood ? t('fc_need') : ana.summary}</p>
       </div>
       {mode === 'produce' && <div style={{ padding: '8px 14px 0' }}><ShelfRow cls={cls} /></div>}
+      {mode === 'produce' && <div style={{ padding: '8px 14px 0' }}><LotGrade cls={cls} /></div>}
       {mode === 'crop' && (
         <div className="today-crop">
           {cls.verify && !cls.verify.agree && cls.verify.other && <LookAlike cls={cls} onConfirm={onConfirm} onRetake={onRetake} />}

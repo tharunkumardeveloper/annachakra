@@ -29,6 +29,7 @@ import Samples           from './components/Samples.jsx'
 import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
 // Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
 import FarmBrief from './components/FarmBrief.jsx'
+import WasteLog from './components/WasteLog.jsx'
 import { locate } from './components/WeatherCard.jsx'
 import { whereAmI } from './api.js'
 const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
@@ -544,6 +545,7 @@ function App() {
                 </div>
               )}
               {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
+              {idle && store.mode === 'food' && <WasteLog />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}
               {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
               <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} hasFarm={!!LS.get('farm', null)} />

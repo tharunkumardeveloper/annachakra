@@ -48,6 +48,9 @@ export const pushSave = (body) => post('/api/push', body)
 // Read a pesticide label; the verdict comes from the government lists on the server
 export const checkBottle = (image, lang, crop = '', issue = '') => post('/api/scan', { image, lang, mode: 'bottle', crop, issue }, 0, 28000)
 
+// Copy a Soil Health Card: values, the card's own ratings and its fertilizer table, converted per acre on the server
+export const readSoilCard = (image, lang, crop = '') => post('/api/scan', { image, lang, mode: 'soilcard', crop }, 0, 28000)
+
 // Wake the serverless functions while the user is still choosing a photo,
 // so the first real request doesn't pay the cold-start delay.
 export const warmUp = () => {

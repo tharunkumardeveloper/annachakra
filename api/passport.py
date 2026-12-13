@@ -13,7 +13,10 @@ Honesty rules (v2):
   * every claim carries its evidence: "self" (self-declared), "ai" (graded by our scanner, proven by
     a sealed receipt from /api/scan) or "signed" (the party signed it with a key held on their phone);
   * each event stores the hash of the one before it, so links cannot be dropped or reordered;
-  * a handover cannot claim more kilograms than the previous holder had; any drop is recorded as loss.
+  * a handover cannot claim more kilograms than the previous holder had; any drop is recorded as loss;
+  * each link can be handed on only once (Upstash counts what left each link), so two buyers can't both
+    receive the same batch. A holder can split a lot: 500 kg -> 300 kg to one buyer and 200 kg to another,
+    each with its own QR, and the kilos always add up. Without storage, handovers work as before.
 
   POST /api/passport {"action":"issue",  "data":{...}}               -> {"token","passport"}
   POST /api/passport {"action":"append", "token":"...","event":{...}} -> {"token","passport"}
@@ -24,6 +27,7 @@ from urllib.parse import urlparse, parse_qs
 import datetime as dt, json, os, re, secrets, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _lib import limit   # noqa: E402
+from _lib import store   # noqa: E402
 from _lib.seal import seal, unseal, unb64, short_hash, key_id, p256_verify   # noqa: E402
 
 ROLES = ("farmer", "fpo", "aggregator", "transporter", "retailer", "processor", "food_bank", "consumer")
@@ -127,6 +131,19 @@ def held_kg(pp):
     return pp.get("qty_kg")
 
 
+def _link(pp):
+    return f"pp:{pp['id']}:{short_hash(pp['events'][-1])}"
+
+
+def left_kg(pp):
+    """What the current holder still has on this link after earlier splits, or None if unknown."""
+    have = held_kg(pp)
+    if have is None:
+        return None
+    u = store.used(_link(pp))
+    return have if u is None else round(max(0.0, have - u), 1)
+
+
 def append(token, ev):
     pp, ok = unseal(token)
     if not pp or not ok:
@@ -138,14 +155,27 @@ def append(token, ev):
     by, at = _s(ev.get("by"), 40) or "Buyer", _s(ev.get("at"), 60)
     have = held_kg(pp)
     kg = _kg(ev.get("kg"))
-    if kg is not None and have is not None and kg > have + 0.5:
-        return None, f"Only {have:g} kg is in this batch — a handover cannot add more than was harvested."
+    split = bool(ev.get("split"))
+    left = left_kg(pp)                                   # after earlier splits of this same link
+    if have is not None and left is not None and left <= 0.05:
+        return None, "This batch was already handed on. Scan the newest QR."
+    if kg is not None and left is not None and kg > left + 0.5:
+        return None, f"Only {left:g} kg is in this batch — a handover cannot add more than was harvested."
+    if split and (kg is None or left is None or kg >= left - 0.05):
+        split = False                                    # a "split" of the whole rest is just a handover
     prev = short_hash(pp["events"][-1])
-    kid = _signed(ev.get("sig"), f"{pp['id']}|{prev}|{role}|{by}|{at}|{_s(ev.get('kg'), 12)}")
+    # Count what leaves this link, so the same batch can't be handed to two buyers:
+    # a split takes its kilos, a handover takes everything that is left (what didn't arrive is loss)
+    taken = store.take(_link(pp), kg if split else (left if left is not None else 1), have if have is not None else 1)
+    if taken is False:
+        return None, "This batch was already handed on. Scan the newest QR."
+    kid = _signed(ev.get("sig"), f"{pp['id']}|{prev}|{role}|{by}|{at}|{_s(ev.get('kg'), 12)}" + ("|split" if split else ""))
     e = {"t": _now(), "e": "received", "by": by, "role": role, "at": at, "note": _s(ev.get("note"), 80),
          "kg": kg, "prev": prev, "ev": "signed" if kid else "self", "kid": kid}
-    if kg is not None and have is not None and have - kg > 0.05:
-        e["loss_kg"] = round(have - kg, 1)               # spoiled, damaged or sold off on the way
+    if split:
+        e["split_of"] = left                             # 300 kg of the 500 kg lot; the rest stays with the seller
+    elif kg is not None and left is not None and left - kg > 0.05:
+        e["loss_kg"] = round(left - kg, 1)               # spoiled, damaged or sold off on the way
     pp["events"].append({k: v for k, v in e.items() if v not in (None, "")})
     return pp, None
 
@@ -169,7 +199,9 @@ class handler(BaseHTTPRequestHandler):
         if not pp:
             return self._send(400, {"valid": False, "error": "Not a Farm Passport."})
         ev = pp.get("events") or [{}]
-        self._send(200, {"valid": ok, "passport": pp, "held_kg": held_kg(pp), "prev": short_hash(ev[-1])})
+        self._send(200, {"valid": ok, "passport": pp, "held_kg": held_kg(pp), "prev": short_hash(ev[-1]),
+                         "left_kg": left_kg(pp) if ok and pp.get("events") else None,
+                         "locked": store.READY})
 
     def do_POST(self):
         if not limit.allow(self, "passport", 30):
@@ -183,7 +215,8 @@ class handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": err})
             else:
                 pp = issue(d.get("data") or {})
-            self._send(200, {"token": seal(pp), "passport": pp, "held_kg": held_kg(pp), "prev": short_hash(pp["events"][-1])})
+            self._send(200, {"token": seal(pp), "passport": pp, "held_kg": held_kg(pp), "prev": short_hash(pp["events"][-1]),
+                             "left_kg": held_kg(pp), "locked": store.READY})
         except Exception as e:
             print(f"[passport] {type(e).__name__}: {e}", file=sys.stderr)
             self._send(500, {"error": "Could not create the passport."})

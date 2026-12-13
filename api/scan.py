@@ -524,6 +524,7 @@ from _lib.agri import same_diagnosis, canon_crop, canon_issue, PEST_ISSUES   # n
 from _lib.seal import seal as _seal               # noqa: E402
 from _lib import groqkeys                          # noqa: E402
 from _lib import bottle                            # noqa: E402
+from _lib import soilcard                          # noqa: E402
 from _lib import near                              # noqa: E402
 
 
@@ -695,6 +696,16 @@ def check_bottle(data_url, lang, crop="", issue=""):
     return out
 
 
+def check_soilcard(data_url, lang, crop=""):
+    """Copy a Soil Health Card (vision, one model); doses only from the card's own table, converted per acre."""
+    read, source = _vision(data_url, soilcard.PROMPT.replace("{lang}", LANG_NAMES.get(lang, "English")))
+    if read is None:
+        return {"error": "The AI eye is busy right now. Please try again in a few seconds.", "busy": True}
+    out = soilcard.check(read, crop)
+    print(f"[scan] soil card via {source}: {out.get('verdict')} low={out.get('low')} plans={len(out.get('plans', []))}", file=sys.stderr)
+    return out
+
+
 class handler(BaseHTTPRequestHandler):
     def _send(self, code, obj):
         try:
@@ -725,7 +736,9 @@ class handler(BaseHTTPRequestHandler):
             img = d.get("image")
             if not isinstance(img, str) or len(img) < 100:
                 return self._send(400, {"error": "No image provided."})
-            if d.get("mode") == "bottle":
+            if d.get("mode") == "soilcard":
+                out = check_soilcard(img, str(d.get("lang") or "en-IN"), str(d.get("crop") or "")[:40])
+            elif d.get("mode") == "bottle":
                 out = check_bottle(img, str(d.get("lang") or "en-IN"), str(d.get("crop") or "")[:40], str(d.get("issue") or "")[:60])
             else:
                 out = scan(img, str(d.get("lang") or "en-IN"), str(d.get("mode") or "crop"), str(d.get("crop_hint") or "")[:20])

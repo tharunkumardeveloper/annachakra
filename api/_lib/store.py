@@ -38,3 +38,30 @@ def pipe(cmds):
     except Exception as e:
         print(f"[store] pipeline {type(e).__name__}: {e}", file=sys.stderr)
         return [None] * len(cmds)
+
+
+def take(key, amount, cap, ttl=60 * 86400):
+    """Atomically count `amount` against `cap` under key. True: taken; False: it would go over the cap;
+    None: storage is off or failed (the caller decides; a passport handover then goes ahead as before)."""
+    if not READY:
+        return None
+    r = pipe([["INCRBYFLOAT", key, amount], ["EXPIRE", key, ttl]])
+    try:
+        total = float(r[0])
+    except (TypeError, ValueError):
+        return None
+    if total > cap + 0.05:
+        cmd("INCRBYFLOAT", key, -amount)          # give it back: this handover is refused
+        return False
+    return True
+
+
+def used(key):
+    """How much has been counted under key (0 when nothing yet), or None when storage is off or failed."""
+    if not READY:
+        return None
+    r = pipe([["GET", key]])[0]
+    try:
+        return float(r) if r is not None else 0.0
+    except (TypeError, ValueError):
+        return None

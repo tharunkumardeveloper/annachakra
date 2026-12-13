@@ -8,6 +8,7 @@ const B = {
   npss:   { mark: 'NPSS', name: 'National Pest Surveillance System', role: 'Government pest-reporting app; outbreaks are tracked district by district.', url: 'https://ppqs.gov.in' },
   imd:    { logo: '/bodies/imd.png', name: 'IMD · Gramin Krishi Mausam Sewa', role: 'District weather advisories for spraying and sowing.', url: 'https://mausam.imd.gov.in' },
   pmfby:  { mark: 'PMFBY', name: 'PM Fasal Bima Yojana', role: 'Crop insurance. If your crop is insured, keep dated photos of the damage; helpline 14447.', url: 'https://pmfby.gov.in' },
+  vistaar: { mark: 'VISTAAR', name: 'Bharat-VISTAAR · 155261', role: 'Government AI helpline, 24 hours, from any phone: crop advice, schemes and mandi prices.', url: 'tel:155261' },
   kcc:    { mark: 'KCC', name: 'Kisan Call Centre · 1800-180-1551', role: 'Free experts in 22 languages, 6 am to 10 pm.', url: 'tel:18001801551' },
   agmark: { logo: '/bodies/agmark.png', name: 'AGMARK · DMI', role: 'National grade standards for fruits, vegetables and grains.', url: 'https://dmi.gov.in' },
   enam:   { logo: '/bodies/enam.png', name: 'eNAM', role: 'Online trading across 1,000+ mandis, with quality assaying.', url: 'https://enam.gov.in' },
@@ -67,9 +68,9 @@ export function bodiesFor(cls, ana, place) {
     if (cls.severity === 'severe') add(B.pmfby)
     const s = SAU.find(([re]) => re.test(where)); if (s) add({ mark: 'SAU', name: s[1], role: 'Your state farm university: crop guides for your region.', url: s[2] })
     if (place) add(B.imd)
-    add(B.kcc)
+    add(B.kcc); add(B.vistaar)
   } else if (cls.mode === 'produce') {
-    add(B.agmark); add(B.enam)
+    add(B.agmark); add(B.enam); add(B.vistaar)
     if (EXPORT.test(cls.item || '')) add(B.apeda)
     if (cls.route === 'store_cool' || cls.route === 'process') add(B.nhb)
     const k = cropKey(cls.item)

@@ -818,6 +818,15 @@ button:focus:not(:focus-visible) { outline: none; }
 .ev-self { color: var(--tx2); background: color-mix(in srgb, var(--tx) 8%, transparent); }
 :root[data-theme="sun"] .ev-ai { color: #1e3a8a; } :root[data-theme="sun"] .ev-signed { color: #14532d; }
 .pv-loss { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #fdba74; margin-top: 3px; }
+.pv-split { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #93c5fd; margin-top: 3px; }
+.pv-split-opt { display: flex !important; flex-direction: row !important; gap: 10px; align-items: flex-start; margin: 4px 0 10px; cursor: pointer; }
+.pv-split-opt input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent, #22c55e); flex: none; }
+.pv-split-opt span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.pv-split-opt small { color: var(--tx2); font-size: 12px; font-weight: 400; }
+.pv-lot { display: flex; gap: 12px; align-items: center; margin-top: 14px; padding: 12px; border-radius: 14px; background: rgba(59,130,246,.08); border: 1px solid rgba(59,130,246,.25); }
+.pv-lot img { width: 110px; height: 110px; border-radius: 8px; background: #fff; flex: none; }
+.pv-lot b { display: flex; align-items: center; gap: 6px; font-size: 13.5px; }
+.pv-gone { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 13px; color: #fdba74; }
 .pv-loss.sum { font-size: 13px; padding: 6px 9px; border-radius: 9px; background: color-mix(in srgb, #f97316 12%, transparent); margin: 8px 0; }
 
 /* ── Review fixes: 4 tabs + always-visible Kisan Call Centre button ── */
@@ -1416,3 +1425,65 @@ html[data-ts="s"] .col-results > *, html[data-ts="s"] .s-pane { zoom: .92; }
 @media (max-width: 599px) { .acc-tiles.in { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .plot-row:has(> .plot-chip.add:only-child) { justify-content: flex-end; margin-bottom: -6px; }
 .la-lean { margin: 8px 0 0; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ac) 12%, var(--s2)); font-size: 14px; line-height: 1.4; }
+
+/* Soil Health Card */
+.sch-soil { width: 100%; margin-top: 10px; }
+.schemes .soilcard { margin-top: 10px; }
+.sc-low { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; color: #fdba74; margin: 4px 0 10px; }
+.sc-low.ok { color: #86efac; }
+.sc-vals { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.sc-v { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--s2); border: 1px solid var(--bd, rgba(255,255,255,.08)); font-size: 12px; }
+.sc-v span { color: var(--tx2); }
+.sc-v b { font-size: 15px; }
+.sc-v b small { font-size: 11px; font-weight: 500; color: var(--tx2); }
+.sc-v i { font-style: normal; font-size: 11.5px; font-weight: 600; }
+.sc-v.low { border-color: rgba(249,115,22,.45); } .sc-v.low i { color: #fdba74; }
+.sc-v.watch i { color: #fcd34d; }
+.sc-v.medium i { color: var(--tx2); }
+.sc-v.high i { color: #86efac; }
+.sc-plan { padding: 10px 12px; border-radius: 12px; background: var(--s2); margin-top: 8px; border: 1px solid transparent; }
+.sc-plan.on { border-color: rgba(34,197,94,.45); }
+.sc-plan-h { display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 4px; }
+.sc-plan-h span { color: var(--tx2); font-size: 12px; }
+.sc-line { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; font-size: 13px; padding: 3px 0; align-items: baseline; }
+.sc-line .muted { font-size: 12px; min-width: 92px; text-align: right; }
+
+/* Lot grade from three photos */
+.lot-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.lot-g, .lot-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 74px; height: 64px; border-radius: 12px; background: var(--s2); border: 1px solid var(--bd, rgba(255,255,255,.08)); }
+.lot-g b { font-size: 22px; line-height: 1; }
+.lot-g small, .lot-add small { font-size: 11px; color: var(--tx2); text-align: center; }
+.lot-g.off { opacity: .45; }
+.lot-add { border-style: dashed; color: var(--tx2); cursor: pointer; font: inherit; }
+.lot-res { margin-top: 10px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.lot-mixed { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: #fdba74; }
+
+/* Kitchen waste log */
+.wastelog { padding: 14px 16px; }
+.wl-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wl-kinds { display: flex; gap: 6px; width: 100%; }
+.wl-kinds button { flex: 1; padding: 7px 6px; border-radius: 10px; border: 1px solid var(--bd, rgba(255,255,255,.1)); background: var(--s2); color: var(--tx2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.wl-kinds button.on { color: var(--tx); border-color: rgba(249,115,22,.6); background: rgba(249,115,22,.12); }
+.wl-in { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 110px; padding: 0 12px; border-radius: 10px; background: var(--s2); border: 1px solid var(--bd, rgba(255,255,255,.1)); }
+.wl-in input { width: 100%; padding: 9px 0; background: none; border: 0; color: var(--tx); font: inherit; font-size: 15px; outline: none; }
+.wl-in span { color: var(--tx2); font-size: 13px; }
+.wl-sum { display: flex; gap: 8px; margin-top: 12px; }
+.wl-sum > div { flex: 1; display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--s2); }
+.wl-sum b { display: flex; align-items: center; gap: 4px; font-size: 16px; }
+.wl-sum span { font-size: 11.5px; color: var(--tx2); }
+.wl-sum .down b { color: #86efac; } .wl-sum .up b { color: #fdba74; }
+.wl-chart { margin-top: 10px; }
+.wl-chart svg { width: 100%; height: auto; display: block; }
+.wl-base { stroke: var(--tx2); stroke-opacity: .25; stroke-width: 1; }
+.wl-bar { fill: #f97316; fill-opacity: .55; }
+.wl-bar.today { fill-opacity: 1; }
+.wl-val { font-size: 10px; font-weight: 700; fill: var(--tx); }
+.wl-day { font-size: 9.5px; fill: var(--tx2); }
+.wl-undo { margin-top: 6px; display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; color: var(--tx2); font: inherit; font-size: 12px; cursor: pointer; padding: 4px 0; }
+/* Sunlight mode: the pale warning and good colours above are for the dark theme; on white use dark inks */
+:root[data-theme="sun"] .pv-loss, :root[data-theme="sun"] .pv-gone, :root[data-theme="sun"] .sc-low, :root[data-theme="sun"] .sc-v.low i,
+:root[data-theme="sun"] .lot-mixed, :root[data-theme="sun"] .wl-sum .up b { color: #9a3412; }
+:root[data-theme="sun"] .sc-low.ok, :root[data-theme="sun"] .sc-v.high i, :root[data-theme="sun"] .wl-sum .down b { color: #14532d; }
+:root[data-theme="sun"] .sc-v.watch i { color: #854d0e; }
+:root[data-theme="sun"] .pv-split { color: #1e3a8a; }
+:root[data-theme="sun"] .wl-bar { fill: #c2410c; }
