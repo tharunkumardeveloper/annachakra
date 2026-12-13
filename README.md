@@ -93,6 +93,26 @@ PlantDoc has no rice, banana, mango, papaya or chilli leaf curl, so we built a s
 
 Where it went wrong, it confused look-alikes: banana bunchy top was named after the aphids that spread it, mango bacterial black spot was called anthracnose, and papaya mosaic was called leaf curl. Cotton and brinjal pest close-ups often lost the crop, because an insect fills the photo. That is why the two-model check, the yes/no questions and the Kisan Call Centre button stay in the flow. This set is small and made of photos people chose to upload, so treat it as a check, not a score.
 
+### Harvest Grade: fruit sorted by experts
+Grading had no number until now. [FruitNet](https://data.mendeley.com/datasets/b6fftwbr2v/3) (Meshram & Patil, *Data in Brief* 2022, CC BY 4.0) has phone photos of 6 Indian fruits (apple, banana, guava, lime, orange, pomegranate) that its authors sorted into **good**, **bad** and **mixed** quality. We took 72 of them at random (5 good and 5 bad per fruit, 2 mixed heaps per fruit) and ran each through the app's own Harvest Grade code without the label. Grade A or B counts as fit to sell, C or R as not.
+
+| | Result |
+|---|---|
+| Good vs bad right | **55 of 60 (92%)** |
+| Bad fruit given grade A | **0 of 30** (one bruised banana got B) |
+| Good fruit marked down to C | 4 of 30 (the cautious mistake: a blemish read as bruising) |
+| Mixed heaps given grade A | 0 of 12 |
+| Lots of 3 photos (the app's "Grade the whole lot"), right | 12 of 12 |
+| Fruit named right (lime, lemon and orange count as citrus) | 67 of 72 (93%) |
+
+| Labelled → graded | A | B | C | R |
+|---|---|---|---|---|
+| Good | 5 | 21 | 4 | 0 |
+| Bad | 0 | 1 | 10 | 19 |
+| Mixed | 0 | 1 | 7 | 4 |
+
+The mistakes lean the safe way: a buyer is never told a bad lot is grade A. Limits: these photos are 256 pixels wide (the dataset's processed set), smaller than a phone photo; most show one to five fruits, not a crate; and both AI models answered 47 of the 72 (Groq was switched off for this test to save its quota, so Gemini 3.5 answered first and Gemini 3.1 reviewed it when it had time). Every answer is on the [accuracy page](https://annachakra-seven.vercel.app/accuracy); the script is [`scripts/benchmark_grade.py`](scripts/benchmark_grade.py).
+
 ## We attacked our own app
 
 A jury reviewer threw 54 photos at the live scanner: wrong objects, healthy leaves, drawings, dark and blurred shots, and photos with writing added to fool it. We fixed what broke, then ran our own [16-photo stress test](docs/stress-test.md) on the result. 14 of 16 came out as expected. The reviewer then re-ran all 54: every planted-text, drawing and dark-photo case now passes, and a repeat scan gives the same answer.

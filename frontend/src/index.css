@@ -1487,3 +1487,9 @@ html[data-ts="s"] .col-results > *, html[data-ts="s"] .s-pane { zoom: .92; }
 :root[data-theme="sun"] .sc-v.watch i { color: #854d0e; }
 :root[data-theme="sun"] .pv-split { color: #1e3a8a; }
 :root[data-theme="sun"] .wl-bar { fill: #c2410c; }
+.acc-gtab { width: 100%; table-layout: fixed; }
+.acc-gtab th:first-child { width: 40%; }
+.acc-gtab caption { caption-side: top; text-align: left; font-size: 13px; color: var(--tx2); padding-bottom: 6px; }
+.acc-gtab th:not(:first-child), .acc-gtab td:not(:first-child) { text-align: center; }
+.acc-gtab td:not(:first-child) { color: var(--tx); font-weight: 700; font-variant-numeric: tabular-nums; }
+.acc-gtab td.zero { color: var(--tx3); font-weight: 400; }

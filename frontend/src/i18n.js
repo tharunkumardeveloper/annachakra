@@ -740,6 +740,21 @@ export const EN = {
   wlog_today: 'today',
   wlog_undo: 'Undo the last entry',
   wlog_chart: 'Kilograms thrown away each day, last 7 days',
+  acc_gr_h: 'Harvest Grade: fruit sorted by experts',
+  acc_gr_intro: 'The FruitNet authors sorted photos of 6 Indian fruits into good, bad and mixed quality. We graded {n} of them without seeing the labels. Grade A or B counts as fit to sell, C or R as not. Results as of {date}.',
+  acc_gr_q: 'good vs bad right',
+  acc_gr_fruit: 'fruit named right',
+  acc_gr_bad_a: 'bad fruit given grade A',
+  acc_gr_lots: 'lots of 3 photos right',
+  acc_gr_grid: 'Grades given to each labelled group',
+  acc_gr_label: 'Labelled',
+  acc_gr_good: 'Good',
+  acc_gr_bad: 'Bad',
+  acc_gr_mixed: 'Mixed',
+  acc_gr_fruit_col: 'Fruit',
+  acc_gr_said: 'App saw',
+  acc_gr_grade: 'Grade',
+  acc_gr_src: 'Photos: FruitNet, Meshram and Patil, Data in Brief 2022, CC BY 4.0. They are 256 pixels wide, smaller than a phone photo. Gemini 3.5 answered first and Gemini 3.1 checked it; both models answered {k} of {n} photos.',
 }
 
 export function makeT(lang) {

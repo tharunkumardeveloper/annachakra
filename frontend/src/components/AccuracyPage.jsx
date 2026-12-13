@@ -63,6 +63,58 @@ function IndianSet({ d, t }) {
   )
 }
 
+// Third test: Harvest Grade on fruit photos that the FruitNet authors sorted into good, bad and mixed quality.
+// Grade A or B counts as fit to sell, C or R as not.
+const QL = { good: 'acc_gr_good', bad: 'acc_gr_bad', mixed: 'acc_gr_mixed' }
+function GradeSet({ d, t }) {
+  const [all, setAll] = useState(false)
+  const s = d.summary
+  const sellOk = r => r.quality === 'mixed' || !r.grade ? null : (['A', 'B'].includes(r.grade) === (r.quality === 'good'))
+  const rank = r => (sellOk(r) === false ? 0 : r.quality === 'mixed' ? 2 : 1)
+  const sorted = [...d.items].sort((x, y) => rank(x) - rank(y))
+  const items = all ? sorted : sorted.slice(0, 10)
+  return (
+    <div className="card acc-card acc-grade">
+      <h2>{t('acc_gr_h')}</h2>
+      <p className="muted">{t('acc_gr_intro', { n: s.n, date: d.date })}</p>
+      <div className="acc-tiles in">
+        <div className="acc-tile"><b>{s.quality_pct}%</b><span>{t('acc_gr_q')}</span></div>
+        <div className="acc-tile"><b>{s.fruit_pct}%</b><span>{t('acc_gr_fruit')}</span></div>
+        <div className="acc-tile"><b>{s.bad_graded_a}/{s.n_bad}</b><span>{t('acc_gr_bad_a')}</span></div>
+        <div className="acc-tile"><b>{s.lots_right}/{s.lots_n}</b><span>{t('acc_gr_lots')}</span></div>
+      </div>
+      <table className="acc-table acc-gtab">
+        <caption>{t('acc_gr_grid')}</caption>
+        <thead><tr><th>{t('acc_gr_label')}</th>{['A', 'B', 'C', 'R'].map(g => <th key={g}>{g}</th>)}</tr></thead>
+        <tbody>
+          {['good', 'bad', 'mixed'].map(q => (
+            <tr key={q}><td>{t(QL[q])}</td>{['A', 'B', 'C', 'R'].map(g => <td key={g} className={d.grid[q][g] ? '' : 'zero'}>{d.grid[q][g]}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="acc-table" style={{ marginTop: 14 }}>
+        <thead><tr><th>{t('acc_gr_fruit_col')}</th><th>{t('acc_photos')}</th><th>{t('acc_gr_q')}</th></tr></thead>
+        <tbody>
+          {Object.entries(d.per_fruit).sort().map(([f, r]) => (
+            <tr key={f}><td style={{ textTransform: 'capitalize' }}>{f}</td><td>{r.n}</td><td><Meter v={pct(r.right, r.n)} label={`${f}, ${t('acc_gr_q')}`} /></td></tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="acc-table acc-items" style={{ marginTop: 14 }}>
+        <thead><tr><th>{t('acc_gr_label')}</th><th>{t('acc_gr_said')}</th><th>{t('acc_gr_grade')}</th><th>{t('acc_result')}</th></tr></thead>
+        <tbody>
+          {items.map(r => (
+            <tr key={r.file}><td style={{ textTransform: 'capitalize' }}>{r.fruit} · {t(QL[r.quality])}</td><td>{r.item || '—'}</td><td>{r.grade || '—'}</td>
+              <td>{r.quality === 'mixed' ? <span className="acc-res none"><Minus size={12} /> {t('acc_gr_mixed')}</span> : <Mark ok={sellOk(r)} t={t} />}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      {!all && d.items.length > 10 && <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setAll(true)}>{t('acc_show_all', { n: d.items.length })}</button>}
+      <p className="src-line">{t('acc_gr_src', { k: s.two_models, n: s.n })} <a href={d.source.url} target="_blank" rel="noreferrer">FruitNet <ExternalLink size={11} /></a></p>
+    </div>
+  )
+}
+
 export default function AccuracyPage() {
   const t = useT()
   const [d, setD] = useState(null)
@@ -146,6 +198,7 @@ export default function AccuracyPage() {
       </div>
 
       {d.india && <IndianSet d={d.india} t={t} />}
+      {d.grade && <GradeSet d={d.grade} t={t} />}
 
       <div className="card acc-card">
         <h2>{t('acc_every')} <small>({t('acc_n_photos', { n: d.items.length })})</small></h2>
