@@ -4,6 +4,7 @@
 import { LS } from './useStore.js'
 import { notifyOnce } from './notify.js'
 import { perKg } from './components/MandiPrices.jsx'
+import { localDay, fromDay } from './day.js'
 
 const DAY = 864e5
 const PROBLEM = new Set(['act', 'danger', 'watch'])
@@ -21,7 +22,7 @@ export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], pr
   if (r) out.push({ id: `risk-${r.id}`, title: t('nt_risk_t', { what: t(`al_${r.id}`), crop }), body: t('nt_risk_b', { level: t(`lvl_${r.level}`) }) })
 
   // 1b · other farms nearby found a disease on the same crop this week
-  const week = new Date(Date.now() - 6 * DAY).toISOString().slice(0, 10)
+  const week = localDay(Date.now() - 6 * DAY)
   const nb = near?.enabled && (near.issues || []).find(g => g.crop === farm.crop && g.last >= week)
   if (nb) out.push({ id: `near-${nb.issue}`, title: t('nt_near_t', { what: t(`dz_${nb.issue}`) !== `dz_${nb.issue}` ? t(`dz_${nb.issue}`) : nb.name }), body: t('nt_near_b', { n: nb.n, km: near.km }) })
 
@@ -29,7 +30,7 @@ export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], pr
   if (w && !w.spray.ok_now && w.spray.reason_id === 'rain') out.push({ id: 'rain', title: t('nt_rain'), body: t('nt_rain_d') })
 
   // 3 · spray waiting days: safe to pick from today, or not yet while the crop is ready
-  const sprays = sprayLog.filter(e => e.phi > 0).map(e => ({ ...e, safe: new Date(e.d).getTime() + e.phi * DAY }))
+  const sprays = sprayLog.filter(e => e.phi > 0).map(e => ({ ...e, safe: fromDay(e.d).getTime() + e.phi * DAY }))
   const endsToday = sprays.find(e => sameDay(e.safe, now))
   const pending = sprays.filter(e => e.safe > now).sort((a, b) => b.safe - a.safe)[0]
   if (endsToday && !pending) out.push({ id: `pick-ok-${endsToday.d}`, ever: true, title: t('nt_pick_ok_t', { crop }), body: t('nt_pick_ok_b', { what: endsToday.what.split(' ')[0] }) })
@@ -63,7 +64,7 @@ export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], pr
 
 // Show the alerts on the phone: at most two a day across all kinds
 export async function sendFarmAlerts(list) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   let sent = LS.get('ntSent', {})
   if (sent.d !== today) sent = { d: today, n: 0 }
   for (const a of list) {

@@ -1,3 +1,4 @@
+import { localDay } from './day.js'
 // Backup of what a farmer would hate to lose (plots, spray log, passports, settings), never photos.
 // A short code kept on the server for 180 days, or a file to keep anywhere.
 const KEYS = ['plots', 'plotId', 'farm', 'sprayLog', 'fieldWalks', 'passports', 'lang', 'voice', 'ttsSpeed', 'textSize', 'sunlight',
@@ -22,7 +23,7 @@ export const loadCode = (code) => call({ action: 'load', code })
 export function downloadFile() {
   const blob = new Blob([JSON.stringify(collect(), null, 1)], { type: 'application/json' })
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob); a.download = `annachakra-backup-${new Date().toISOString().slice(0, 10)}.json`
+  a.href = URL.createObjectURL(blob); a.download = `annachakra-backup-${localDay()}.json`
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }

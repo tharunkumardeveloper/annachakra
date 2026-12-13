@@ -1,14 +1,24 @@
-const post = async (url, body, retry = 1) => {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+// ms: give up after this long and answer { busy: true }, so the phone never waits on a hung request
+const post = async (url, body, retry = 1, ms = 0) => {
+  const ctl = ms ? new AbortController() : null
+  const timer = ctl && setTimeout(() => ctl.abort(), ms)
+  let res
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctl?.signal,
+    })
+  } catch (e) {
+    if (e?.name === 'AbortError') return { error: 'timeout', busy: true }
+    throw e                                   // no network at all: the caller keeps the photo for later
+  } finally { if (timer) clearTimeout(timer) }
   try { return await res.json() }
   catch {
-    // A crashed serverless function answers with an HTML page; one quiet retry usually works
-    if (retry > 0 && res.status >= 500) { await new Promise(r => setTimeout(r, 600)); return post(url, body, retry - 1) }
-    return { error: `HTTP ${res.status}` }
+    // A crashed or timed-out serverless function answers with an HTML page, not JSON
+    if (retry > 0 && res.status >= 500) { await new Promise(r => setTimeout(r, 600)); return post(url, body, retry - 1, ms) }
+    return { error: `HTTP ${res.status}`, busy: true }
   }
 }
 
@@ -24,7 +34,8 @@ const nearCtx = () => {
     return p?.lat != null ? { ...hint, near: { lat: +(+p.lat).toFixed(2), lon: +(+p.lon).toFixed(2) } } : hint
   } catch { return {} }
 }
-export const scan = (image, lang, mode) => post('/api/scan', { image, lang, mode, ...(mode === 'crop' ? nearCtx() : {}) })
+// No quiet retry: the server already tries every AI in its time budget; a busy answer offers Retry or Save for later
+export const scan = (image, lang, mode) => post('/api/scan', { image, lang, mode, ...(mode === 'crop' ? nearCtx() : {}) }, 0, 28000)
 
 // Disease sightings within 25 km over 14 days: { enabled, n, issues: [...], timeline: [...] }
 export const nearby = (lat, lon, crop = '') =>
@@ -35,7 +46,7 @@ export const pushInfo = () => fetch('/api/push').then(r => r.json()).catch(() =>
 export const pushSave = (body) => post('/api/push', body)
 
 // Read a pesticide label; the verdict comes from the government lists on the server
-export const checkBottle = (image, lang, crop = '', issue = '') => post('/api/scan', { image, lang, mode: 'bottle', crop, issue })
+export const checkBottle = (image, lang, crop = '', issue = '') => post('/api/scan', { image, lang, mode: 'bottle', crop, issue }, 0, 28000)
 
 // Wake the serverless functions while the user is still choosing a photo,
 // so the first real request doesn't pay the cold-start delay.

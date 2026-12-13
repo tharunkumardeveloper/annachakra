@@ -672,6 +672,9 @@ export const EN = {
   la_lean: 'Your answers point to',
   la_lean_tap: 'Tap its photo above if you agree.',
   la_tie: 'Your answers fit both. Call KCC or take a closer photo.',
+  err_ai_busy: 'The AI services are slow right now. Try again, or save the photo and check it later.',
+  save_later: 'Save for later',
+  maybe_recheck: 'Only one AI could check this photo, and it saw only a mild sign of {issue}. Look at the plant again in a few days.',
 }
 
 export function makeT(lang) {

@@ -26,7 +26,11 @@ export default function LimitsPanel({ usage }) {
   const [err, setErr] = useState('')
   const load = useCallback(async (fresh = false) => {
     setBusy(true); setErr('')
-    try { setData(await fetchQuota(fresh)) } catch { setErr(t('lim_offline')) } finally { setBusy(false) }
+    // keep the last good answer: a busy or offline moment shows it instead of an error
+    try { const d = await fetchQuota(fresh); setData(d); try { localStorage.setItem('quotaLast', JSON.stringify(d)) } catch {} }
+    catch { let last = null; try { last = JSON.parse(localStorage.getItem('quotaLast') || 'null') } catch {}
+      if (last) setData(d => d || last); else setErr(t('lim_offline')) }
+    finally { setBusy(false) }
   }, [t])
   useEffect(() => { load(false) }, [load])
   const g = data?.groq, gm = g?.models?.[0]

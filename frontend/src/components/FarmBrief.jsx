@@ -13,6 +13,7 @@ import { farmAlerts, sendFarmAlerts } from '../farmAlerts.js'
 import { LangCtx } from '../i18n.js'
 import BottleCheck from './BottleCheck.jsx'
 import { getPlots, activePlotId, choosePlot, saveFarm, removePlot } from '../plots.js'
+import { localDay, daysSince, fromDay } from '../day.js'
 
 export const FARM_CROPS = ['tomato', 'potato', 'brinjal', 'chilli', 'okra', 'onion', 'cabbage', 'cauliflower', 'cucurbit', 'rice', 'wheat', 'maize',
   'cotton', 'groundnut', 'soybean', 'banana', 'mango', 'grape', 'sugarcane']
@@ -45,7 +46,7 @@ export const WATER = ['irrigated', 'rainfed']
 
 export function stageOf(crop, sown) {
   if (!sown || PERENNIAL.has(crop)) return null
-  const day = Math.max(0, Math.floor((Date.now() - new Date(sown).getTime()) / 864e5)) + 1
+  const day = Math.max(0, daysSince(sown)) + 1
   const D = DAYS[crop] || 120, f = day / D
   const id = f < 0.15 ? 'seed' : f < 0.4 ? 'veg' : f < 0.55 ? 'flower' : f < 0.9 ? 'fruit' : 'harvest'
   const ni = STAGES.findIndex(([k]) => k === id) + 1
@@ -70,10 +71,10 @@ function Seg({ value, options, onChange, label }) {
 export function Setup({ farm, place, onSave, onCancel, onRemove }) {
   const t = useT()
   const [crop, setCrop] = useState(farm?.crop || 'tomato')
-  const [sown, setSown] = useState(farm?.sown || new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10))
+  const [sown, setSown] = useState(farm?.sown || localDay(Date.now() - 30 * 864e5))
   const [type, setType] = useState(farm?.type || 'chemical')
   const [water, setWater] = useState(farm?.water || 'irrigated')
-  const ago = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10)
+  const ago = (d) => localDay(Date.now() - d * 864e5)
   const QUICK = [[3, 'fs_week'], [14, 'fs_2w'], [30, 'fs_1m'], [60, 'fs_2m'], [90, 'fs_3m']]
   const tree = PERENNIAL.has(crop)
   const st = tree ? null : stageOf(crop, sown)
@@ -101,7 +102,7 @@ export function Setup({ farm, place, onSave, onCancel, onRemove }) {
           <div className="fs-quick">
             {QUICK.map(([d, k]) => <button key={k} type="button" className={sown === ago(d) ? 'on' : ''} onClick={() => setSown(ago(d))}>{t(k)}</button>)}
           </div>
-          <label className="fs-date"><CalendarDays size={14} /><input type="date" value={sown} max={new Date().toISOString().slice(0, 10)} onChange={e => setSown(e.target.value)} aria-label={t('farm_sown')} /></label>
+          <label className="fs-date"><CalendarDays size={14} /><input type="date" value={sown} max={localDay()} onChange={e => setSown(e.target.value)} aria-label={t('farm_sown')} /></label>
         </div>
       )}
       {st && (
@@ -196,13 +197,13 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   // Alerts on: keep this phone's push subscription fresh (crop, place, language) once a day
   useEffect(() => {
     if (!alerts || !farm || !place?.lat) return
-    if (LS.get('pushAt', '') === new Date().toISOString().slice(0, 10) && LS.get('pushFor', '') === `${farm.crop}|${lang}`) return
+    if (LS.get('pushAt', '') === localDay() && LS.get('pushFor', '') === `${farm.crop}|${lang}`) return
     pushSubscribe({ farm, place, t }).then(ok => ok && LS.set('pushFor', `${farm.crop}|${lang}`))
   }, [alerts, farm?.crop, place?.lat, lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const st = farm ? stageOf(farm.crop, farm.sown) : null
   const mine = (w?.alerts || []).filter(a => !farm || a.crops.includes(cropKey(farm.crop) || farm.crop))
-  const last = (sprayLog || []).filter(e => e.phi > 0).map(e => ({ ...e, safe: new Date(new Date(e.d).getTime() + e.phi * 864e5) }))
+  const last = (sprayLog || []).filter(e => e.phi > 0).map(e => ({ ...e, safe: new Date(fromDay(e.d).getTime() + e.phi * 864e5) }))
     .filter(e => e.safe > Date.now()).sort((a, b) => b.safe - a.safe)[0]
 
   // Phone alerts, one message per scenario (risk, rain, safe-to-pick, re-check, spray window, new stage, harvest)
@@ -288,7 +289,7 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
               {today.id !== 'risk' && w && row(2, w.spray.ok_now ? <CheckCircle2 size={14} /> : <Hourglass size={14} />,
                 w.spray.ok_now ? <b>{t('spray_ok')}</b> : <><b>{t('spray_wait')}</b> · {t(`wr_${w.spray.reason_id}`)}</>, w.spray.ok_now ? 'ok' : 'wait')}
               {today.id !== 'pick' && last && row(3, <Timer size={14} />, <><b>{t('safe_pick')}</b> {safeDate} · {last.what.split(' ')[0]}</>)}
-              {prices.data?.found && row(4, <IndianRupee size={14} />, <><b>{perKg(prices.data.median)}</b> {t('mandi_typical')}{prices.data.best && <> · {t('best_at')} {prices.data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{prices.data.best.km > 4 && ` (${prices.data.best.km} km)`} {perKg(prices.data.best.modal)}</>}</>)}
+              {prices.data?.found && row(4, <IndianRupee size={14} />, <><b>{perKg(prices.data.median)}</b> {t('mandi_typical')}{prices.data.best && perKg(prices.data.best.modal) !== perKg(prices.data.median) && prices.data.best.modal > prices.data.median && <> · {t('best_at')} {prices.data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{prices.data.best.km > 4 && ` (${prices.data.best.km} km)`} {perKg(prices.data.best.modal)}</>}</>)}
               {near?.enabled && row(5, <Users size={14} />, near.issues?.length
                 ? <span className="near-line"><span><b>{t('near_t')}</b> {dz(near.issues[0])} · {cn(near.issues[0].crop)} · {t(near.issues[0].n === 1 ? 'near_1' : 'near_n', { n: near.issues[0].n, km: Math.max(near.issues[0].km, 5) })}</span>
                     <Spark data={near.timeline} title={t('near_days', { n: near.days })} /></span>

@@ -126,6 +126,8 @@ ITEMS = {
         dose="1 per acre", src=NIPHM),
 }
 PHOTO = {k: f"/treat/{k}.jpg" for k in ITEMS}
+# Photos that show one crop: on another crop the card shows its icon instead (a tomato leaf on a potato result misleads)
+PHOTO_CROP = {"remove_leaves": "tomato"}
 
 FUNGAL_LEAF = {"early_blight", "late_blight", "septoria", "leaf_spot", "leaf_mold", "brown_spot", "northern_leaf_blight",
                "gray_leaf_spot", "sigatoka", "purple_blotch", "rust", "scab", "blast", "sheath_blight", "black_rot", "downy_mildew"}
@@ -202,7 +204,7 @@ def plan(crop, issue, cause="", issue_type="", plant_part="", lang="en-IN"):
         it = ITEMS[k]
         loc = _local(lang).get(k, {})
         out.append({"id": k, "kind": it["kind"], **{f: loc.get(f) or it[f] for f in ("name", "what", "use", "dose")},
-                    "photo": PHOTO[k], "source": it["src"][0], "source_url": it["src"][1]})
+                    "photo": PHOTO[k] if PHOTO_CROP.get(k, c) == c else None, "source": it["src"][0], "source_url": it["src"][1]})
     return out[:5]
 
 

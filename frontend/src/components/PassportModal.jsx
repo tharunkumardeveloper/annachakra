@@ -6,8 +6,9 @@ import { issuePassport } from '../api.js'
 import { signText } from '../devicekey.js'
 import Dots from './Dots.jsx'
 import { useT } from '../i18n.js'
+import { localDay } from '../day.js'
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDay()
 // Stored in English on the record (buyers anywhere can read it); shown to the farmer in their language
 const ORGANIC = [['Neem oil spray', 'pp_o_neem'], ['Farmyard manure / compost', 'pp_o_fym'], ['No chemical pesticide used', 'pp_o_none'], ['Drip irrigation', 'pp_o_drip']]
 export const passportUrl = (token) => `${location.origin}/p/${token}`

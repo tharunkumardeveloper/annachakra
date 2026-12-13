@@ -23,7 +23,7 @@ function Item({ it, i, open, onOpen }) {
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 * i, type: 'spring', damping: 24, stiffness: 260 }}>
       <button className="tr-row" onClick={onOpen} aria-expanded={open}>
         <span className="tr-photo">
-          {cr && !broken ? <img src={it.photo} alt="" loading="lazy" onError={() => setBroken(true)} />
+          {cr && it.photo && !broken ? <img src={it.photo} alt="" loading="lazy" onError={() => setBroken(true)} />
             : <K.Icon size={22} strokeWidth={1.8} />}
           <span className="tr-n">{i + 1}</span>
         </span>
@@ -113,7 +113,7 @@ function RemTile({ it, i, onOpen }) {
     <motion.button className="rem-tile" style={{ '--kc': K.color }} onClick={onOpen} disabled={!onOpen}
       initial={{ opacity: 0, y: 8, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.06 * i, type: 'spring', damping: 22, stiffness: 260 }}>
       <span className="rem-ph">
-        {cr && !broken ? <img src={it.photo} alt={it.name} loading="lazy" onError={() => setBroken(true)} /> : <K.Icon size={22} strokeWidth={1.8} />}
+        {cr && it.photo && !broken ? <img src={it.photo} alt={it.name} loading="lazy" onError={() => setBroken(true)} /> : <K.Icon size={22} strokeWidth={1.8} />}
         <span className="rem-k"><K.Icon size={10} strokeWidth={2.4} /> {t(K.k)}</span>
       </span>
       <span className="rem-n">{it.name}</span>

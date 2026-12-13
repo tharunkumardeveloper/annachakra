@@ -20,6 +20,7 @@ import FieldWalk from './FieldWalk.jsx'
 import LookAlike from './LookAlike.jsx'
 import { waText } from '../share.js'
 import { LS } from '../useStore.js'
+import { localDay } from '../day.js'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 const KCC = 'tel:18001801551'
@@ -96,7 +97,7 @@ function Chemical({ chem, crop, onLog, logged }) {
       </div>
       <p className="src-line">{t('label_dose')}: {chem.label_dose}{chem.alternatives?.length > 0 && <> · {t('also_registered')}: {chem.alternatives.map(a => a.name).join(', ')}</>} · <a href={chem.source_url} target="_blank" rel="noreferrer">CIB&amp;RC</a></p>
       <button className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: '100%' }} disabled={logged}
-        onClick={() => { haptic(10); onLog({ d: new Date().toISOString().slice(0, 10), what: `${chem.name}${lo != null ? ` ${range(lo, hi, u)}/L` : ''}`, organic: chem.kind === 'bio-insecticide', phi: chem.phi_days || 0, crop }) }}>
+        onClick={() => { haptic(10); onLog({ d: localDay(), what: `${chem.name}${lo != null ? ` ${range(lo, hi, u)}/L` : ''}`, organic: chem.kind === 'bio-insecticide', phi: chem.phi_days || 0, crop }) }}>
         {logged ? <><CheckCircle2 size={15} /> {t('added_log')}</> : <><QrCode size={15} /> {t('sprayed_this')}</>}
       </button>
     </div>
@@ -394,7 +395,7 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
   // keeps only the steps they do not cover, so Today never says the same thing twice
   const steps = Array.isArray(ana.today_steps) && strip.length ? ana.today_steps
     : (Array.isArray(ana.steps) ? ana.steps : []).filter(s => !strip.some(it => covers(it.name, s)))
-  const logged = mode === 'crop' && ana.chemical && sprayLog?.some(e => e.what.startsWith(ana.chemical.name) && e.d === new Date().toISOString().slice(0, 10))
+  const logged = mode === 'crop' && ana.chemical && sprayLog?.some(e => e.what.startsWith(ana.chemical.name) && e.d === localDay())
   const stepsTitle = mode === 'crop' ? t('do_today') : mode === 'produce' ? t('handle_right') : t('do_now')
   // Food that needs its history: no verdict until the two questions are answered
   const awaitingFood = mode === 'food' && cls.needs_history && cls.safe !== 'no' && !cls.answers

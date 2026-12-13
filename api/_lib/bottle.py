@@ -91,7 +91,8 @@ PROMPT = (
 
 
 def _norm(s):
-    return " " + re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]", " ", str(s).lower())).strip() + " "
+    # "ph" -> "f" on both sides of every match: Indian labels print "Chlorpyriphos" and "sulphate"
+    return " " + re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]", " ", str(s).lower().replace("ph", "f"))).strip() + " "
 
 
 def _hit(table, name):

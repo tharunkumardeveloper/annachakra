@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Footprints, Sprout, RotateCcw, Phone, FlaskConical, Eye } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { LS } from '../useStore.js'
+import { localDay } from '../day.js'
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 
@@ -21,7 +22,7 @@ export default function FieldWalk({ crop, issue, advice, hasSpray, onTreat }) {
   useEffect(() => {
     if (!touched) return
     const id = setTimeout(() => {
-      const today = new Date().toISOString().slice(0, 10)
+      const today = localDay()
       const log = LS.get('fieldWalks', []).filter(w => !(w.d === today && w.crop === crop && w.issue === issue))
       LS.set('fieldWalks', [{ d: today, crop, issue, sick: n }, ...log].slice(0, 30))
     }, 1500)

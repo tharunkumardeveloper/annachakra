@@ -12,6 +12,7 @@ import { FARM_CROPS, FARM_TYPES, WATER } from './FarmBrief.jsx'
 import { askNotify, canNotify } from '../notify.js'
 import { saveFarm } from '../plots.js'
 import { saveCode, loadCode, downloadFile, restore } from '../backup.js'
+import { localDay } from '../day.js'
 
 export const toneKey = (tone) => `tone_${tone.toLowerCase().replace(/[^a-z]+/g, '_')}`
 const TABS = [['voice', Mic], ['farm', Sprout], ['limits', Gauge], ['app', Smartphone]]
@@ -95,7 +96,7 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
         <select className="s-select" value={farm.crop} onChange={e => save({ ...farm, crop: e.target.value })}>
           {FARM_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}
         </select>
-        <input className="s-date" type="date" value={farm.sown || ''} max={new Date().toISOString().slice(0, 10)} onChange={e => save({ ...farm, sown: e.target.value })} aria-label={t('farm_sown')} />
+        <input className="s-date" type="date" value={farm.sown || ''} max={localDay()} onChange={e => save({ ...farm, sown: e.target.value })} aria-label={t('farm_sown')} />
       </Row>
       <Row icon={<Leaf size={15} />} label={t('fs_q_type')}>
         <select className="s-select" value={farm.type || 'chemical'} onChange={e => save({ ...farm, type: e.target.value })}>

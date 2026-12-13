@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { IndianRupee, MapPin, TrendingUp, ExternalLink, History } from 'lucide-react'
 import { getPrices } from '../api.js'
 import { useT } from '../i18n.js'
+import { localDay } from '../day.js'
 
 const rs = (n) => n == null || !Number.isFinite(+n) ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`
 export const perKg = (q) => `₹${(q / 100).toFixed(q < 1000 ? 1 : 0)}/kg`
@@ -29,7 +30,7 @@ export function usePrices(item, place) {
       .then(d => {
         if (!live) return
         if (!d?.found) return fallback()
-        try { localStorage.setItem(key, JSON.stringify({ data: d, at: new Date().toISOString().slice(0, 10) })) } catch {}
+        try { localStorage.setItem(key, JSON.stringify({ data: d, at: localDay() })) } catch {}
         setRes({ loading: false, data: d, cached: null })
       })
       .catch(fallback)
@@ -51,7 +52,7 @@ export default function MandiPrices({ data, cached }) {
           <div className="mandi-big">{perKg(data.median)}</div>
           <div className="muted">{t('mandi_typical')} · {t('mandi_across', { n: data.count || data.markets.length })} · {data.scope === 'state' ? data.state : t('india')} · {data.date}</div>
         </div>
-        {data.best && (
+        {data.best && data.best.modal > data.median && perKg(data.best.modal) !== perKg(data.median) && (
           <div className="mandi-best">
             <TrendingUp size={14} />
             <div><b>{perKg(data.best.modal)}</b><span>{data.best.market.replace(/\s*APMC\s*/i, ' ').trim()}{data.best.km > 4 && ` · ${data.best.km} km`}</span></div>

@@ -45,6 +45,22 @@ REVIEW_MODEL = os.environ.get("GEMINI_REVIEW_MODEL", "").strip() or "gemini-3.1-
 if REVIEW_MODEL == GEMINI_MODEL:     # an old setting pointed both at one model, so the review was always thrown away
     REVIEW_MODEL = "gemini-3.1-flash-lite" if GEMINI_MODEL != "gemini-3.1-flash-lite" else "gemini-3.5-flash-lite"
 REVIEW_WAIT  = 7.0   # seconds we are willing to wait in total for the second opinion
+# Time budget. Vercel stops the function at 30 s and the phone then gets an HTML error page, not JSON,
+# so the whole AI part of a scan must end well before that, cold start included.
+CALL_TIMEOUT = 8.0   # one Groq or Gemini call
+SCAN_BUDGET  = 14.0  # every AI call of one scan together
+MIN_CALL     = 2.5   # don't start a call with less time than this left: it can't finish
+
+
+def _left(deadline):
+    """Seconds one call may take: at most CALL_TIMEOUT, never past the scan's deadline."""
+    return min(CALL_TIMEOUT, deadline - time.time())
+
+
+def _is_timeout(e):
+    """A slow provider stays slow for the next few seconds: a timeout is never retried."""
+    return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError) \
+        or "timed out" in str(e).lower()
 UA           = "AnnaChakra/1.0"
 
 MODES = ("crop", "produce", "food")
@@ -214,15 +230,20 @@ def _boxes(v, labels=None):
 
 
 # English lab words a model still slips into spot labels, and the words a farmer uses instead
-_LAB = [(r"\bnecrotic\s+(lesion|spot|patch|area)s?\b", "dead patch"), (r"\bnecrotic\b", "dead"), (r"\bnecrosis\b", "dead tissue"),
+_LAB = [(r"\binterveinal\s+(chlorosis|yellowing)\b", "yellowing between the veins"), (r"\bnecrotic\s+(lesion|spot|patch|area)s\b", "dead patches"), (r"\bnecrotic\s+(lesion|spot|patch|area)\b", "dead patch"), (r"\bnecrotic\b", "dead"), (r"\bnecrosis\b", "dead tissue"),
         (r"\bchlorotic\b", "yellow"), (r"\bchlorosis\b", "yellowing"), (r"\bconcentric\s+rings?(\s+lesion)?\b", "ring marks"),
-        (r"\bsunken\s+rot\s+patch\b", "soft rotten spot"), (r"\blesions?\b", "spot"), (r"\bsporulation\b", "powdery growth"),
-        (r"\bmycelium\b", "fungus threads"), (r"\bhalo\b", "edge")]
+        (r"\bsunken\s+rot\s+patch\b", "soft rotten spot"), (r"\blesions\b", "spots"), (r"\blesion\b", "spot"), (r"\bsporulation\b", "powdery growth"),
+        (r"\bmycelium\b", "fungus threads"), (r"\bmycelial\b", "fungus"), (r"\bhalo\b", "edge"),
+        (r"\bwater[- ]soaked\b", "wet-looking"), (r"\b(tissue\s+collapse|collapsed\s+tissue)\b", "leaves going soft and limp"),
+        (r"\binterveinal\b", "between the veins"), (r"\bfoliar\b", "leaf"), (r"\bdefoliation\b", "leaves falling"),
+        (r"\bpustules?\b", "raised spots"), (r"\b(acervuli|pycnidia|sclerotia)\b", "tiny dark dots"),
+        (r"\bexudates?\b", "oozing drops"), (r"\bvascular\s+(browning|discolou?ration)\b", "brown streaks inside the stem"),
+        (r"\bmargins?\b", "edge")]
 
 
 def _plain(label):
-    for pat, word in _LAB:
-        label = re.sub(pat, word, label, flags=re.I)
+    for pat, word in _LAB:   # keep a capital letter where the lab word started a sentence
+        label = re.sub(pat, lambda m, w=word: w[0].upper() + w[1:] if m.group(0)[0].isupper() else w, label, flags=re.I)
     return re.sub(r"\s{2,}", " ", label).strip()
 
 
@@ -258,7 +279,8 @@ def _status(t):
 
 
 # ── Vision providers ────────────────────────────────────────────────────────
-def _groq_vision(data_url, prompt):
+def _groq_vision(data_url, prompt, deadline=None):
+    deadline = deadline or time.time() + CALL_TIMEOUT
     body = json.dumps({
         "model": VISION_MODEL, "max_tokens": 1500, "temperature": 0,
         "response_format": {"type": "json_object"},
@@ -269,10 +291,12 @@ def _groq_vision(data_url, prompt):
     }, ensure_ascii=False).encode()
     last = None
     for key in groqkeys.usable():         # every Groq key first, then the caller falls back to Gemini
+        if _left(deadline) < MIN_CALL:
+            break
         req = urllib.request.Request(GROQ_URL, data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": UA})
         try:
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=_left(deadline)) as r:
                 groqkeys.note(key, r.headers)     # remember how much credit this key has left
                 out = json.loads(r.read())
             return json.loads(out["choices"][0]["message"]["content"].strip())
@@ -283,10 +307,13 @@ def _groq_vision(data_url, prompt):
                 print(f"[scan] {groqkeys.label(key)} HTTP {e.code}, trying next key", file=sys.stderr)
                 continue
             raise
-    raise last or RuntimeError("no Groq key")
+    raise last or RuntimeError("no Groq key or no time left")
 
 
-def _gemini_vision(data_url, prompt, model=None):
+def _gemini_vision(data_url, prompt, model=None, deadline=None):
+    deadline = deadline or time.time() + CALL_TIMEOUT
+    if _left(deadline) < MIN_CALL:
+        raise TimeoutError("no time left for Gemini")
     head, b64 = data_url.split(",", 1) if "," in data_url else ("data:image/jpeg;base64", data_url)
     mime = head.split(":")[1].split(";")[0] if ":" in head else "image/jpeg"
     body = json.dumps({
@@ -298,37 +325,34 @@ def _gemini_vision(data_url, prompt, model=None):
     req = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model or GEMINI_MODEL}:generateContent",
         data=body, headers={"Content-Type": "application/json", "User-Agent": UA, "x-goog-api-key": GEMINI_KEY})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.urlopen(req, timeout=_left(deadline)) as r:
         out = json.loads(r.read())
     parts = out["candidates"][0]["content"]["parts"]
     text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip().strip("`")
     return json.loads(text[4:] if text.startswith("json") else text)
 
 
-def _vision(data_url, prompt):
-    """Groq (one retry on 429/5xx) → Gemini. Returns (dict, source) or (None, None)."""
-    if groqkeys.keys():
+def _vision(data_url, prompt, deadline=None):
+    """Groq → Gemini inside one time budget. Returns (dict, source) or (None, None).
+    Only HTTP 429/5xx gets one more try; a timeout or any other error moves straight on."""
+    deadline = deadline or time.time() + SCAN_BUDGET
+    retry = (429, 500, 502, 503, 504)
+    for name, call in (("groq", (lambda: _groq_vision(data_url, prompt, deadline)) if groqkeys.keys() else None),
+                       ("gemini", (lambda: _gemini_vision(data_url, prompt, None, deadline)) if GEMINI_KEY else None)):
+        if not call:
+            continue
         for attempt in range(2):
+            if _left(deadline) < MIN_CALL:
+                print(f"[scan] {name} skipped: no time left", file=sys.stderr)
+                return None, None
             try:
-                return _groq_vision(data_url, prompt), "groq"
-            except urllib.error.HTTPError as e:
-                print(f"[scan] groq HTTP {e.code}", file=sys.stderr)
-                if e.code not in (429, 500, 502, 503, 504) or attempt:
+                return call(), name
+            except Exception as e:
+                code = getattr(e, "code", None)
+                print(f"[scan] {name} failed: {type(e).__name__}: {e}", file=sys.stderr)
+                if attempt or _is_timeout(e) or code not in retry:
                     break
                 time.sleep(0.6)
-            except Exception as e:
-                print(f"[scan] groq failed: {type(e).__name__}: {e}", file=sys.stderr)
-                if attempt:
-                    break
-    if GEMINI_KEY:
-        for attempt in range(2):
-            try:
-                return _gemini_vision(data_url, prompt), "gemini"
-            except Exception as e:
-                print(f"[scan] gemini failed: {type(e).__name__}: {e}", file=sys.stderr)
-                if attempt or getattr(e, "code", 503) not in (429, 500, 502, 503, 504):
-                    break
-                time.sleep(0.8)
     return None, None
 
 
@@ -420,7 +444,7 @@ def _shape(mode, v, source):
                 "issue_type": itype, "cause": _txt(v.get("cause")), "severity": sev,
                 "plant_part": _txt(v.get("plant_part"), "leaf"),
                 "affected_pct": int(_num(v.get("affected_pct"), 0, 0, 100)),
-                "spreads": bool(v.get("spreads")), "signs": _list(v.get("signs")),
+                "spreads": bool(v.get("spreads")), "signs": [_plain(x) for x in _list(v.get("signs"))],
                 **dict(zip(("boxes", "box_labels"), ([], []) if sev == "none" else _boxes(v.get("boxes"), v.get("box_labels")))),
                 "crop_local": _txt(v.get("crop_local"))[:30],
                 "status": _status(_status_crop(itype, sev)), "alternatives": alts}
@@ -445,7 +469,7 @@ def _shape(mode, v, source):
         return {**base, "label": item, "item": item, "variety": _txt(v.get("variety")),
                 "grade": grade, "ripeness": ripe,
                 "uniformity": _txt(v.get("uniformity"), "medium").lower(),
-                "defects": defects,
+                "defects": [_plain(x) for x in defects],
                 "shelf_ambient": int(_num(v.get("shelf_life_ambient_days"), 3, 0, 365)),
                 "shelf_cool": int(_num(v.get("shelf_life_cool_days"), 7, 0, 365)),
                 # size only when a coin in the photo gave a scale; never a guess
@@ -474,7 +498,7 @@ def _shape(mode, v, source):
     return {**base, "label": item, "item": item, "kind": kind, "needs_history": needs_history,
             "photo_safe": _txt(v.get("safe_to_eat"), "check").lower(),
             "condition": cond, "safe": safe, "days_left": int(_num(v.get("days_left"), 1, 0, 60)),
-            "spoilage_signs": _list(v.get("spoilage_signs")), "route": route,
+            "spoilage_signs": [_plain(x) for x in _list(v.get("spoilage_signs"))], "route": route,
             "status": _status(_status_food(safe, cond, route)), "alternatives": alts}
 
 
@@ -595,6 +619,12 @@ def _settle(mode, out):
         out["unconfirmed"] = True
         out["confidence"] = round(min(0.5, out["confidence"]), 3)
         out["status"] = _status("watch")
+    elif mode == "crop" and out.get("single") and out.get("severity") == "mild" and out.get("issue_type") != "healthy":
+        # One model alone calling something "mild" was a false alarm on a healthy leaf in testing:
+        # "possibly healthy, look again in a few days" instead of a named problem
+        out["unconfirmed"] = "single_mild"
+        out["confidence"] = round(min(0.5, out["confidence"]), 3)
+        out["status"] = _status("watch")
     return out
 
 
@@ -611,6 +641,7 @@ def scan(data_url, lang="en-IN", mode="crop", hint=""):
         prompt += (f"\nCONTEXT: the farmer says this field grows {crop_hint}. If the plant in the photo fits {crop_hint}, "
                    f"name the crop as {crop_hint}. Name a different crop only if the leaves clearly belong to another plant.")
     t0 = time.time()
+    deadline = t0 + SCAN_BUDGET
 
     def shaped(v, source):
         if isinstance(v, dict):
@@ -622,14 +653,18 @@ def scan(data_url, lang="en-IN", mode="crop", hint=""):
 
     def review():
         try:
-            return shaped(_gemini_vision(data_url, prompt, REVIEW_MODEL), "review")
+            return shaped(_gemini_vision(data_url, prompt, REVIEW_MODEL, min(deadline, t0 + REVIEW_WAIT + 1)), "review")
         except Exception as e:
             print(f"[scan] review ({REVIEW_MODEL}) failed: {type(e).__name__}: {e}", file=sys.stderr)
             return None
 
-    fast = _POOL.submit(lambda: shaped(*_vision(data_url, prompt)))
+    fast = _POOL.submit(lambda: shaped(*_vision(data_url, prompt, deadline)))
     second = _POOL.submit(review) if GEMINI_KEY and REVIEW_MODEL else None
-    first = fast.result()
+    try:
+        first = fast.result(timeout=max(0.5, deadline + 1 - time.time()))
+    except Exception:
+        first = None
+        print("[scan] fast path over budget", file=sys.stderr)
     other = None
     if second:
         try:
@@ -647,14 +682,14 @@ def scan(data_url, lang="en-IN", mode="crop", hint=""):
     off = _offline(mode, raw_b64)
     if off:
         return off
-    return {"error": "The AI eye is busy right now. Please try again in a few seconds."}
+    return {"error": "The AI eye is busy right now. Please try again in a few seconds.", "busy": True}
 
 
 def check_bottle(data_url, lang, crop="", issue=""):
     """Read a pesticide label (vision, one model) and judge it only from the government lists."""
     read, source = _vision(data_url, bottle.PROMPT.replace("{lang}", LANG_NAMES.get(lang, "English")))
     if read is None:
-        return {"error": "The AI eye is busy right now. Please try again in a few seconds."}
+        return {"error": "The AI eye is busy right now. Please try again in a few seconds.", "busy": True}
     out = bottle.check(read, crop, issue)
     print(f"[scan] bottle via {source}: {out.get('verdict')} {out.get('ingredients')}", file=sys.stderr)
     return out

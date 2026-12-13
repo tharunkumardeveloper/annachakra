@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { VOICES, LANGUAGES, TTS_SPEEDS, MODE } from './constants.js'
 import { player } from './speech.js'
 import { loadLang } from './i18n.js'
+import { localDay } from './day.js'
 
 // Downscale to a 64px JPEG thumbnail. Waits for the image to decode first —
 // drawing synchronously after setting src produced blank thumbnails.
@@ -43,7 +44,7 @@ const saveSession = (v) => {
 }
 
 const ZERO = { classifyCalls: 0, chatCalls: 0, ttsCalls: 0, totalChars: 0 }
-const todayKey = () => new Date().toISOString().slice(0, 10)
+const todayKey = () => localDay()
 const rollDay = (u) => (u.day === todayKey() ? u : { day: todayKey(), today: { ...ZERO }, total: u.total })
 const loadUsage = () => {
   try {

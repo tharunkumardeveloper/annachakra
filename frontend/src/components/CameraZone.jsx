@@ -52,6 +52,7 @@ function Corner({ pos, color }) {
 // One line under the name: the finding that matters most for this lens
 function subline(c, t, lang) {
   if (!c?.is_target) return t('sub_not_target')
+  if (c.mode === 'crop' && c.unconfirmed === 'single_mild') return t('maybe_recheck', { issue: (lang !== 'en-IN' && c.name_local) || c.issue })
   if (c.mode === 'crop' && c.unconfirmed) return t('maybe_issue', { issue: (lang !== 'en-IN' && c.name_local) || c.issue })
   if (c.mode === 'crop') return c.severity === 'none' ? t('sub_healthy')
     : `${t(`sev_${c.severity}`)} ${t(c.issue_type === 'pest' ? 'sub_pest' : c.issue_type === 'nutrient' ? 'sub_nutrient' : 'sub_disease')} · ${(lang !== 'en-IN' && c.crop_local) || c.crop}`

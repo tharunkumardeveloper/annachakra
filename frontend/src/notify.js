@@ -1,4 +1,5 @@
 import { pushInfo, pushSave } from './api.js'
+import { localDay } from './day.js'
 // Phone notifications for the daily farm brief. Shown at most once a day per alert, through the service
 // worker when there is one (works when the app is installed), else the page's own Notification.
 export const canNotify = () => typeof window !== 'undefined' && 'Notification' in window
@@ -13,7 +14,7 @@ export async function askNotify() {
 // Returns true if it was shown now. { ever: true } shows it once ever instead of once a day.
 export async function notifyOnce(id, title, body, { ever = false } = {}) {
   if (!canNotify() || Notification.permission !== 'granted') return false
-  const key = ever ? `nt-${id}` : `nt-${id}-${new Date().toISOString().slice(0, 10)}`
+  const key = ever ? `nt-${id}` : `nt-${id}-${localDay()}`
   try { if (localStorage.getItem(key)) return false; localStorage.setItem(key, '1') } catch {}
   const opts = { body, icon: '/icon-192.png', badge: '/icon-192.png', tag: id }
   try {
@@ -55,7 +56,7 @@ export async function pushSubscribe({ farm, place, t }) {
       dz: Object.fromEntries(DZ.map(id => [id, t(`dz_${id}`)])),
     }
     const r = await pushSave({ action: 'subscribe', sub: sub.toJSON(), farm, lat: place.lat, lon: place.lon, texts })
-    if (r?.ok) localStorage.setItem('pushAt', new Date().toISOString().slice(0, 10))
+    if (r?.ok) localStorage.setItem('pushAt', localDay())
     return !!r?.ok
   } catch { return false }
 }

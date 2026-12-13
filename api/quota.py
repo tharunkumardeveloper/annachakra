@@ -156,11 +156,14 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not limit.allow(self, "quota", 10):
+        # The limit protects the providers, so it only stops a NEW check: a cached answer costs nothing
+        # and is always served (Settings must never show an error because someone opened it twice)
+        allowed = limit.allow(self, "quota", 20)
+        if not allowed and not _cache["data"]:
             return self._send(429, {"error": limit.MESSAGE})
         try:
             fresh = "fresh=1" in (self.path or "") and time.time() - _cache["at"] > 20   # no hammering the providers
-            if fresh or not _cache["data"] or time.time() - _cache["at"] > 60:
+            if allowed and (fresh or not _cache["data"] or time.time() - _cache["at"] > 60):
                 _cache["data"] = {"groq": check_groq(), "gemini": check_gemini(), "sarvam": check_sarvam(),
                                   "checked_at": int(time.time())}
                 _cache["at"] = time.time()

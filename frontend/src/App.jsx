@@ -224,7 +224,7 @@ function App() {
       if (!c) {
         const fresh = await apiScan(store.img64, lang, store.mode)
         store.bumpUsage('classify')
-        if (!fresh || fresh.error || !fresh.status) throw new Error(fresh?.error || 'scan failed')
+        if (!fresh || fresh.error || !fresh.status) throw Object.assign(new Error(fresh?.error || 'scan failed'), { busy: !!fresh?.busy })
         c = hit && !fresh.verify ? hit : fresh
         if (key && c !== hit) scanCache.put(key, c)
       }
@@ -241,6 +241,8 @@ function App() {
         return
       }
       store.setPhase('loaded')
+      // The AI services were slow or busy: keep the photo and offer Try again or Save for later
+      if (err?.busy) { store.setError(tr('err_ai_busy')); setScanBusy(true); haptic([50, 100, 50]); return }
       store.setError(/too many/i.test(err?.message || '') ? tr('err_busy') : tr('err_scan'))
       haptic([50, 100, 50])
       return
@@ -271,6 +273,15 @@ function App() {
 
   // Photos saved while offline: offered again as soon as there is signal
   const [queued, setQueued] = useState(() => LS.get('scanQueue', []).length)
+  const [scanBusy, setScanBusy] = useState(false)
+  useEffect(() => { if (!store.error) setScanBusy(false) }, [store.error])
+  const saveForLater = useCallback(() => {
+    const q = LS.get('scanQueue', [])
+    if (store.img64 && !q.some(x => x.img64 === store.img64)) LS.set('scanQueue', [...q, { img64: store.img64, mode: store.mode, ts: Date.now() }].slice(-5))
+    setQueued(LS.get('scanQueue', []).length)
+    store.setPhase('idle'); store.setImg64(null)
+    store.setError(''); haptic(15)
+  }, [store])
   const [online, setOnline] = useState(() => navigator.onLine)
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false)
@@ -473,7 +484,14 @@ function App() {
         <section className={`col-results${(store.anaData && store.clsData?.is_target) || (notTarget && store.phase === 'result') ? ' is-paged' : ''}`} aria-label="Result" aria-live="polite">
           <AnimatePresence>
             {store.error && (
-              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="alert" className="err">{store.error}</motion.div>
+              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="alert" className="err">{store.error}
+                {scanBusy && store.img64 && (
+                  <div className="err-acts">
+                    <button className="btn btn-primary btn-sm" onClick={() => { store.setError(''); handleAnalyse() }}>{tr('try_again')}</button>
+                    <button className="btn btn-ghost btn-sm" onClick={saveForLater}>{tr('save_later')}</button>
+                  </div>
+                )}
+              </motion.div>
             )}
           </AnimatePresence>
 
