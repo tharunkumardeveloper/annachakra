@@ -10,13 +10,13 @@ def fresh_keys():
     voicekeys._bad.clear()
 
 
-def ask(monkeypatch, replies, audio=b"x" * 2000):
+def ask(monkeypatch, replies, audio=b"x" * 2000, third=""):
     calls = []
     def fake(audio, mime, lang, key):
         calls.append(key); r = replies[len(calls) - 1]
         if isinstance(r, int): raise urllib.error.HTTPError("u", r, "", {}, io.BytesIO(b"{}"))
         return {"transcript": r, "language_code": "en-IN"}
-    monkeypatch.setattr(stt, "transcribe", fake); monkeypatch.setattr(stt, "KEY", "a"); monkeypatch.setattr(stt, "KEY_FALLBACK", "b")
+    monkeypatch.setattr(stt, "transcribe", fake); monkeypatch.setattr(stt, "KEY", "a"); monkeypatch.setattr(stt, "KEY_FALLBACK", "b"); monkeypatch.setattr(stt, "KEY_THIRD", third)
     monkeypatch.setattr(stt.limit, "allow", lambda *a: True)
     h = object.__new__(stt.handler); body = json.dumps({"audio": base64.b64encode(audio).decode(), "lang": "en-IN"}).encode()
     h.headers = {"content-length": str(len(body))}; h.rfile = io.BytesIO(body); out = []
@@ -51,14 +51,14 @@ class Sound:
     def read(self): return b"".join(self.parts)
 
 
-def speak(monkeypatch, answer, **body):
+def speak(monkeypatch, answer, third="", **body):
     import tts
     calls = []
     def connect(text, lang, model, speaker, speed, key, stream):
         calls.append((key, model, speaker)); r = answer(key, model)
         if isinstance(r, int): raise urllib.error.HTTPError("u", r, "", {}, io.BytesIO(b"{}"))
         return r
-    monkeypatch.setattr(tts, "connect", connect); monkeypatch.setattr(tts, "KEY", "a"); monkeypatch.setattr(tts, "KEY_FALLBACK", "b")
+    monkeypatch.setattr(tts, "connect", connect); monkeypatch.setattr(tts, "KEY", "a"); monkeypatch.setattr(tts, "KEY_FALLBACK", "b"); monkeypatch.setattr(tts, "KEY_THIRD", third)
     monkeypatch.setattr(tts.limit, "allow", lambda *a: True)
     h = object.__new__(tts.handler); raw = json.dumps({"text": "hello", "language_code": "en-IN", **body}).encode(); out = []
     h.headers = {"content-length": str(len(raw))}; h.rfile = io.BytesIO(raw); h.wfile = io.BytesIO(); h._send = lambda c, o: out.append((c, o))
@@ -102,3 +102,11 @@ def test_an_empty_key_is_not_tried_again_at_once(monkeypatch):
     _, calls, _ = speak(monkeypatch, lambda k, m: 402 if k == "a" else Sound(b"ab"), stream=True)
     assert [c[0] for c in calls] == ["b"]
     assert ask(monkeypatch, ["hello there friend"])[1] == ["b"]
+
+
+def test_the_third_key_takes_over(monkeypatch):
+    (code, _), calls, sound = speak(monkeypatch, lambda k, m: Sound(b"ab") if k == "c" else 402, third="c", stream=True)
+    assert code == 200 and sound == b"ab" and [c[0] for c in calls] == ["a", "b", "c"]
+    voicekeys._bad.clear()
+    (code, obj), calls = ask(monkeypatch, [402, 402, "hello there friend"], third="c")
+    assert code == 200 and obj["text"] and calls == ["a", "b", "c"]

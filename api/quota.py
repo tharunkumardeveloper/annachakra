@@ -24,6 +24,7 @@ GEMINI_KEY    = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL  = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 SARVAM_KEY    = os.environ.get("SARVAM_API_KEY", "").strip()
 SARVAM_KEY_FB = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
+SARVAM_KEY_3  = os.environ.get("SARVAM_API_KEY_FALLBACK_2", "").strip()
 SARVAM_MODEL  = "bulbul:v4-flash"
 UA = "Mozilla/5.0 (compatible; AnnaChakra/1.0)"
 
@@ -148,7 +149,7 @@ def _sarvam_key(key, label):
 
 
 def check_sarvam():
-    keys = [(k, l) for k, l in ((SARVAM_KEY, "Primary"), (SARVAM_KEY_FB, "Fallback")) if k]
+    keys = [(k, l) for k, l in ((SARVAM_KEY, "Primary"), (SARVAM_KEY_FB, "Fallback"), (SARVAM_KEY_3, "Fallback 2")) if k]
     if not keys:
         return {"status": "missing", "error": "No SARVAM_API_KEY set"}
     results = [_sarvam_key(k, l) for k, l in keys]

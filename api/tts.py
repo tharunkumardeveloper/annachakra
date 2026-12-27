@@ -10,7 +10,7 @@ body: { "text", "language_code", "speaker", "speed", "stream" }
 Voices: Sarvam Bulbul v4 Flash has voices recorded for talking with people, one set per language. "roopa" is Anna,
 and she gets the best conversational woman's voice of each language. Any other name uses its own v4 voice in that
 language when there is one, and Bulbul v3 (every name, every language) when there is not.
-The second key takes over when the first fails (401, 402, 403, 429 or 5xx).
+The next key takes over when one fails (401, 402, 403, 429 or 5xx).
 """
 from http.server import BaseHTTPRequestHandler
 import sys, json, os, urllib.request, urllib.error
@@ -19,6 +19,7 @@ from _lib import limit, voicekeys   # noqa: E402
 
 KEY          = os.environ.get("SARVAM_API_KEY", "").strip()
 KEY_FALLBACK = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
+KEY_THIRD    = os.environ.get("SARVAM_API_KEY_FALLBACK_2", "").strip()
 URL          = "https://api.sarvam.ai/text-to-speech"
 V4, V3       = "bulbul:v4-flash", "bulbul:v3"
 RATE         = 22050
@@ -59,7 +60,7 @@ def connect(text, lang, model, speaker, speed, key, stream):
 def opened(text, lang, name, speed, stream):
     """The answer of the first key that works. A voice the service no longer knows is replaced by one it does."""
     model, speaker = voice_for(name, lang)
-    keys = voicekeys.order(KEY, KEY_FALLBACK)
+    keys = voicekeys.order(KEY, KEY_FALLBACK, KEY_THIRD)
     for i, key in enumerate(keys):
         try:
             try:
@@ -113,7 +114,7 @@ class handler(BaseHTTPRequestHandler):
         if not limit.allow(self, "tts", 40):
             return self._send(429, {"error": limit.MESSAGE})
         try:
-            if not KEY and not KEY_FALLBACK:
+            if not (KEY or KEY_FALLBACK or KEY_THIRD):
                 return self._send(503, {"error": "SARVAM_API_KEY not set", "disabled": True})
             d    = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
             text = str(d.get("text") or "").strip()

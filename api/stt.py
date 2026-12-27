@@ -13,6 +13,7 @@ from _lib import limit, voicekeys   # noqa: E402
 
 KEY          = os.environ.get("SARVAM_API_KEY", "").strip()
 KEY_FALLBACK = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
+KEY_THIRD    = os.environ.get("SARVAM_API_KEY_FALLBACK_2", "").strip()
 URL          = "https://api.sarvam.ai/speech-to-text"
 MODEL        = "saaras:v4"      # the newest ears; saarika is being retired (an old SARVAM_STT_MODEL setting is ignored on purpose)
 MAX_BYTES    = 1_500_000
@@ -62,7 +63,7 @@ class handler(BaseHTTPRequestHandler):
         if not limit.allow(self, "stt", 60):
             return self._send(429, {"error": limit.MESSAGE})
         try:
-            if not KEY and not KEY_FALLBACK:
+            if not (KEY or KEY_FALLBACK or KEY_THIRD):
                 return self._send(503, {"error": "Voice input is not configured.", "disabled": True})
             n = int(self.headers.get("content-length", 0))
             d = json.loads(self.rfile.read(n) or b"{}")
@@ -72,7 +73,7 @@ class handler(BaseHTTPRequestHandler):
             if len(audio) > MAX_BYTES:
                 return self._send(413, {"error": "That clip is too long — keep it under 30 seconds."})
             mime, lang = str(d.get("mime") or "audio/webm"), str(d.get("lang") or "unknown")
-            for key in voicekeys.order(KEY, KEY_FALLBACK):
+            for key in voicekeys.order(KEY, KEY_FALLBACK, KEY_THIRD):
                 try:
                     out = hear(audio, mime, lang, key, bool(d.get("auto")))
                     return self._send(200, {"text": str(out.get("transcript") or "").strip(),
