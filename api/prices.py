@@ -17,7 +17,7 @@ picks the farmer's district, the freshest day, the best mandi and distances.
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, urlencode
 import json, math, os, re, sys, time, urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _lib import limit, paddy   # noqa: E402
@@ -89,19 +89,50 @@ def _fetch(commodity, state=None, district=None):
     if hit and time.time() - hit[0] < 1800:
         return hit[1]
     req = urllib.request.Request(f"{URL}?{urlencode(q)}", headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=12) as r:
+    with urllib.request.urlopen(req, timeout=8) as r:
         recs = json.loads(r.read()).get("records", [])
     _cache[key] = (time.time(), recs)
     return recs
 
 
 _geo = {}
+GEO_BUDGET = 2.5      # seconds for ALL outside map lookups: prices without some distances beat no prices at all
 GEO = "https://geocoding-api.open-meteo.com/v1/search"
 
 
 # Districts renamed recently, which the free geocoder does not know yet (district HQ coordinates)
 RENAMED = {"bengaluru south|karnataka": (12.7209, 77.2799),    # was Ramanagara district (2025)
            "ramanagara|karnataka": (12.7209, 77.2799)}
+
+
+def _known():
+    """Coordinates we already ship with the forecasts, so most distances need no outside call."""
+    if not _known.table:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_model", "predict", "districts.json")
+        with open(path, encoding="utf-8") as f:
+            for d in json.load(f):
+                _known.table[f"{d['name']}|{d['state']}".lower()] = (d["lat"], d["lon"])
+    return _known.table
+
+
+_known.table = {}
+
+
+def _locate_all(places):
+    """{(name, state): point or None}. Known districts at once, the rest together within GEO_BUDGET."""
+    todo, out = [], {}
+    for p in places:
+        key = f"{p[0]}|{p[1]}".lower()
+        out[p] = _known().get(key) or RENAMED.get(key) or _geo.get(key)
+        if out[p] is None and key not in _geo:
+            todo.append(p)
+    if todo:
+        ex = ThreadPoolExecutor(max_workers=12)
+        jobs = {ex.submit(_locate, *p): p for p in todo[:24]}
+        for j in wait(jobs, timeout=GEO_BUDGET).done:
+            out[jobs[j]] = j.result()
+        ex.shutdown(wait=False, cancel_futures=True)      # a slow lookup is left behind, never waited for
+    return out
 
 
 def _locate(district, state):
@@ -115,7 +146,7 @@ def _locate(district, state):
         return pt
     try:
         q = urlencode({"name": district, "count": 10, "countryCode": "IN", "format": "json"})
-        with urllib.request.urlopen(urllib.request.Request(f"{GEO}?{q}", headers={"User-Agent": UA}), timeout=6) as r:
+        with urllib.request.urlopen(urllib.request.Request(f"{GEO}?{q}", headers={"User-Agent": UA}), timeout=2) as r:
             res = json.loads(r.read()).get("results") or []
         st = str(state).lower()
         # same state only: a namesake town in another state gives a wrong distance, which is worse than none
@@ -123,6 +154,7 @@ def _locate(district, state):
         pt = (hit["latitude"], hit["longitude"]) if hit else None
     except Exception as e:
         print(f"[prices] geocode {district}: {type(e).__name__}", file=sys.stderr)
+        return None                                       # a failed call is not an answer: ask again next time
     _geo[key] = pt
     return pt
 
@@ -219,12 +251,12 @@ def prices(item, state="", district="", lat=None, lon=None, fetch=None):
     clean = not is_paddy or (latest != datetime.min and paddy.believable(median, f"{latest:%Y-%m}"))
     # Distance from the farm to each mandi, so "best price" can mean best after transport
     if lat is not None and lon is not None:
-        pairs = list({(x["district"], x["state"]) for x in fresh})[:24]
-        with ThreadPoolExecutor(max_workers=6) as ex:
-            pts = dict(zip(pairs, ex.map(lambda p: _locate(*p), pairs)))
+        town = lambda x: (re.sub(r"\s*\(.*?\)|\s*APMC\b.*", "", x["market"], flags=re.I).strip(), x["state"])
+        # renamed districts ("Bengaluru South") are unknown to the geocoder: try the market's own town
+        known = _known()
+        pts = _locate_all(list(dict.fromkeys(p for x in fresh for p in ([(x["district"], x["state"])] if f"{x['district']}|{x['state']}".lower() in known else [(x["district"], x["state"]), town(x)]))))
         for x in fresh:
-            # renamed districts ("Bengaluru South") are unknown to the geocoder: try the market's own town
-            pt = pts.get((x["district"], x["state"])) or _locate(re.sub(r"\s*\(.*?\)|\s*APMC\b.*", "", x["market"], flags=re.I).strip(), x["state"])
+            pt = pts.get((x["district"], x["state"])) or pts.get(town(x))
             x["km"] = _km((lat, lon), pt) if pt else None
     # "Best price" only among mandis a farmer can actually take a load to: the same district, or within
     # BEST_KM by road-ish straight line. A higher price 500 km away is not a real option.

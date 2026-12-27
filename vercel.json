@@ -29,7 +29,8 @@
       "maxDuration": 15
     },
     "api/prices.py": {
-      "maxDuration": 15
+      "maxDuration": 30,
+      "includeFiles": "api/_model/predict/districts.json"
     },
     "api/push.py": {
       "maxDuration": 60
