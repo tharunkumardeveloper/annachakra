@@ -18,3 +18,7 @@
 - **Costs**: states the survey does not visit get the all-India figure, and the app says so. The survey reports crops, not farms.
 - **Coverage**: 655 districts with coordinates, 4,082 district and crop series. New districts have short records and get "less sure" or no forecast.
 - ICRISAT's district database (named in the brief) ends in 2017, so the newer government series is used instead.
+
+## Proof of the ODC-BY licence
+Checked on 27 December 2026. The India Data Portal names "Open Data Commons Attribution License" as the licence of all four datasets above: on each dataset page beside "License" (for yields: https://ckandev.indiadataportal.com/dataset/area-production-yield-apy) and in the portal's own record, field `license_title` (https://ckandev.indiadataportal.com/api/3/action/package_show?id=area-production-yield-apy).
+This is the portal's statement. The ministries' own terms were not checked separately.

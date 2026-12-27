@@ -78,6 +78,9 @@ def crop_of(b):
 
 
 # ── Pieces of a forecast ─────────────────────────────────────────────────────
+MIN_COVERAGE = 75      # percent
+
+
 def yield_quantiles(dist_id, crop, season, year):
     """-> (19 quantiles in quintals per acre, details) or (None, reason)."""
     Y, key = data("yields"), f"{crop}|{season}"
@@ -89,7 +92,8 @@ def yield_quantiles(dist_id, crop, season, year):
     hist = list(zip(s["y"], s["q"]))
     likely, sig = core.BASELINES[m["baseline"]](hist, year), core.spread(hist)
     qs = [max(0.0, likely * (1 + z * sig)) for z in m["z"]]
-    sure = "low" if sig > 0.30 or len(hist) < 10 or s["y"][-1] < Y["data_to"] - 3 else "high" if sig < 0.14 and len(hist) >= 12 else "medium"
+    # a crop season whose range held too few real harvests in the 2019-2024 test is never called sure
+    sure = "low" if m["coverage"] < MIN_COVERAGE or sig > 0.30 or len(hist) < 10 or s["y"][-1] < Y["data_to"] - 3 else "high" if sig < 0.14 and len(hist) >= 12 else "medium"
     return qs, {"spread": sig, "years": len(hist), "last_year": s["y"][-1], "ha": s["ha"], "sure": sure, "method": m["method"], "baseline": m["baseline"], "mae": m["mae"]}
 
 

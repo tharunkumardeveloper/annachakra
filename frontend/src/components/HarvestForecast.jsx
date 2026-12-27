@@ -100,7 +100,7 @@ export default function HarvestForecast({ farm, place, hv }) {
         <div className="hf-sick">
           <div className="hf-line"><Bug size={16} /><span><b>{issue.name && issue.lang === lang ? issue.name : issue.text}</b> · {t(`sev_${issue.severity}`)} · {dayText(issue.at, lang)}</span></div>
           {s ? <>
-            <p>{t('hf_loss', { a: num(s.loss_low), b: num(s.loss_high) })}</p>
+            <p>{s.field ? t('hf_loss_f', { f: num(s.field), a: num(s.loss_low), b: num(s.loss_high), y: s.year }) : t('hf_loss_v', { a: num(s.loss_low), b: num(s.loss_high) })}</p>
             <small className="hf-bar-l">{t('hf_healthy')}</small>
             <RangeBar low={h.low} likely={h.likely} high={h.high} min={min} max={max} fmt={num} label={t('hf_healthy')} />
             <small className="hf-bar-l">{t('hf_untreated')}</small>

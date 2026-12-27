@@ -177,6 +177,22 @@ def test_loss_table_is_cited():
         assert e["url"].startswith("https://") and e["quote"] and 0 < e["low"] < e["high"] < 100
         assert str(e["low"]).rstrip("0").rstrip(".") in e["quote"] and str(e["high"]) in e["quote"]
     assert loss.lookup("wheat", "rust", "Brown rust") is None                   # the source is about yellow rust only
+    rice, wheat = loss.lookup("rice", "blast"), loss.lookup("wheat", "rust", "Yellow rust")
+    assert rice["field"] == 7.7 and "7.7" in rice["field_quote"] and rice["year"] == 1988 and wheat["on"] in wheat["quote"] and "Chen 2005" in wheat["source"]
+
+
+@pytest.mark.parametrize("crop,key,text", [("maize", "northern_leaf_blight", "Northern leaf blight"), ("gram", "wilt", "Fusarium wilt"),
+                                           ("groundnut", "leaf_spot", "Late leaf spot"), ("groundnut", "rust", "Rust")])
+def test_no_number_without_approval(crop, key, text):
+    assert loss.lookup(crop, key, text) is None
+
+
+def test_weak_seasons_are_marked_not_sure():
+    Y = P.data("yields")
+    weak = {k for k, m in Y["crops"].items() if m["coverage"] < 75}
+    assert weak == {"maize|zaid"}                                                # it was tested, kept, and is labelled
+    ids = [i for i, s in Y["series"].items() if "maize|zaid" in s]
+    assert ids and all(P.yield_quantiles(i, "maize", "zaid", 2026)[1]["sure"] == "low" for i in ids)
 
 
 # ── Bad input is a 400, never a 500 ──

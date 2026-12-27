@@ -1,7 +1,7 @@
 # Status, 27 December 2026
 
 ## Where it is
-Local commits only, on `main`. Not pushed, no preview, not live. The newest commit on GitHub is cd6f819 (13 December).
+On the branch `revamp-crop-prediction` only. `main` on GitHub and the live site are unchanged (cd6f819, 13 December). To be tested on a Vercel preview before any merge.
 
 ## Built
 - `/plan`: crops ranked by what is left in a poor year, own costs, Grow this, saved example that works offline
@@ -51,22 +51,20 @@ Without maize: 12 seasons, 15,368 tests, 17.7% average error, 85.7% inside the r
 ## Data
 2019-2024 yields: DES and UPAg, Ministry of Agriculture, through the [India Data Portal](https://ckandev.indiadataportal.com/dataset/area-production-yield-apy), licence ODC-BY. See `DATA.md`.
 
-## Approved figures
-**None yet.** The owner has not approved any disease-loss figure. Waiting for a decision:
-
-| Disease | Loss shown | Source |
+## Disease-loss figures: decisions of 27 December 2026
+| Disease | What the app shows | Source |
 |---|---|---|
-| rice: blast | 4.5-43% | [Nagarajan (ICAR), Tropical Agriculture Research Series 22](https://www.jircas.go.jp/sites/default/files/publication/tars/tars22-_21-30.pdf) |
-| wheat: rust (yellow/stripe only) | 10-70% | [Khan et al. (ICAR-IIWBR), Journal of Cereal Research 13(1)](https://epubs.icar.org.in/index.php/JWR/article/download/110307/44471/297757) |
-| maize: northern_leaf_blight | 16-98% | [Bevanur et al. (UAS Bangalore), Mysore Journal of Agricultural Sciences 60(2), 2026](https://www.uasbangalore.edu.in/wp-content/uploads/2026/06/3.-Akash-Bevanur.pdf) |
-| groundnut: leaf_spot, rust | 30-42% | [Motagi et al. (ICRISAT), 2015](https://oar.icrisat.org/9234) |
-| gram: wilt | 10-30% | [Frontiers in Genetics, 2022](https://www.frontiersin.org/articles/10.3389/fgene.2022.924287) |
+| Rice blast | about 7.7% in farmers' fields, 4.5-43% in trials, with the year 1988 | [Nagarajan (ICAR), 1988](https://www.jircas.go.jp/sites/default/files/publication/tars/tars22-_21-30.pdf) |
+| Wheat yellow rust | 10-70% on susceptible varieties | [Chen 2005, quoted by the ICAR journal](https://epubs.icar.org.in/index.php/JWR/article/download/110307/44471/297757) |
+| Gram wilt | "This disease can lower your harvest", no number | 10-30% is a yearly average, not one field |
+| Groundnut leaf spot, rust | no number until approved | [ICRISAT](https://oar.icrisat.org/9234): 30-42% is for both diseases together, on susceptible types |
+| Maize leaf blight | no number | dropped: the paper gives no conditions |
 
-Suggested: drop the maize leaf blight row (too wide). Whether the whole maize crop also goes is undecided.
-The groundnut figure is for leaf spot and rust together. Maize and gram figures are quoted second-hand by their papers.
+Maize stays as a crop. Crop seasons below 75% in the table above are marked "Not sure" in the app: today only summer maize (67%). Nothing was retuned.
+The "if untreated" bar for rice blast uses the trial range (4.5-43%).
 
 ## Tests run
-49 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
+54 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
 Old prices: a live price over 7 days old is refused; one from an earlier day shows its own date, never "Today". Without a live price, plans use a February to May 2026 record with its month.
 Not re-tested: the public passport page, switching language inside the app, anything on Vercel.
 
@@ -77,4 +75,4 @@ Not re-tested: the public passport page, switching language inside the app, anyt
 - The two AIs do not always agree on the same photo, so the disease range may not appear every time
 
 ## Left
-1. Maize decision, 2. loss table approval, 3. branch `revamp-crop-prediction` and Vercel preview, 4. tests on the preview, 5. native-speaker check, 6. merge and go live (only when the owner says so)
+1. Tests on the preview, 2. owner's phone run, 3. groundnut decision, 4. native-speaker check, 5. merge and go live (only when the owner says so)
