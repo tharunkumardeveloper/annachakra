@@ -438,7 +438,7 @@ function App() {
     setChatLoading(true)
     try {
       const a = store.anaData || {}
-      const prices = store.clsData?.mode !== 'food' ? await priceFacts(store.clsData?.item || store.clsData?.crop || '', placeName) : ''
+      const prices = store.clsData?.mode !== 'food' ? await Promise.race([priceFacts(store.clsData?.item || store.clsData?.crop || '', placeName), new Promise(r => setTimeout(r, 2500, ''))]) : ''
       const context = [prices, a.summary, ...(Array.isArray(a.steps) ? a.steps : []), a.chemical?.name, a.route_reason].filter(Boolean).join(' ')
       const r = await apiChat(store.clsData.mode, store.clsData, lang,
         [...base, userMsg].filter(m => !m.failed).map(({ role, content }) => ({ role, content })), context, placeName)

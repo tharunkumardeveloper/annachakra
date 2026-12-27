@@ -24,7 +24,8 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     mr.onstop = () => r.done?.(new Blob(r.chunks, { type: mr.mimeType || 'audio/webm' }))
     mr.start(); return r
   }
-  const drop = () => { S.current.recs.forEach(r => { r.done = null; if (r.mr.state === 'recording') r.mr.stop() }); S.current.recs = [] }
+  const end = (r) => { r.done = null; try { if (r.mr.state !== 'inactive') r.mr.stop() } catch { /* already gone */ } }
+  const drop = () => { S.current.recs.forEach(end); S.current.recs = [] }
 
   const hold = useCallback(() => {
     const s = S.current
@@ -41,7 +42,12 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     if (s.mode !== 'listen' || !r) return
     const my = ++s.seq, { cut, auto } = s
     s.mode = ''; s.recs = []; setState('busy'); meter?.current?.style.setProperty('--lv', 0)
-    const blob = await new Promise(res => { r.done = res; r.mr.stop() })
+    // A call or an unplugged headset ends the recorder by itself, and then it never reports back: use what we have
+    const blob = await new Promise(res => {
+      const have = () => res(new Blob(r.chunks, { type: r.mr.mimeType || 'audio/webm' }))
+      r.done = res; setTimeout(have, 1500)
+      try { if (r.mr.state === 'inactive') have(); else r.mr.stop() } catch { have() }
+    })
     if (IOS && s.stream) { s.stream.getTracks().forEach(t => t.stop()); s.stream = null }      // an open microphone makes iPhones play quietly
     const out = blob.size < 800 ? { text: '' } : await apiStt(await blobToB64(blob), blob.type, cb.current.lang).catch(() => null)
     if (my !== s.seq) return
@@ -55,9 +61,9 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     if (!s.an || !s.mode) return
     if (s.mode === 'guard' && now - s.recs[s.recs.length - 1].at > 1200) {      // two overlapping recordings: the first word is never lost
       s.recs.push(record())
-      if (s.recs.length > 2) { const [old] = s.recs.splice(0, 1); old.done = null; old.mr.stop() }
+      if (s.recs.length > 2) { end(s.recs.shift()) }
     }
-    if (s.ctx.state !== 'running') { if (s.mode === 'listen' && s.auto && now - s.t0 > 1500) hold(); return }   // cannot hear silence: a tap still ends the turn
+    if (s.ctx.state !== 'running') { if (s.mode === 'listen' && s.auto && now - s.t0 > 1500) hold(); else if (s.mode === 'listen' && now - s.t0 > 12000) finish(); return }   // cannot hear silence: a tap still ends the turn
     s.an.getFloatTimeDomainData(s.buf)
     let sum = 0; for (const v of s.buf) sum += v * v
     const rms = Math.sqrt(sum / s.buf.length)
@@ -69,7 +75,7 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
       s.cuts = [...s.cuts.slice(-9), voiced]
       if (s.cuts.filter(Boolean).length < 5) return
       const [first, ...rest] = s.recs                                          // 0.3 s of voice within 0.6 s over Anna's: it is their turn ("okay, bye" has gaps)
-      rest.forEach(r => { r.done = null; r.mr.stop() }); s.recs = [first]
+      rest.forEach(end); s.recs = [first]
       Object.assign(s, { mode: 'listen', heard: true, talked: 360, last: now, t0: now, cut: true, auto: true }); setState('rec'); cb.current.onCut?.()
       return
     }
@@ -87,7 +93,8 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
 
   const open = async (auto) => {
     const s = S.current, my = s.seq
-    if (s.stream) return true
+    if (s.stream?.getTracks().some(t => t.readyState === 'live')) return true
+    clearInterval(s.tick); s.stream = null                                   // the last microphone was taken away: open a new one
     let ctx = null
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume?.() } catch {}      // opened inside the tap, or iPhones keep it asleep
     let stream
@@ -97,7 +104,8 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     s.ctx?.close?.().catch(() => {})
     Object.assign(s, { stream, ctx, floor: 0.01 })
     if (ctx) { s.an = ctx.createAnalyser(); s.an.fftSize = 2048; s.buf = new Float32Array(2048); ctx.createMediaStreamSource(stream).connect(s.an) }
-    clearInterval(s.tick); s.tick = setInterval(tick, 60)
+    clearInterval(s.tick); s.tick = setInterval(() => { try { tick() } catch (e) { console.error(e); hold() } }, 60)
+    stream.getTracks().forEach(t => { t.onended = () => { if (S.current.stream !== stream) return; if (S.current.mode === 'listen') finish(); else hold() } })
     return true
   }
 
@@ -107,7 +115,7 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     const my = ++s.seq
     s.mode = ''; drop()
     if (!(await open(auto)) || my !== s.seq) return
-    s.recs = [record()]
+    try { s.recs = [record()] } catch { hold(); return cb.current.onError('mic_blocked') }
     Object.assign(s, { mode: 'listen', heard: false, talked: 0, run: 0, last: 0, t0: Date.now(), cut: false, auto }); setState('rec')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -116,7 +124,8 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     if (IOS || s.mode) return
     const my = ++s.seq
     if (!(await open(true)) || my !== s.seq || !s.an) return
-    s.recs = [record()]; Object.assign(s, { mode: 'guard', run: 0, cuts: [] })
+    try { s.recs = [record()] } catch { return hold() }
+    Object.assign(s, { mode: 'guard', run: 0, cuts: [] })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { recording: state === 'rec', busy: state === 'busy', supported, listen, guard, finish, hold, canCut: !IOS }

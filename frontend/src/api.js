@@ -1,5 +1,11 @@
-// ms: give up after this long and answer { busy: true }, so the phone never waits on a hung request
-export const post = async (url, body, retry = 1, ms = 0) => {
+// Every request has a time limit: on a weak signal one can stay open for ever, and the screen would wait with it
+const timed = async (url, ms, read = r => r) => {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms)
+  try { return await read(await fetch(url, { signal: ctl.signal })) } finally { clearTimeout(timer) }
+}
+
+// ms: give up after this long and answer { busy: true }
+export const post = async (url, body, retry = 1, ms = 32000) => {
   const ctl = ms ? new AbortController() : null
   const timer = ctl && setTimeout(() => ctl.abort(), ms)
   let res
@@ -12,14 +18,16 @@ export const post = async (url, body, retry = 1, ms = 0) => {
     })
   } catch (e) {
     if (e?.name === 'AbortError') return { error: 'timeout', busy: true }
+    clearTimeout(timer)
     throw e                                   // no network at all: the caller keeps the photo for later
-  } finally { if (timer) clearTimeout(timer) }
-  try { return await res.json() }
-  catch {
+  }
+  try { return await res.json() }             // the limit covers the answer's body too
+  catch (e) {
+    if (e?.name === 'AbortError') return { error: 'timeout', busy: true }
     // A crashed or timed-out serverless function answers with an HTML page, not JSON
     if (retry > 0 && res.status >= 500) { await new Promise(r => setTimeout(r, 600)); return post(url, body, retry - 1, ms) }
     return { error: `HTTP ${res.status}`, busy: true }
-  }
+  } finally { clearTimeout(timer) }
 }
 
 // mode: 'crop' | 'produce' | 'food'
@@ -71,20 +79,17 @@ export const analyze = (mode, scanResult, lang, place = '') =>
 
 // context = what the app already told the user (so answers stay consistent)
 export const chat = (mode, scanResult, lang, messages, context = '', place = '') =>
-  post('/api/chat', { type: 'chat', mode, scan: slim(scanResult), lang, messages, context, place, farm: farmCtx() })
+  post('/api/chat', { type: 'chat', mode, scan: slim(scanResult), lang, messages, context, place, farm: farmCtx() }, 0, 20000)
 
 export const weather = async (lat, lon) => {
-  const r = await fetch(`/api/weather?lat=${lat}&lon=${lon}`)
-  const j = await r.json().catch(() => ({}))
+  const [r, j] = await timed(`/api/weather?lat=${lat}&lon=${lon}`, 10000, async x => [x, await x.json().catch(() => ({}))])
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`)
   return j
 }
 
 // Rough location from the network (Vercel edge headers): no prompt, city level
 export const whereAmI = async () => {
-  const r = await fetch('/api/weather?where=1')
-  if (!r.ok) throw new Error('no network location')
-  return r.json()
+  return timed('/api/weather?where=1', 5000, r => { if (!r.ok) throw new Error('no network location'); return r.json() })
 }
 
 // Farm Passport — signed, database-free trace record
@@ -94,7 +99,7 @@ export const getPrices = (item, state = '', district = '', lat = null, lon = nul
   if (lat != null && lon != null) { p.lat = lat.toFixed(2); p.lon = lon.toFixed(2) }   // ~1 km is plenty for mandi distances
   const q = new URLSearchParams(p).toString()
   if (!priceCache.has(q)) {
-    priceCache.set(q, fetch(`/api/prices?${q}`).then(r => { if (!r.ok) throw new Error('prices'); return r.json() })
+    priceCache.set(q, timed(`/api/prices?${q}`, 15000, r => { if (!r.ok) throw new Error('prices'); return r.json() })
       .then(d => d?.relay ? relayPrices(p, d.relay) : d)
       .catch(e => { priceCache.delete(q); throw e }))
   }
@@ -153,11 +158,11 @@ export const quota = async (fresh = false) => {
 
 // speed is a multiplier on the server's per-language pace (0.8 / 1.0 / 1.2)
 export const tts = (text, languageCode, speaker, speed = 1) =>
-  post('/api/tts', { text, language_code: languageCode, speaker, full: true, speed })
+  post('/api/tts', { text, language_code: languageCode, speaker, full: true, speed }, 0, 12000)
 
 // Ask by voice: a short recorded clip -> text in the user's language (Sarvam speech-to-text)
 // auto: the farmer may have changed language; the answer says which one was heard
-export const stt = (audio, mime, lang) => post('/api/stt', { audio, mime, lang, auto: true })
+export const stt = (audio, mime, lang) => post('/api/stt', { audio, mime, lang, auto: true }, 0, 12000)
 
 // When the two AIs disagree: yes/no questions the farmer answers by looking at the plant
 export const tellApart = (scanResult, options, lang) =>

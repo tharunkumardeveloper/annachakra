@@ -133,11 +133,16 @@ const setState = (s) => { state = s; listeners.forEach(fn => fn(state)) }
 function playUntilEnd(url) {
   return new Promise(resolve => {
     const a = el()
-    const done = () => { a.onended = a.onerror = null; wake = null; resolve() }
+    const done = () => { clearInterval(watch); a.onended = a.onerror = null; wake = null; resolve() }
     wake = done
     a.onended = done
     a.onerror = done
     a.src = url
+    // A phone call or a lost headset can stop the sound without telling us: 5 s without progress ends this piece
+    let at = -1, still = 0
+    const watch = setInterval(() => {
+      if (paused || a.currentTime !== at) { at = a.currentTime; still = 0 } else if (++still >= 5) done()
+    }, 1000)
     a.play().catch(() => { if (!paused) done() })
   })
 }

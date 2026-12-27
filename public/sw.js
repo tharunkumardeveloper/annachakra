@@ -1,6 +1,7 @@
 // AnnaChakra service worker — makes the app installable and lets the shell open offline.
 // Network-first for pages (always fresh), cache-first for hashed /assets/ files. API calls are never cached.
-const CACHE = 'annachakra-v7'
+const CACHE = 'annachakra-v8'
+const isPage = (res) => (res.headers.get('content-type') || '').includes('text/html')
 
 // The sample photos and their saved results are stored at install, so "Try a sample" works with no network
 self.addEventListener('install', (e) => {
@@ -30,16 +31,21 @@ self.addEventListener('fetch', (e) => {
 
   if (url.pathname.startsWith('/assets/')) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (isPage(res)) return Response.error()          // a file of an older version answered with the home page: never keep that as the file
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)) }
       return res
     })))
     return
   }
 
-  e.respondWith(fetch(req).then(res => {
+  // On a very weak signal the saved page opens after 5 seconds instead of a white screen; the new one is kept for next time
+  const net = fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req.mode === 'navigate' ? '/' : req, copy)) }
     return res
-  }).catch(async () => (await caches.match(req.mode === 'navigate' ? '/' : req)) || Response.error()))
+  })
+  const saved = () => caches.match(req.mode === 'navigate' ? '/' : req)
+  const slow = new Promise(r => setTimeout(async () => { const s = req.mode === 'navigate' && await saved(); if (s) r(s) }, 5000))
+  e.respondWith(Promise.race([net, slow]).catch(async () => (await saved()) || Response.error()))
 })
 
 // Tapping a notification (welcome or crop alert) opens the app, or focuses it if already open.

@@ -35,6 +35,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
   const [busy, setBusy] = useState(false)
   const note = useRef(''), sky = useRef(null), histRef = useRef([])
   histRef.current = hist
+  const noPlace = useRef(0)
   const slots = useRef({}), asking = useRef(null), taps = useRef({}), near = useRef(null)
 
   // A list is an answer in parts (place, answer, details…): shown line by line, spoken as one
@@ -58,6 +59,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
   // Where the farm is, without asking: GPS when it is allowed, otherwise the network's city. The nearest districts on our list.
   const here = async () => {
     if (near.current) return near.current
+    if (Date.now() - noPlace.current < 20000) return null                // it just failed: ask, do not make them wait twice
     let p = place
     if (!p || p.approx) {
       const gps = await Promise.race([locate().catch(() => null), new Promise(r => setTimeout(r, 6000, null))])
@@ -65,7 +67,8 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
     }
     p ||= await whereAmI().catch(() => null)
     if (p?.lat == null) return null
-    const r = await predict({ action: 'districts', lat: p.lat, lon: p.lon })
+    const r = await predict({ action: 'districts', lat: p.lat, lon: p.lon }, 7000)
+    if (!r.available) noPlace.current = Date.now()
     return (near.current = r.available && r.districts.length ? r.districts.map(d => ({ id: d.id, name: d.name, state: d.state })) : null)
   }
 
@@ -175,7 +178,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
     setBusy(true); note.current = ''
     try {
       const heard = tapped || await predict({ action: 'understand', text, asking: asking.current, about: slots.current.intent, lang: opts?.lang || L.current.lang,
-        history: talk, facts: await facts(), month_now: new Date().getMonth() + 1 })
+        history: talk, facts: await facts(), month_now: new Date().getMonth() + 1 }, 12000)
       if (heard.available === false) return reply(t(heard.reason === 'offline' ? 'pl_e_offline' : 'pl_e_busy'), { failed: true, retry: text, next: [] })
       if (heard.lang) await follow(heard.lang)
       if (heard.other_place) { delete slots.current.district; delete slots.current.auto; return await question('district') }

@@ -67,7 +67,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   }
   const voice = useVoice({
     lang, meter: mic,
-    onError: (k) => { setByVoice(false); setErr(k) },
+    onError: (k) => { setByVoice(false); setErr(k); player.resume() },             // never leave her words held
     onCut: () => { clearTimeout(bye.current); player.pause() },                   // hold her words until we know somebody really spoke
     onHeard: ({ text, lang: heard, cut, auto }) => {
       const l = live.current
@@ -76,6 +76,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
         player.resume(); if (echoes.current < 3) l.voice.guard()
         return
       }
+      if (text && l.loading) return player.resume()                         // she is still busy with the last question
       if (text) { misses.current = 0; return l.send(text, { lang: heard }) }
       if (auto && misses.current++ < 1) return l.voice.listen(true)
       setErr('cant_hear'); l.voice.hold()
@@ -123,7 +124,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   // Full screen: the phone's Back button closes the talk, not the app
   const show = () => { if (narrow && !open) { history_push(); setOpen(true) } }
   const hide = useCallback(() => { clearTimeout(bye.current); setByVoice(false); setHeld(false); live.current.voice.hold(); player.stop(); setOpen(false); setTyping(false); setErr('') }, [])
-  const close = () => { if (window.history.state?.talk) window.history.back(); else hide() }
+  const close = () => { hide(); if (window.history.state?.talk) window.history.back() }      // End works at once, whatever the browser does
   const finishTalk = () => { if (narrow) close(); else { quiet(); player.stop() } }
   useEffect(() => {
     if (!open) return

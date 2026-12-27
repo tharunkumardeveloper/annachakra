@@ -30,10 +30,10 @@ export const planFacts = (crop, c, res) => ({ crop, district: res.district.name,
 export const say = (text, lang) => player.speak(text, { lang, voice: LS.get('voice', VOICE), speed: (TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || {}).pace ?? 1 })
 
 // Always answers with an object: { available:false, reason } instead of throwing, so every screen has a next step
-export async function predict(body) {
+export async function predict(body, ms = 15000) {
   if (!navigator.onLine) return { available: false, reason: 'offline' }
   try {
-    const r = await post('/api/predict', body, 1, 15000)
+    const r = await post('/api/predict', body, 1, ms)
     return r?.error ? { available: false, reason: 'busy', detail: r.error } : r
   } catch { return { available: false, reason: navigator.onLine ? 'busy' : 'offline' } }
 }
