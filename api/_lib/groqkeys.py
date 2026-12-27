@@ -11,13 +11,15 @@ How a key is chosen (per warm serverless instance):
   • a key that is nearly out (fewer tokens left than a call needs, or no requests left) moves to the
     back until its reset time passes;
   • a key that gets HTTP 429 is rested for as long as Groq asks; 401/403 (bad or revoked) for an hour;
-  • keys we know nothing about yet count as full, so each one is tried and learned about.
+  • keys we know nothing about yet count as full, and are tried in random order, so the use is spread
+    evenly instead of draining the first key first;
+  • Groq counts every limit per model, so credit and rests are kept per key AND model.
 Only if every key fails does the caller fall back to Gemini.
 """
-import os, re, time
+import os, random, re, time
 
-_rest = {}          # key -> unix time it may be used again
-_credit = {}        # key -> {"req": int|None, "tok": int|None, "req_at": t, "tok_at": t}
+_rest = {}          # (key, model) -> unix time it may be used again; model None = the whole key
+_credit = {}        # (key, model) -> {"req": int|None, "tok": int|None, "req_at": t, "tok_at": t}
 
 NEED_TOKENS = 2500  # a scan or chat call uses roughly this many tokens
 
@@ -55,7 +57,7 @@ def _int(v):
         return None
 
 
-def note(key, headers):
+def note(key, headers, model=None):
     """Remember how much credit a key has left, from the x-ratelimit-* headers of any Groq reply."""
     if not key or headers is None:
         return
@@ -65,15 +67,15 @@ def note(key, headers):
         req, tok = _int(get("x-ratelimit-remaining-requests")), _int(get("x-ratelimit-remaining-tokens"))
         if req is None and tok is None:
             return
-        _credit[key] = {"req": req, "tok": tok,
+        _credit[key, model] = {"req": req, "tok": tok,
                         "req_at": now + _secs(get("x-ratelimit-reset-requests")),
                         "tok_at": now + _secs(get("x-ratelimit-reset-tokens"))}
     except Exception:
         pass
 
 
-def _has_credit(key, now):
-    c = _credit.get(key)
+def _has_credit(key, now, model=None):
+    c = _credit.get((key, model))
     if not c:
         return True                                     # unknown: try it
     if c["req"] is not None and c["req"] < 1 and c["req_at"] > now:
@@ -83,37 +85,38 @@ def _has_credit(key, now):
     return True
 
 
-def _left(key, now):
+def _left(key, now, model=None):
     """Requests left today (bigger is better); unknown or already reset counts as full."""
-    c = _credit.get(key)
+    c = _credit.get((key, model))
     if not c or c["req"] is None or c["req_at"] <= now:
         return float("inf")
     return c["req"]
 
 
-def usable():
+def usable(model=None):
     """Keys in the order to try them: keys with credit first (most requests left first), then
     nearly-empty ones, then, only if nothing else is left, the first rested key as a last try."""
     now = time.time()
     ks = keys()
     if not ks:
         return []
-    fresh = [k for k in ks if _rest.get(k, 0) <= now]
+    until = lambda k: max(_rest.get((k, model), 0), _rest.get((k, None), 0))
+    fresh = [k for k in ks if until(k) <= now]
     if not fresh:
-        return ks[:1]
-    order = {k: i for i, k in enumerate(ks)}
-    good = sorted((k for k in fresh if _has_credit(k, now)), key=lambda k: (-_left(k, now), order[k]))
-    low = [k for k in fresh if not _has_credit(k, now)]
+        return [min(ks, key=until)]                     # the one that is free again soonest
+    order = {k: random.random() for k in ks}
+    good = sorted((k for k in fresh if _has_credit(k, now, model)), key=lambda k: (-_left(k, now, model), order[k]))
+    low = [k for k in fresh if not _has_credit(k, now, model)]
     return good + low
 
 
-def rest(key, err):
+def rest(key, err, model=None):
     """Remember a rate-limited or rejected key. err: urllib HTTPError."""
     code = getattr(err, "code", 0)
     wait = 0
     try:
         h = err.headers if getattr(err, "headers", None) else None
-        note(key, h)
+        note(key, h, model)
         ra = h.get("retry-after") if h else None
         wait = _secs(ra) if ra else 0
     except Exception:
@@ -130,7 +133,7 @@ def rest(key, err):
     if code >= 500 and not wait:
         wait = 20                       # Groq hiccup on this key: skip it briefly
     if wait:
-        _rest[key] = time.time() + min(wait, 6 * 3600)
+        _rest[key, None if code in (401, 403) else model] = time.time() + min(wait, 6 * 3600)
 
 
 def label(key):

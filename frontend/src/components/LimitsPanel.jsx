@@ -32,7 +32,11 @@ export default function LimitsPanel({ usage }) {
       if (last) setData(d => d || last); else setErr(t('lim_offline')) }
     finally { setBusy(false) }
   }, [t])
-  useEffect(() => { load(false) }, [load])
+  // A count taken in the last hour is good enough: asking again costs some of the day's photo checks
+  useEffect(() => {
+    let last = null; try { last = JSON.parse(localStorage.getItem('quotaLast') || 'null') } catch {}
+    if (last?.groq?.models?.[0]?.requests?.remaining != null && Date.now() / 1000 - (last.checked_at || 0) < 3600) setData(last); else load(false)
+  }, [load])
   const g = data?.groq, gm = g?.models?.[0]
   const keys = g?.keys || []
   const tod = usage?.today || {}
@@ -44,7 +48,7 @@ export default function LimitsPanel({ usage }) {
       </div>
       <Svc logo="/brand/groq.png" name="Groq" role={t('lim_r_groq')} status={g?.status || 'unknown'} link="https://console.groq.com"
         right={<span className="lim-keys">{keys.map(k => <i key={k.label} style={{ background: COLOR[k.status] || COLOR.unknown }} title={`${k.label}: ${t(`lim_${k.status}`)}`} />)}
-          {gm && <em>{t('lim_req_left', { n: n(gm.requests.remaining) })}</em>}</span>} />
+          {gm?.requests?.remaining != null && <em>{t('lim_req_left', { n: n(gm.requests.remaining) })}</em>}</span>} />
       <Svc logo="/brand/gemini.png" name="Gemini" role={t('lim_r_gemini')} status={data?.gemini?.status || 'unknown'} link={data?.gemini?.usage_url || 'https://aistudio.google.com/usage'}
         right={<em>{data?.gemini?.model?.replace('gemini-', '') || ''}</em>} />
       <Svc logo="/brand/sarvam.png" name="Sarvam AI" role={t('lim_r_sarvam')} status={data?.sarvam?.status || 'unknown'} link={data?.sarvam?.usage_url || 'https://dashboard.sarvam.ai'}

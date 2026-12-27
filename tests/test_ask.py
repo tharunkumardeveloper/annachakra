@@ -180,7 +180,7 @@ def test_plain_sentences_refused_by_groq_are_still_used_in_a_chat(monkeypatch):
     monkeypatch.setattr(chat, "_post", post)
     monkeypatch.setattr(chat, "GEMINI_KEY", "")
     monkeypatch.setattr(chat.groqkeys, "keys", lambda: ["k"])
-    monkeypatch.setattr(chat.groqkeys, "usable", lambda: ["k"])
+    monkeypatch.setattr(chat.groqkeys, "usable", lambda m=None: ["k"])
     r = chat.do_chat("crop", {"crop": "Tomato", "issue": "Early blight"}, "en-IN", [{"role": "user", "content": "What do I do?"}])
     assert r["text"] == "Pick off the sick leaves today." and len(sent) == 1
     assert sent[0]["messages"][-1]["content"].endswith(chat.JSON_ONLY)
@@ -197,6 +197,33 @@ def test_elsewhere_a_refused_answer_is_asked_again(monkeypatch):
         return x
     monkeypatch.setattr(chat, "_post", post)
     monkeypatch.setattr(chat.groqkeys, "keys", lambda: ["k"])
-    monkeypatch.setattr(chat.groqkeys, "usable", lambda: ["k"])
+    monkeypatch.setattr(chat.groqkeys, "usable", lambda m=None: ["k"])
     assert P.understand({"text": "What should I sow?"})["intent"] == "sow"
     assert room[1] > room[0]      # a cut-off answer gets more room the second time
+
+
+def test_talking_leaves_the_photo_model_alone(monkeypatch):
+    used = []
+    monkeypatch.setattr(chat, "_post", lambda u, b, *a, **k: used.append(b["model"]) or {"choices": [{"message": {"content": '{"answer": "Yes."}'}}]})
+    monkeypatch.setattr(chat.groqkeys, "keys", lambda: ["k"])
+    monkeypatch.setattr(chat.groqkeys, "usable", lambda m=None: ["k"])
+    chat.do_chat("crop", {"crop": "Tomato"}, "en-IN", [{"role": "user", "content": "Hi"}])
+    assert used == [chat.GROQ_TEXT] and chat.GROQ_TEXT != chat.GROQ_MODEL
+
+
+def test_a_spent_model_does_not_rest_the_key_for_the_other_model(monkeypatch):
+    import urllib.error
+    g = chat.groqkeys
+    monkeypatch.setattr(g, "keys", lambda: ["a", "b"])
+    monkeypatch.setattr(g, "_rest", {}); monkeypatch.setattr(g, "_credit", {})
+    err = lambda code: urllib.error.HTTPError("u", code, "x", {"retry-after": "864"}, None)
+    g.rest("a", err(429), "photo")
+    assert g.usable("photo") == ["b"] and sorted(g.usable("words")) == ["a", "b"]
+    g.rest("b", err(401), "photo")                       # a revoked key is out for both
+    assert g.usable("words") == ["a"]
+
+
+def test_a_sick_cow_is_never_sent_to_the_ambulance(monkeypatch):
+    out = iter(['{"intent": "chat", "reply": "Call 108 now."}', '{"intent": "chat", "reply": "Call a vet or 1962 now."}'])
+    monkeypatch.setattr(chat, "_llm", lambda *a, **k: (next(out), "groq"))
+    assert "1962" in P.understand({"text": "నా ఆవుకు జ్వరం", "lang": "te-IN"})["reply"]

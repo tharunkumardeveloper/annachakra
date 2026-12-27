@@ -1,14 +1,15 @@
 """
 GET /api/quota — real limits and key health for every AI service the app uses.
 
-  Groq    → exact remaining requests (per day) and tokens (per minute), read from
-            the rate-limit headers of a 1-token request.
+  Groq    → opening Settings only checks that each key is accepted, which is free. "Check again" also reads
+            the exact requests left today from the headers of a 1-token request: that costs one of the
+            100 daily photo requests per key, so it only happens when somebody asks for it.
   Gemini  → key check via the free model-info call. Google's API does not report
             remaining quota, so we say so and link the usage page.
   Sarvam  → tests each key with a 2-character request (costs ~nothing). Sarvam has
             no balance API, so remaining credits are on dashboard.sarvam.ai.
 
-Results are cached for 60 s so opening Settings repeatedly doesn't spend anything.
+Results are cached for 15 minutes so opening Settings repeatedly doesn't spend anything.
 """
 from http.server import BaseHTTPRequestHandler
 import json, os, re, sys, time, urllib.request, urllib.error
@@ -26,7 +27,7 @@ SARVAM_KEY_FB = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
 SARVAM_MODEL  = os.environ.get("SARVAM_MODEL", "bulbul:v3")
 UA = "Mozilla/5.0 (compatible; AnnaChakra/1.0)"
 
-_cache = {"at": 0.0, "data": None}
+_cache = {"at": 0.0, "counted": 0.0, "data": None}
 
 
 def _secs(v):
@@ -77,14 +78,26 @@ def _groq_model(model, key=None):
     }
 
 
-def check_groq():
+def _groq_free(model, key):
+    """Is the key accepted? The model list costs no request, but does not say how many are left."""
+    req = urllib.request.Request("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {key}", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=8):
+            status, err = "active", None
+    except urllib.error.HTTPError as e:
+        status, err = ("inactive", "Invalid API key") if e.code in (401, 403) else ("unknown", f"HTTP {e.code}")
+    none = {"limit": None, "remaining": None, "reset_s": None}
+    return {"model": model, "status": status, "error": err, "requests": {**none, "per": "day"}, "tokens": {**none, "per": "minute"}, "retry_after_s": None}
+
+
+def check_groq(count=False):
     ks = groqkeys.keys()
     if not ks:
         return {"status": "missing", "error": "No GROQ_API_KEY set"}
     def one(i, k):
-        models = [_groq_model(m, k) for m in dict.fromkeys([GROQ_VISION, GROQ_MODEL])]
+        models = [_groq_model(GROQ_VISION, k) if count else _groq_free(GROQ_VISION, k)]
         st = "inactive" if any(m["status"] == "inactive" for m in models) else \
-             "limited" if any(m["status"] == "limited" for m in models) else "active"
+             "limited" if any(m["status"] == "limited" for m in models) else models[0]["status"]
         return {"label": "Primary" if i == 0 else f"Fallback {i}", "status": st, "models": models}
     try:
         from concurrent.futures import ThreadPoolExecutor   # all keys at once, so Settings stays quick
@@ -162,11 +175,13 @@ class handler(BaseHTTPRequestHandler):
         if not allowed and not _cache["data"]:
             return self._send(429, {"error": limit.MESSAGE})
         try:
-            fresh = "fresh=1" in (self.path or "") and time.time() - _cache["at"] > 20   # no hammering the providers
-            if allowed and (fresh or not _cache["data"] or time.time() - _cache["at"] > 60):
-                _cache["data"] = {"groq": check_groq(), "gemini": check_gemini(), "sarvam": check_sarvam(),
+            fresh = "fresh=1" in (self.path or "") and time.time() - _cache["counted"] > 120   # no hammering the providers
+            if allowed and (fresh or not _cache["data"] or time.time() - _cache["at"] > 900):
+                _cache["data"] = {"groq": check_groq(count=fresh), "gemini": check_gemini(), "sarvam": check_sarvam(),
                                   "checked_at": int(time.time())}
                 _cache["at"] = time.time()
+                if fresh:
+                    _cache["counted"] = time.time()
             self._send(200, _cache["data"])
         except Exception as e:
             self._send(500, {"error": f"Quota check failed: {type(e).__name__}"})

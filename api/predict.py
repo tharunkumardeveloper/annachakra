@@ -508,6 +508,11 @@ def only_checked_numbers(text, known):
 UNSURE = re.compile(r"(don'?t|don\u2019t|do not) know|not sure|no idea|you (decide|choose)|pata nahi|theriyathu|theriyala|पता नहीं|मालूम नहीं|माहीत नाही|माहित नाही|தெரியாது|தெரியல|తెలియదు|తెలీదు|ಗೊತ್ತಿಲ್ಲ|അറിയില്ല|ખબર નથી|জানি না|ਪਤਾ ਨਹੀਂ|ଜାଣି ନାହିଁ|ଜଣା ନାହିଁ", re.I)
 
 
+ANIMAL = re.compile(r"\b(cows?|buffalo(es)?|cattle|goats?|sheep|calf|calves|bulls?|bullocks?|oxen|ox|hens?|chickens?|poultry|dogs?|animals?|gaay|gai|bhains|bakri|maadu|aadu|aavu)\b"
+                    r"|गाय|भैंस|म्हैस|म्हशी|बकरी|शेळी|बछड़|वासरू|बैल|मुर्गी|कोंबडी|पशु|जानवर|जनावर|மாடு|மாட்ட|பசு|எருமை|ஆடு|ஆட்ட|கோழி|கன்று|ఆవు|గేదె|మేక|కోడి|దూడ|పశువు|ಹಸು|ಎಮ್ಮೆ|ಮೇಕೆ|ಕೋಳಿ|ಕರು|പശു|എരുമ|ആട്|കോഴി"
+                    r"|ગાય|ભેંસ|બકરી|મરઘી|গরু|গাভী|মহিষ|ছাগল|মুরগি|ਗਾਂ|ਮੱਝ|ਬੱਕਰੀ|ਮੁਰਗੀ|ଗାଈ|ମଇଁଷି|ଛେଳି|କୁକୁଡ଼ା", re.I)
+
+
 def understand(b):
     """The AI sorts a question into boxes, and each box is checked against our own lists. Small talk and general farm
     questions get a short spoken reply; a figure in it that we did not supply is removed."""
@@ -539,19 +544,21 @@ def understand(b):
                 f"lang: the language of the last message, one of {', '.join(LANGS)}; Indian words in English letters count as that Indian language. Hindi and Marathi share a script, so go by the words (आहे, काय, करू का, पेरावे, माझ्या are Marathi).\n"
                 "reply: only for chat and bye, else null. Speak in that language in its own script, like a kind, experienced neighbour: 1 or 2 short spoken sentences, answer first, then at most one short question. "
                 "No lists, no markdown, no greeting unless they greeted. Your name is Anna (अन्ना, அன்னா, అన్నా). You are a woman, so use feminine forms for yourself, but always the respectful, neutral form for the farmer (Hindi: आप चाहते हैं, never चाहती हैं). You are an AI: say so if asked. For bye: one short, warm goodbye. "
-                "What you say about the weather must agree with FACTS. Use only numbers from FACTS, or the answer to a sum they ask; never state any other number, price, dose, yield or date. Never name a pesticide or its dose: for a sick plant ask them to take a photo with the camera button, "
-                "or call the free Kisan Call Centre 1800-180-1551. For a sick animal: a vet, or the free animal helpline 1962, never a photo (photos are only for plants). If a person is hurt, poisoned or ill, first say: call 108 or 112 now. If you do not know, say so simply. You yourself can tell: what to sow, how much they may harvest, what price they may get, weather and spraying today, and read a sick leaf from a photo. "
+                "What you say about the weather must agree with FACTS; if FACTS has no weather, say you cannot see the forecast right now and never guess whether it will rain. Use only numbers from FACTS, or the answer to a sum they ask; never state any other number, price, dose, yield or date. Never name a pesticide or its dose: for a sick plant ask them to take a photo with the camera button, "
+                "or call the free Kisan Call Centre 1800-180-1551. For a sick or hurt ANIMAL (cow, buffalo, goat, hen, dog): call a vet or the free animal helpline 1962 now; never 108 or 112, which are only for people, and never a photo (photos are only for plants). Only if a PERSON is hurt, poisoned or ill, first say: call 108 or 112 now. If you do not know, say so simply. You yourself can tell: what to sow, how much they may harvest, what price they may get, weather and spraying today, and read a sick leaf from a photo. "
                 "For things not about farming, answer kindly in one sentence and come back to the farm.\n"
                 f"FACTS: {json.dumps(facts, ensure_ascii=False)}"
                 + (f"\nWrite the reply in {LANGS[sure]}." if sure in LANGS else "\nIf the message is in English, write the reply in English, never in Hindi written with English letters.")
                 + (f"\nWe just asked them for: {asking}. A bare word is the answer to that. If you reply, do not ask a question: we repeat ours." if asking else "")
                 + (f"\nThe talk so far is about: {b['about']}." if b.get("about") in ("sow", "harvest", "price") else ""))
     try:
-        ask = lambda: chat._parse_json(chat._llm(sys_text, talk + [{"role": "user", "content": text}], max_tokens=420, temp=0.2, json_mode=True, timeout=8)[0])
+        ask = lambda extra="": chat._parse_json(chat._llm(sys_text + extra, talk + [{"role": "user", "content": text}], max_tokens=420, temp=0.2, json_mode=True, timeout=8)[0])
         try:
             d = ask()
         except ValueError:                                                       # broken JSON is not "busy": ask once more
             d = ask()
+        if re.search(r"\b(108|112)\b", str(d.get("reply") or "")) and "1962" not in str(d["reply"]) and ANIMAL.search(text):      # 108 is for people
+            d = ask("\nCHECK: the farmer spoke of an animal. If the animal is the one ill or hurt, say a vet or 1962, not 108 or 112. If a person is hurt, say 108.")
         if chat.garbled(str(d.get("reply") or "")) or chat.mixed_script(str(d.get("reply") or ""), spoken_lang(text, d.get("lang"), lang)):
             d["reply"] = None                                              # the app's own sentence is said instead
     except Exception as e:

@@ -24,6 +24,8 @@ def _names_other_product(note, shown):
 
 GROQ_KEY   = os.environ.get("GROQ_API_KEY",   "").strip()   # first key; _lib/groqkeys.py adds the rest
 GROQ_MODEL = os.environ.get("GROQ_MODEL",     "qwen/qwen3.8-27b")
+# Groq counts its daily limit per model, and only qwen can read photos: words go to a text model first, so talking never uses up the scans
+GROQ_TEXT  = os.environ.get("GROQ_TEXT_MODEL", "").strip() or "openai/gpt-oss-120b"
 GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 
 GEMINI_KEY   = os.environ.get("GEMINI_API_KEY",   "").strip()
@@ -354,6 +356,8 @@ def _sys_chat(mode, scan, lang_code, context="", place="", farm=None):
         "If none are given, say you do not have today's rate and suggest eNAM or the nearest APMC.\n"
         f"- Stay within {CHAT_SCOPE[mode]}. If the question is unrelated, kindly say so and offer a related question.\n"
         "- Plain text that sounds good read aloud: no markdown, no lists, no emojis.\n"
+        "- In an Indian language, write every word in its own script and in everyday words: never an English word in Latin letters inside it "
+        "(say 'on the leaves', not 'foliar'; 'dry straw on the soil', not 'mulch'), and leave out strengths such as 1.75% WP, the app shows them.\n"
         f"LANGUAGE: {style_note}\n"
         + _uses_note(mode, scan) +
         'Reply ONLY with JSON: {"answer":"...","next":["...","..."],"uses":["..."],"end":false} where end is true only when they say goodbye or that they need nothing more (then answer with one short, warm goodbye and no question),'
@@ -429,24 +433,41 @@ def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout
     # Told to talk like a neighbour, the model forgot the format in long prompts: the reminder is the last thing it reads
     if json_mode and messages and messages[-1].get("role") == "user":
         messages = messages[:-1] + [{**messages[-1], "content": str(messages[-1]["content"]) + JSON_ONLY}]
+    last = None
+    for model in dict.fromkeys([GROQ_TEXT, GROQ_MODEL]):
+        try:
+            return _groq_one(model, sys_text, messages, max_tokens, temp, json_mode, timeout)
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code == 400 and getattr(e, "said", ""):      # it did answer, only not as JSON: the caller decides
+                raise
+            print(f"[chat] {model} HTTP {e.code}", file=sys.stderr)
+        except RuntimeError as e:
+            last = last or e
+    raise last
+
+
+def _groq_one(model, sys_text, messages, max_tokens, temp, json_mode, timeout):
     body = {
-        "model":       GROQ_MODEL,
+        "model":       model,
         "messages":    [{"role": "system", "content": sys_text}] + messages,
         "max_tokens":  max_tokens,
         "temperature": temp,
     }
+    if "gpt-oss" in model:                 # it thinks before it speaks: keep that short, leave room for it, and never show it
+        body.update(max_tokens=max_tokens + 400, reasoning_effort="low", include_reasoning=False)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     last = None
-    for key in groqkeys.usable():         # every Groq key before Gemini
+    for key in groqkeys.usable(model):    # every Groq key before Gemini
         try:
             out = _post(GROQ_URL, body, {"Authorization": f"Bearer {key}"}, timeout,
-                        on_headers=lambda h, k=key: groqkeys.note(k, h))   # remember credit left
+                        on_headers=lambda h, k=key: groqkeys.note(k, h, model))   # remember credit left
             return out["choices"][0]["message"]["content"].strip()
         except urllib.error.HTTPError as e:
             last = e
             if e.code in (401, 403, 429) or e.code >= 500:
-                groqkeys.rest(key, e)
+                groqkeys.rest(key, e, model)
                 print(f"[chat] {groqkeys.label(key)} HTTP {e.code}, trying next key", file=sys.stderr)
                 continue
             if e.code == 400:

@@ -290,20 +290,20 @@ def _groq_vision(data_url, prompt, deadline=None):
         ]}],
     }, ensure_ascii=False).encode()
     last = None
-    for key in groqkeys.usable():         # every Groq key first, then the caller falls back to Gemini
+    for key in groqkeys.usable(VISION_MODEL):         # every Groq key first, then the caller falls back to Gemini
         if _left(deadline) < MIN_CALL:
             break
         req = urllib.request.Request(GROQ_URL, data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": UA})
         try:
             with urllib.request.urlopen(req, timeout=_left(deadline)) as r:
-                groqkeys.note(key, r.headers)     # remember how much credit this key has left
+                groqkeys.note(key, r.headers, VISION_MODEL)     # remember how much credit this key has left
                 out = json.loads(r.read())
             return json.loads(out["choices"][0]["message"]["content"].strip())
         except urllib.error.HTTPError as e:
             last = e
             if e.code in (401, 403, 429) or e.code >= 500:
-                groqkeys.rest(key, e)
+                groqkeys.rest(key, e, VISION_MODEL)
                 print(f"[scan] {groqkeys.label(key)} HTTP {e.code}, trying next key", file=sys.stderr)
                 continue
             raise
