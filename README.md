@@ -12,10 +12,10 @@ Every answer is **spoken in 11 Indian languages**, and you can **ask back by voi
 ### 👉 Try it live: **[annachakra-seven.vercel.app](https://annachakra-seven.vercel.app)**
 Works in any phone browser and installs as an app. No sign-up needed.
 
-### 🎬 Watch the 4 minute film: **[annachakra-seven.vercel.app/film](https://annachakra-seven.vercel.app/film)**
-<a href="https://annachakra-seven.vercel.app/film"><img alt="Play the AnnaChakra film" src="frontend/public/media/annachakra-film.jpg" width="760" /></a>
+### 🎬 Watch the 4 minute film: **[on YouTube](https://youtu.be/3h6CowdFgCA)**
+<a href="https://youtu.be/3h6CowdFgCA"><img alt="Play the AnnaChakra film" src="frontend/public/media/annachakra-film.jpg" width="760" /></a>
 
-The problem, a farmer's season with the real app, the tests, and what already exists. With chapters, captions and sources. [Video file](frontend/public/media/annachakra-film.mp4) · [captions](frontend/public/media/annachakra-film.vtt)
+The problem, a farmer's season with the real app, the tests, and what already exists. With chapters, captions and sources. Also [on our site](https://annachakra-seven.vercel.app/film) · [video file](frontend/public/media/annachakra-film.mp4) · [captions](frontend/public/media/annachakra-film.vtt)
 
 <a href="https://annachakra-seven.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-annachakra--seven.vercel.app-22c55e?style=for-the-badge&logo=vercel&logoColor=white" /></a>
 <img alt="Snow Code 2026" src="https://img.shields.io/badge/Snow%20Code-2026-22c55e?style=for-the-badge" />
