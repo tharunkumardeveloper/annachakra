@@ -42,7 +42,7 @@ export async function predict(body) {
 // uses the last price on record and says which month it is from.
 // The feed can answer with an older record: over a week old is refused, and `days` (when asked for) gets each price's own date.
 // `india` collects all-India prices (10 mandis or more): the server uses one only where the state has no clean recent price, and says so.
-export async function pricesToday(crops, state, days = {}, india = {}) {
+export async function pricesToday(crops, state, days = {}, india = {}, ms = 9000) {
   const one = async (c) => {
     try {
       const d = await getPrices(c === 'rice' ? 'paddy' : c, state)
@@ -53,14 +53,15 @@ export async function pricesToday(crops, state, days = {}, india = {}) {
       return [c, Math.round(d.median)]
     } catch { return null }
   }
-  const late = new Promise(r => setTimeout(() => r(null), 9000))
+  const late = new Promise(r => setTimeout(() => r(null), ms))
   return Object.fromEntries((await Promise.all(crops.map(c => Promise.race([one(c), late])))).filter(Boolean))
 }
 
-export async function makePlan(input) {
+// ms: how long to wait for today's mandi prices; without them the latest price in our records is used, and shown as such
+export async function makePlan(input, ms) {
   const first = await predict({ action: 'plan', ...input })
   if (!first.available) return first
-  const days = {}, prices_india = {}, prices = await pricesToday(first.crops.map(c => c.crop), first.district.state, days, prices_india)
+  const days = {}, prices_india = {}, prices = await pricesToday(first.crops.map(c => c.crop), first.district.state, days, prices_india, ms)
   const best = Object.keys(prices).length + Object.keys(prices_india).length ? await predict({ action: 'plan', ...input, prices, prices_india }) : first
   for (const c of best.crops || []) if (c.price.now_date === 'today') c.price.now_day = days[c.crop]
   return best.available ? best : first

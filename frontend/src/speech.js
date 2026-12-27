@@ -62,7 +62,7 @@ export function buildScript(ana, cls, lang) {
 // First chunk is a single short sentence so the first sound comes fast; later
 // chunks are grouped up to ~450 chars so prosody stays natural.
 export function splitChunks(text) {
-  const sentences = cleanForSpeech(text).split(/(?<=[.!?।॥])\s+/).filter(Boolean)
+  const sentences = cleanForSpeech(text).replace(/([.!?।॥])\s+/g, '$1\n').split('\n').map(x => x.trim()).filter(Boolean)      // no lookbehind: iPhones before iOS 16.4 cannot read it
   const chunks = []
   let cur = ''
   for (const s of sentences) {

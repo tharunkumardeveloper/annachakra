@@ -119,6 +119,8 @@ def test_language_follows_the_speaker_but_not_one_word():
     assert f("இந்த மாதம் என்ன விதைக்கலாம்?", None, "hi-IN") == "ta-IN"
     assert f("What should I sow now?", "en-IN", "ta-IN") == "en-IN"
     assert f("March", "en-IN", "ta-IN") == "ta-IN"
+    assert f("आज फवारणी करू का?", "hi-IN", "hi-IN") == "mr-IN" and f("आज पाऊस पडेल का?", None, "en-IN") == "mr-IN"
+    assert f("क्या आज दवा छिड़क सकते हैं?", "hi-IN", "en-IN") == "hi-IN"
     assert f("kya bou is mahine", "hi-IN", "en-IN") == "hi-IN"
     assert f("या महिन्यात काय पेरावे", "mr-IN", "en-IN") == "mr-IN"
 
@@ -140,3 +142,20 @@ def test_a_word_in_another_script_is_noticed():
     assert chat.mixed_script("இலைகளை மাটিতে புதைக்கவும்", "ta-IN")
     assert not chat.mixed_script("இலைகளை மண்ணில் புதைக்கவும் 18:00", "ta-IN")
     assert not chat.mixed_script("ਠੀਕ ਹੈ।", "pa-IN") and not chat.mixed_script("Hello", "en-IN")
+
+
+def test_a_spoken_word_matches_its_button():
+    r = subprocess.run(["node", "--input-type=module", "-e", "import {plainKey} from './frontend/src/askFlow.mjs'; console.log(JSON.stringify([plainKey('March.')===plainKey('march'), plainKey('மார்ச்.')===plainKey('மார்ச்'), plainKey('Rain-fed')===plainKey('rain fed'), plainKey('மார்ச்')===plainKey('மார்ச')]))"], capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
+    assert json.loads(r.stdout) == [True, True, True, False]
+
+
+def test_broken_json_is_asked_again(monkeypatch):
+    out = iter(['{"intent": "sow", ', '```json\n{"intent": "sow", "lang": "en-IN"}\n```'])
+    monkeypatch.setattr(chat, "_llm", lambda *a, **k: (next(out), "gemini"))
+    assert P.understand({"text": "What should I sow?"})["intent"] == "sow"
+
+
+@pytest.mark.parametrize("said", ["I don't know", "I don\u2019t know", "पता नहीं", "தெரியாது", "తెలియదు", "ಗೊತ್ತಿಲ್ಲ", "അറിയില്ല", "জানি না"])
+def test_i_do_not_know_needs_no_ai(monkeypatch, said):
+    monkeypatch.setattr(chat, "_llm", lambda *a, **k: pytest.fail("asked the AI"))
+    assert P.understand({"text": said, "asking": "water"})["kind"] == "unsure"
