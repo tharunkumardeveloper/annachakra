@@ -84,7 +84,7 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
           {res.acres !== 1 && <p className="pl-total">{t('pl_total', { n: num(res.acres) })} <b>{rsRound(c.likely * res.acres)}</b> <span>({rsRound(c.low * res.acres)} {t('pl_to')} {rsRound(c.high * res.acres)})</span></p>}
           <dl className="pl-facts">
             <div><dt>{t('pl_harvest')}</dt><dd><b>{t('pl_range_q', { a: num(c.yield.low), b: num(c.yield.high) })}</b><small>{t(`pl_sure_${c.yield.sure}`)}</small></dd></div>
-            <div><dt>{t('pl_price')}</dt><dd><b>{t('pl_range_p', { a: rs(c.price.low), b: rs(c.price.high) })}</b><small>{c.price.now_date === 'today' ? t('pl_now_today', { p: rs(c.price.now) }) : t('pl_now_old', { p: rs(c.price.now), d: monthText(+c.price.now_date.slice(5), lang) + ' ' + c.price.now_date.slice(0, 4) })}</small></dd></div>
+            <div><dt>{t('pl_price')}</dt><dd><b>{t('pl_range_p', { a: rs(c.price.low), b: rs(c.price.high) })}</b><small>{c.price.now_date === 'today' ? (c.price.now_day === localDay() ? t('pl_now_today', { p: rs(c.price.now) }) : t('pl_now_old', { p: rs(c.price.now), d: dayText(c.price.now_day, lang) })) : t('pl_now_old', { p: rs(c.price.now), d: monthText(+c.price.now_date.slice(5), lang) + ' ' + c.price.now_date.slice(0, 4) })}</small></dd></div>
             <div><dt>{t('pl_cost')}</dt><dd><b>{rs(c.cost)}</b><small>{c.own ? t('pl_cost_own') : t(c.cost_from === 'state' ? 'pl_cost_state' : 'pl_cost_india')}</small></dd></div>
           </dl>
           <ul className="pl-why">

@@ -4,7 +4,7 @@ import { post, getPrices } from './api.js'
 import { player } from './speech.js'
 import { LS } from './useStore.js'
 import { TTS_SPEEDS } from './constants.js'
-import { localDay } from './day.js'
+import { localDay, daysSince } from './day.js'
 
 // Crops with district harvest records. Vegetables and fruit have none, so they get no forecast.
 export const FORECAST_CROPS = ['cotton', 'gram', 'groundnut', 'maize', 'mustard', 'rice', 'soybean', 'tur', 'wheat']
@@ -30,11 +30,15 @@ export async function predict(body) {
 
 // Today's mandi price (Rs per quintal) for each crop in this state. A missing crop is fine: the server then
 // uses the last price on record and says which month it is from.
-export async function pricesToday(crops, state) {
+// The feed can answer with an older record: over a week old is refused, and `days` (when asked for) gets each price's own date.
+export async function pricesToday(crops, state, days = {}) {
   const one = async (c) => {
     try {
       const d = await getPrices(c === 'rice' ? 'paddy' : c, state)
-      return d?.found && d.scope === 'state' && d.median > 0 ? [c, Math.round(d.median)] : null
+      const day = String(d?.date || '').split('/').reverse().join('-')            // 27/12/2026 -> 2026-12-27
+      if (!d?.found || d.scope !== 'state' || !(d.median > 0) || !/^\d{4}-\d\d-\d\d$/.test(day) || daysSince(day) > 7) return null
+      days[c] = day
+      return [c, Math.round(d.median)]
     } catch { return null }
   }
   const late = new Promise(r => setTimeout(() => r(null), 9000))
@@ -44,8 +48,9 @@ export async function pricesToday(crops, state) {
 export async function makePlan(input) {
   const first = await predict({ action: 'plan', ...input })
   if (!first.available) return first
-  const prices = await pricesToday(first.crops.map(c => c.crop), first.district.state)
+  const days = {}, prices = await pricesToday(first.crops.map(c => c.crop), first.district.state, days)
   const best = Object.keys(prices).length ? await predict({ action: 'plan', ...input, prices }) : first
+  for (const c of best.crops || []) if (c.price.now_date === 'today') c.price.now_day = days[c.crop]
   return best.available ? best : first
 }
 
