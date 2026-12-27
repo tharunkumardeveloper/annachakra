@@ -30,6 +30,7 @@ import InstallCard       from './components/InstallCard.jsx'
 import Samples           from './components/Samples.jsx'
 import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
 // Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
+import AskAnna from './components/AskAnna.jsx'
 import FarmBrief, { HarvestEffect } from './components/FarmBrief.jsx'
 import WasteLog from './components/WasteLog.jsx'
 import { locate } from './components/WeatherCard.jsx'
