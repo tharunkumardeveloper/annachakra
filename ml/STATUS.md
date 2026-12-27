@@ -64,7 +64,7 @@ Maize stays as a crop. Crop seasons below 75% in the table above are marked "Not
 The "if untreated" bar for rice blast uses the trial range (4.5-43%).
 
 ## Tests run
-84 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
+85 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
 Old prices: a live price over 7 days old is refused; one from an earlier day shows its own date, never "Today". Without a live price, plans use a February to May 2026 record with its month.
 Language switch inside My farm (English, Hindi, Tamil, English) works at 360 px, in headless Chrome on the local server; the preview's API was checked for Cuddalore and Dakshin Dinajpur.
 Not re-tested: the public passport page.
@@ -88,6 +88,7 @@ Not tested there: passport, phone alerts, a real phone.
 8. Cuddalore rabi groundnut is hidden in the planner and My farm. 21 other district crop seasons over 2.5 times the national middle harvest say "Harvest: not sure" and are never "Safer choice". Numbers unchanged, nothing retuned. List in `DATA.md`
 9. The line under the plan title was too strong or wrong in Tamil, Hindi, Kannada, Malayalam and Marathi: rewritten to match the English. Still needs a native speaker
 10. No crop whose harvest is marked "Not sure", for any reason (short or old records, large swings), gets "Safer choice" or "Least risky here"
+11. Gujarati said "per bigha" beside per-acre figures in the planner and on the soil card (Bengali on one soil-card line): now acre, with a test for all languages. The soil-card error is also on the live site until the merge
 
 `ml/check_plans.py` checks all districts and lists likely profits above Rs 75,000 per acre in `HIGH_PROFIT.md`. Seven are left, all groundnut, now that Cuddalore is hidden.
 

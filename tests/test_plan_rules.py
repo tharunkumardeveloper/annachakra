@@ -175,3 +175,16 @@ def test_no_safer_badge_on_a_harvest_we_are_not_sure_of(december):
     low = [p for p in december if p["crops"][0]["yield"]["sure"] == "low"]
     assert any(p["crops"][0]["poor"] > 0 and not p["crops"][0]["price"]["weak"] for p in low)              # Cuddalore maize was one
     assert not any(r["badges"][0] for r in phone([[p, None, 0] for p in low]))
+
+
+def test_units_are_acres_and_quintals_in_every_language():
+    """A bigha is a different size: Gujarati and Bengali labels once said "per bigha" beside per-acre rupees and fertilizer."""
+    src = (ROOT / "frontend/src/i18n.js").read_text(encoding="utf-8")
+    en = dict(re.findall(r"(\w+): '((?:[^'\\\\]|\\\\.)*)'", src[src.index("export const EN = {"):]))
+    acre = {"hi": "एक(ड|\\u095c)", "ta": "ஏக்கர", "te": "ఎకర", "kn": "ಎಕರೆ", "ml": "[ഏഎ]ക്ക", "mr": "एकर", "gu": "એકર", "bn": "একর", "pa": "ਏਕੜ", "od": "ଏକର"}
+    keys = [k for k, v in en.items() if re.search(r"\bacres?\b", v, re.I)]
+    assert len(keys) > 15
+    for lang, word in acre.items():
+        labels = json.loads((ROOT / f"frontend/src/locales/{lang}-IN.json").read_text(encoding="utf-8"))
+        assert not [k for k in keys if k in labels and not re.search(word, labels[k])], lang
+        assert not [k for k, v in labels.items() if re.search("વીઘ|বিঘ|बीघ|ਵਿੱਘ|ਬਿਘ", v)], lang
