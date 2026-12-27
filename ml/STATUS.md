@@ -1,7 +1,7 @@
 # Status, 27 December 2026
 
 ## Where it is
-On the branch `revamp-crop-prediction` only. `main` on GitHub and the live site are unchanged (cd6f819, 13 December). Tested on a Vercel preview, see below.
+Merged into `main` and live since 27 December 2026. The version before it is tagged `before-revamp` (cd6f819).
 
 ## Built
 - `/plan`: crops ranked by what is left in a poor year, own costs, Grow this, saved example that works offline
@@ -11,7 +11,7 @@ On the branch `revamp-crop-prediction` only. `main` on GitHub and the live site 
 - `/accuracy`: harvest and price forecast tests
 - 12 function files in `api/`, exactly the Vercel Hobby limit
 
-## On the branch `season-tools` (on top of `voice-planner`, not merged)
+## Season tools (merged)
 - **Water or wait?** in My farm: water today, wait for rain, or wait N days, with the reason. A daily soil-water sum (FAO-56) from the sowing date, the last watering, the soil (sandy or loam/clay) and Open-Meteo rain. `api/_lib/water.py`, served by `api/predict.py`; still 12 function files.
   - 13 crops. No advice for rice, gram, onion, okra, tur, or crops that stay for years; none for rain-fed plots or near harvest.
   - Not checked against real fields. Our own choices, not from the paper: 0.3 m seedling roots; rain "likely" means 60% chance and 10 mm by tomorrow. The wait never counts on rain that is only forecast.
@@ -98,7 +98,7 @@ Not tested there: passport, phone alerts, a real phone.
 
 `ml/check_plans.py` checks all districts and lists likely profits above Rs 75,000 per acre in `HIGH_PROFIT.md`. Seven are left, all groundnut, now that Cuddalore is hidden.
 
-## Ask Anna, the voice planner (branch `voice-planner` only)
+## Ask Anna, the voice planner (merged)
 On the Crop Doctor home screen: "What should I sow?", "How much will I harvest?", "What price might I get?" by voice, typing or tapping, in all 11 languages.
 - The AI only sorts the question into boxes (`understand` in `api/predict.py`), checked against our own crop and district lists. Answers are our own sentences filled from the forecast. "Explain" may reword a plan and is dropped if it holds a number not in the forecast (`only_known_numbers`)
 - One missing thing is asked at a time; what My farm knows is not asked. A loss is always called a loss, because a minus sign is lost when read aloud

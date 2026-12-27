@@ -202,6 +202,7 @@ function AppTab({ sunlight, onSunlight }) {
       <Row icon={<Trash2 size={15} />} label={t('clear_data')}>
         <button className={`s-btn${sure ? ' warn' : ''}`} onClick={clear}>{sure ? t('clear_sure') : t('clear')}</button>
       </Row>
+      <a className="s-row s-link" href="/film"><span className="s-ic"><Play size={15} /></span><span className="s-l">{t('film_link')}</span><ExternalLink size={13} /></a>
       <a className="s-row s-link" href="/accuracy"><span className="s-ic"><ShieldCheck size={15} /></span><span className="s-l">{t('acc_link')}</span><ExternalLink size={13} /></a>
       <p className="s-foot">{t('privacy_line')}</p>
     </>

@@ -254,6 +254,7 @@ export const EN = {
   role_food_bank: 'Food bank / NGO',
   role_consumer: 'Consumer',
   acc_link: 'How accurate is it?',
+  film_link: 'Watch the film (4 min)',
   cal_1a: 'Wheat: irrigate at tillering; scout for yellow rust in the north',
   cal_1b: 'Mustard: check for aphids on flower stalks',
   cal_2a: 'Wheat: watch rust and aphids before heading',

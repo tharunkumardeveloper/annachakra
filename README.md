@@ -12,9 +12,14 @@ Every answer is **spoken in 11 Indian languages**, and you can **ask back by voi
 ### 👉 Try it live: **[annachakra-seven.vercel.app](https://annachakra-seven.vercel.app)**
 Works in any phone browser and installs as an app. No sign-up needed.
 
+### 🎬 Watch the 4 minute film: **[annachakra-seven.vercel.app/film](https://annachakra-seven.vercel.app/film)**
+<a href="https://annachakra-seven.vercel.app/film"><img alt="Play the AnnaChakra film" src="frontend/public/media/annachakra-film.jpg" width="760" /></a>
+
+The problem, a farmer's season with the real app, the tests, and what already exists. With chapters, captions and sources. [Video file](frontend/public/media/annachakra-film.mp4) · [captions](frontend/public/media/annachakra-film.vtt)
+
 <a href="https://annachakra-seven.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-annachakra--seven.vercel.app-22c55e?style=for-the-badge&logo=vercel&logoColor=white" /></a>
 <img alt="Snow Code 2026" src="https://img.shields.io/badge/Snow%20Code-2026-22c55e?style=for-the-badge" />
-<img alt="Problem statement 6" src="https://img.shields.io/badge/PS%206-Smart%20Agriculture%20%26%20Food-eab308?style=for-the-badge" />
+<img alt="Problem statement 6" src="https://img.shields.io/badge/PS%206-Smart%20Agriculture%20%26%20Crop%20Prediction-eab308?style=for-the-badge" />
 <img alt="Built by Tharun Kumar C" src="https://img.shields.io/badge/Built%20by-Tharun%20Kumar%20C-f97316?style=for-the-badge" />
 
 </div>
@@ -27,6 +32,9 @@ The camera tools below (Crop Doctor, Harvest Grade, Food Saver, Farm Passport) w
 |---|---|
 | **Before you sow** (`/plan`) | Compares the crops of the season for your district in **rupees per acre**. The first crop is the one that leaves the most money **in a poor year**, not the one with the biggest best case. It says how often each crop loses money and why other crops were left out |
 | **Likely harvest** in My farm | A low, likely and high harvest for the plot, a price range at harvest with the MSP beside it, and an adjustment for the farmer's own last harvest |
+| **Ask Anna** | Ask by voice or typing: "What should I sow in Latur in June?" The AI only finds the crop, place and month. Every number comes from our forecast, never from the AI |
+| **Water or wait?** in My farm | Water today, wait for rain, or wait some days, with the reason. A daily soil-water sum by the [FAO-56](https://www.fao.org/4/x0490e/x0490e00.htm) method with the farm's weather. No sensor. 13 crops |
+| **Your harvest and our forecast** | After harvest the farmer enters what they really got, sees it beside our range, and the next forecast uses it. Kept on the phone only |
 | **Sick leaf → harvest at risk** | A confident, moderate or severe diagnosis shows what studies say the disease can take, with the source, beside the forecast. Mild, unsure or disputed scans change nothing |
 | **Which week to sow** | For irrigated wheat in five north-western districts: how each sowing week compares with the best one, from an offline FAO AquaCrop simulation |
 | **Forecast tests in public** ([/accuracy](https://annachakra-seven.vercel.app/accuracy)) | Every crop, including where we do badly |
@@ -61,7 +69,40 @@ Tested on **19,115 harvests from 2019 to 2024** in up to 569 districts, years th
 - Costs are state averages from a government survey, brought up to date. Farmers can enter their own.
 - No AI writes or changes a forecast number. An AI explanation that contains a number we did not give it is thrown away.
 
-How to reproduce it: [`ml/README.md`](ml/README.md). Data, licences and known problems: [`ml/DATA.md`](ml/DATA.md). Run the tests with `python -m pytest tests`.
+How to reproduce it: [`ml/README.md`](ml/README.md). Data, licences and known problems: [`ml/DATA.md`](ml/DATA.md). Run the 107 automated tests with `python -m pytest tests`.
+
+### How fast is it?
+The live site, timed on 27 December 2026 from one computer. The table shows the middle value.
+
+| Request | Times asked | Middle | Slowest |
+|---|---|---|---|
+| Crop plan | 10 | 0.35 s | 0.42 s |
+| Harvest forecast | 10 | 0.52 s | 1.52 s |
+| Water or wait | 10 | 0.32 s | 0.34 s |
+| Ask Anna, understanding the question | 5 | 0.93 s | 0.94 s |
+| Leaf scan | 3 | 2.42 s | 2.93 s |
+
+Mandi prices with a location take longer, about 3 to 5 seconds the first time, because they come live from data.gov.in. In 3 of the 4 leaf scans we filmed, the second AI was too slow; the app then says "Checked by 1 AI model".
+
+### What the research says, and what we did about it
+| Study | Finding | What we do |
+|---|---|---|
+| [Mohanty, Hughes and Salathé, 2016](https://arxiv.org/abs/1604.03169) | A plant disease model scored 99.35 % on its own test set and 31.4 % on photos from elsewhere | We test on field photos and publish every answer, including the wrong ones |
+| [Meroni et al., 2021](https://arxiv.org/abs/2104.13246) | With little data, simple methods beat up to 60 % of the yield models tested. The best tuned models did beat the simple ones | Our models must beat the best simple method by 5 %. None did, so the simple method ships |
+| [PlantDoc, Singh et al., 2020](https://arxiv.org/abs/1911.10317) | Lab photos do not prepare a model for the field | Our disease test uses PlantDoc's field photos |
+
+### Where it stands beside other products
+What each one is built for, from its own or a public page read on 27 December 2026.
+
+| Product | Built for | Source |
+|---|---|---|
+| Plantix | Diagnosing crop problems from photos | [FAO agritech observatory](https://agritechobservatory.review.fao.org/en/plantix-crop-doctor) |
+| Bharat-VISTAAR | Government advice by phone and AI voice | [PIB](https://pib.gov.in/PressReleasePage.aspx?PRID=2239788) |
+| Cropin | Farm and yield intelligence for food and agriculture businesses | [cropin.com](https://www.cropin.com/) |
+| Fasal | Irrigation and pest advice from field sensors | [NITI Aayog Frontier Tech Hub](https://frontiertech.niti.gov.in/story/precision-farming-innovation-fasal-krantis-transformative-impact-on-indian-agriculture/) |
+| **AnnaChakra** | **What to sow, when to water, what to treat and what price to expect, in one free app with no sensor and no sign-up** | This repository |
+
+These are strong products with far more users and field experience than we have. We have not tested them against ours.
 
 ## The problem (PS 6: Smart Agriculture & Crop Prediction)
 

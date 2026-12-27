@@ -39,23 +39,25 @@ const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
 const PassportModal  = lazy(() => import('./components/PassportModal.jsx'))
 const PassportView   = lazy(() => import('./components/PassportView.jsx'))
 const AccuracyPage   = lazy(() => import('./components/AccuracyPage.jsx'))
+const FilmPage       = lazy(() => import('./components/FilmPage.jsx'))
 const PlanPage       = lazy(() => import('./components/PlanPage.jsx'))
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 
 // /p/<token> is the public trace page a buyer lands on after scanning a crate's QR
-// /accuracy is the public benchmark page, /plan the "before you sow" planner
+// /film is the 4 minute film, /accuracy the public benchmark page, /plan the "before you sow" planner
 export default function Root() {
   const m = location.pathname.match(/^\/p\/([A-Za-z0-9_\-.]+)$/)
   const plan = location.pathname === '/plan'
-  if (!m && !plan && location.pathname !== '/accuracy') return <App />
+  const film = location.pathname === '/film'
+  if (!m && !plan && !film && location.pathname !== '/accuracy') return <App />
   const d = document.documentElement.dataset
   d.ts = LS.get('textSize', 'm'); if (plan) d.theme = wantsSunlight() ? 'sun' : ''
   let lang = 'en-IN'
   try { lang = JSON.parse(localStorage.getItem('lang') || '"en-IN"') || 'en-IN' } catch {}
   return (
     <LangCtx.Provider value={lang}>
-      <Suspense fallback={<div className="pv-wrap" />}>{m ? <PassportView token={m[1]} /> : plan ? <PlanPage /> : <AccuracyPage />}</Suspense>
+      <Suspense fallback={<div className="pv-wrap" />}>{m ? <PassportView token={m[1]} /> : plan ? <PlanPage /> : film ? <FilmPage /> : <AccuracyPage />}</Suspense>
     </LangCtx.Provider>
   )
 }

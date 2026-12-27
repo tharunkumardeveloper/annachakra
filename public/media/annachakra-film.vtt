@@ -1,0 +1,208 @@
+WEBVTT
+
+00:02.900 --> 00:06.719
+Every season, a farmer makes one decision that shapes the whole year.
+
+00:06.739 --> 00:07.721
+What should I sow?
+
+00:10.241 --> 00:14.243
+This is AnnaChakra. A farm companion that helps before the seed,
+
+00:14.263 --> 00:16.819
+during the season, and after the harvest.
+
+00:18.239 --> 00:22.644
+First, the problem. In India, eighty six percent of farm holdings are small
+
+00:22.664 --> 00:27.128
+or marginal. The average farm household earns about ten thousand two hundred
+
+00:27.148 --> 00:29.783
+rupees a month, and half of them are in debt.
+
+00:30.154 --> 00:33.906
+One wrong crop, one wrong spray, or one missed watering,
+
+00:33.926 --> 00:35.523
+can cost a whole season.
+
+00:36.543 --> 00:39.745
+Technology should help, but research carries a warning.
+
+00:39.765 --> 00:44.021
+In one well known study, a plant disease model scored ninety nine percent
+
+00:44.041 --> 00:47.829
+in the lab, and only thirty one percent on photos from elsewhere.
+
+00:48.199 --> 00:52.250
+In crop yield forecasting, simple methods beat up to sixty percent of the
+
+00:52.270 --> 00:56.489
+machine learning models tested. So we built AnnaChakra to show its evidence,
+
+00:56.509 --> 00:58.218
+and to say when it is not sure.
+
+00:59.638 --> 01:02.829
+It starts before you sow. Choose your district,
+
+01:02.849 --> 01:07.132
+month, and water. AnnaChakra compares crops in rupees per acre,
+
+01:07.152 --> 01:10.753
+using real harvest records, market prices, and costs.
+
+01:11.173 --> 01:15.127
+Here in Junagadh, groundnut could earn the most in a good year.
+
+01:15.147 --> 01:18.471
+But in a bad year, it loses money. So the safer crop,
+
+01:18.491 --> 01:19.543
+tur, comes first.
+
+01:19.963 --> 01:21.766
+And when every crop could lose money,
+
+01:21.786 --> 01:23.245
+it warns you before you spend.
+
+01:24.365 --> 01:27.235
+Farmers can simply ask, in their own language.
+
+01:27.605 --> 01:30.372
+(Hindi) What should I sow in Latur in June?
+
+01:33.392 --> 01:36.044
+(Tamil) What can I sow in Coimbatore in June?
+
+01:38.765 --> 01:40.904
+The AI only understands the question.
+
+01:40.924 --> 01:43.121
+Every number comes from our forecasts,
+
+01:43.141 --> 01:44.171
+never from the AI.
+
+01:45.290 --> 01:47.630
+Once the crop is sown, My Farm takes over.
+
+01:47.650 --> 01:49.653
+It forecasts the harvest as a range,
+
+01:49.673 --> 01:52.912
+with the likely price beside the government support price.
+
+01:53.332 --> 01:57.607
+Water or Wait uses rain, weather, and soil to answer one question.
+
+01:57.627 --> 01:58.974
+Should I water today?
+
+01:59.394 --> 02:02.727
+And after the harvest, farmers enter what they really got,
+
+02:02.747 --> 02:04.866
+so the next forecast fits their farm.
+
+02:05.985 --> 02:08.633
+Something wrong with a leaf? Take a photo.
+
+02:08.654 --> 02:11.111
+Two AI models check it, mark each spot,
+
+02:11.131 --> 02:14.860
+and explain what to do, starting with simple steps by hand.
+
+02:15.230 --> 02:18.788
+Any chemical comes only from the government's registered list.
+
+02:18.808 --> 02:21.269
+And if the two models disagree, it says so,
+
+02:21.289 --> 02:23.173
+and offers the Kisan Call Centre.
+
+02:24.293 --> 02:26.746
+At harvest, one photo gives a grade,
+
+02:26.766 --> 02:29.563
+the shelf life, and today's mandi prices.
+
+02:29.583 --> 02:33.067
+A Farm Passport seals that record inside a QR code,
+
+02:33.087 --> 02:34.853
+so any buyer can check it.
+
+02:35.273 --> 02:38.295
+And Food Saver gives leftovers a safe next step,
+
+02:38.315 --> 02:39.626
+so nothing is wasted.
+
+02:40.646 --> 02:42.763
+All of this works in eleven languages,
+
+02:42.783 --> 02:43.888
+and is spoken aloud.
+
+02:44.308 --> 02:46.515
+On a phone, it installs like an app,
+
+02:46.535 --> 02:48.680
+with a sunlight mode for the field.
+
+02:48.700 --> 02:51.464
+On a computer, everything opens side by side.
+
+02:52.684 --> 02:57.755
+So, does it work? We tested our forecasts on nineteen thousand harvests,
+
+02:57.775 --> 03:00.372
+from years the method had never seen.
+
+03:00.392 --> 03:03.271
+Eighty six percent fell inside our range.
+
+03:03.291 --> 03:06.029
+The average error was eighteen percent.
+
+03:06.449 --> 03:10.839
+On real field photos, it told healthy from sick ninety one percent of the
+
+03:10.859 --> 03:14.705
+time. The exact disease name was right only about half the time,
+
+03:14.725 --> 03:16.819
+so it never claims to be very sure.
+
+03:16.839 --> 03:19.719
+We publish every result, including our mistakes.
+
+03:20.939 --> 03:25.013
+Good tools already exist. Plantix diagnoses crops from photos.
+
+03:25.033 --> 03:28.182
+Bharat VISTAAR gives government advice by voice.
+
+03:28.202 --> 03:32.342
+Cropin serves agri businesses. Fasal puts sensors in the field.
+
+03:32.712 --> 03:36.388
+AnnaChakra joins the farmer's decisions in one free app.
+
+03:36.408 --> 03:39.159
+What to sow, when to water, what to treat,
+
+03:39.179 --> 03:42.393
+and what price to expect. No sensors. No sign up.
+
+03:43.913 --> 03:46.999
+From seed, to plate, to soil. AnnaChakra.
+
+03:47.019 --> 03:48.363
+Try it live today.
