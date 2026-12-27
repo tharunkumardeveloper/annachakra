@@ -7,7 +7,7 @@ body: { "text", "language_code", "speaker", "full", "speed" }
   pace   — legacy absolute pace; only used when "speed" is absent.
 
 Uses Sarvam bulbul:v3 (universal multi-language voices).
-Auto-fallback: tries SARVAM_API_KEY_FALLBACK if primary key fails with 402/403.
+Auto-fallback: tries SARVAM_API_KEY_FALLBACK if the primary key fails (401, 402, 403, 429 or 5xx).
 Pitch and pace are tuned per language for natural emotion.
 bulbul:v3 accepts pitch in range -1.0 to 1.0 (0.0 = neutral).
 """
@@ -128,22 +128,15 @@ class handler(BaseHTTPRequestHandler):
             pitch = float(d["pitch"]) if d.get("pitch") is not None else defaults["pitch"]
             text  = _trim(raw_text, bool(d.get("full")))
 
-            # Try primary key first
-            current_key = KEY if KEY else KEY_FALLBACK
-            try:
-                audio = synthesize(text, lang, speaker, pace, pitch, current_key)
-                self._send(200, {"audio": audio, "mime": "audio/mpeg"})
-                return
-            except urllib.error.HTTPError as e:
-                # If primary fails with 402 (no credits) or 403 (invalid), try fallback
-                if (e.code == 402 or e.code == 403) and KEY_FALLBACK and current_key != KEY_FALLBACK:
-                    try:
-                        audio = synthesize(text, lang, speaker, pace, pitch, KEY_FALLBACK)
-                        self._send(200, {"audio": audio, "mime": "audio/mpeg", "fallback": True})
-                        return
-                    except Exception:
-                        pass  # fallback also failed, raise original error
-                raise  # re-raise original error if no fallback or fallback failed
+            keys = [k for k in (KEY, KEY_FALLBACK) if k]
+            for i, key in enumerate(keys):
+                try:
+                    audio = synthesize(text, lang, speaker, pace, pitch, key)
+                    return self._send(200, {"audio": audio, "mime": "audio/mpeg", **({"fallback": True} if i else {})})
+                except urllib.error.HTTPError as e:
+                    # No credits, a bad key, too many requests or a fault there: the next key may work. A refused text will not.
+                    if i == len(keys) - 1 or (e.code not in (401, 402, 403, 429) and e.code < 500):
+                        raise
 
         except urllib.error.HTTPError as e:
             err = e.read().decode()[:300]

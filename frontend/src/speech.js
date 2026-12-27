@@ -105,7 +105,9 @@ function getAudio(text, { lang, voice, speed, onRequest }) {
     return { key, promise: p }
   }
   onRequest?.(text.length)
-  const p = apiTTS(text, lang, voice, speed)
+  const t0 = Date.now(), ask = () => apiTTS(text, lang, voice, speed).catch(() => null)
+  const p = ask()
+    .then(r => (r?.audio || r?.disabled || !navigator.onLine || Date.now() - t0 > 4000 ? r : ask()))      // a short hiccup: once more
     .then(r => {
       if (r?.disabled) throw Object.assign(new Error('disabled'), { disabled: true })
       if (!r?.audio) throw new Error(r?.error || 'no audio')
@@ -123,6 +125,7 @@ let token   = 0
 let wake    = null               // resolves the current "wait for end" promise
 let queue   = []                 // chunk jobs still to play for the current utterance
 let running = false
+let tapped  = false              // this utterance was asked for by a tap just now
 let paused  = false, goOn = null     // held by the listener; goes on from the same word
 let state   = { speaking: false, id: null }
 const listeners = new Set()
@@ -133,17 +136,18 @@ const setState = (s) => { state = s; listeners.forEach(fn => fn(state)) }
 function playUntilEnd(url) {
   return new Promise(resolve => {
     const a = el()
-    const done = () => { clearInterval(watch); a.onended = a.onerror = null; wake = null; resolve() }
-    wake = done
-    a.onended = done
-    a.onerror = done
+    const done = (ok = true) => { clearInterval(watch); a.onended = a.onerror = null; wake = null; resolve(ok) }
+    wake = () => done()
+    a.onended = () => done()
+    a.onerror = () => done(false)
     a.src = url
     // A phone call or a lost headset can stop the sound without telling us: 5 s without progress ends this piece
     let at = -1, still = 0
     const watch = setInterval(() => {
       if (paused || a.currentTime !== at) { at = a.currentTime; still = 0 } else if (++still >= 5) done()
     }, 1000)
-    a.play().catch(() => { if (!paused) done() })
+    // A browser may refuse sound that nobody tapped for (automatic reading). That is not a broken voice.
+    a.play().catch((e) => { if (!paused) done(e?.name === 'NotAllowedError' && !tapped) })
   })
 }
 
@@ -157,14 +161,14 @@ function enqueue(text, o) {
 
 async function run(my) {
   running = true
-  let result = 'done'
+  let result = 'done', missing = false       // missing: some of the words were never heard
   try {
     while (queue.length) {
       const url = await queue.shift().promise
       if (my !== token) return 'stopped'
       while (paused && my === token) await new Promise(r => { goOn = r })
       if (my !== token) return 'stopped'
-      if (url) await playUntilEnd(url)
+      if (!url || !(await playUntilEnd(url))) missing = true
       if (my !== token) return 'stopped'
     }
   } catch {
@@ -173,8 +177,8 @@ async function run(my) {
   } finally {
     if (my === token) running = false
   }
-  if (my === token) { inUse.clear(); setState({ speaking: false, id: null, ended: result === 'done' }) }   // ended: finished by itself, not stopped
-  return result
+  if (my === token) { inUse.clear(); setState({ speaking: false, id: null, ended: result === 'done', failed: missing || result === 'error' }) }   // ended: finished by itself, not stopped
+  return missing ? 'error' : result
 }
 
 export const player = {
@@ -211,6 +215,7 @@ export const player = {
   speak(text, { lang = 'en-IN', voice = 'shubh', speed = 1, id = null, onRequest } = {}) {
     this.stop()
     const my = token
+    tapped = !!navigator.userActivation?.isActive
     if (!enqueue(text, { lang, voice, speed, onRequest })) return Promise.resolve('done')
     setState({ speaking: true, id })
     return run(my)

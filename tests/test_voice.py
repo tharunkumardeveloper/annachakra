@@ -32,3 +32,18 @@ def test_real_silence_has_empty_text(monkeypatch):
     assert ask(monkeypatch, [""])[0] == (200, {"text": "", "lang": "en-IN"})
     (code, obj), calls = ask(monkeypatch, [], audio=b"x" * 10)
     assert code == 400 and obj["text"] == "" and not calls
+
+
+def test_speaking_tries_the_second_key(monkeypatch):
+    import tts
+    for bad, want in ((402, 200), (401, 200), (429, 200), (503, 200), (400, 502)):
+        used = []
+        def fake(text, lang, speaker, pace, pitch, key):
+            used.append(key)
+            if key == "a": raise urllib.error.HTTPError("u", bad, "", {}, io.BytesIO(b"{}"))
+            return "QUJD"
+        monkeypatch.setattr(tts, "synthesize", fake); monkeypatch.setattr(tts, "KEY", "a"); monkeypatch.setattr(tts, "KEY_FALLBACK", "b")
+        monkeypatch.setattr(tts.limit, "allow", lambda *a: True)
+        h = object.__new__(tts.handler); body = json.dumps({"text": "hello", "language_code": "en-IN"}).encode(); out = []
+        h.headers = {"content-length": str(len(body))}; h.rfile = io.BytesIO(body); h._send = lambda c, o: out.append((c, o)); h.do_POST()
+        assert out[0][0] == want and used == (["a", "b"] if want == 200 else ["a"])

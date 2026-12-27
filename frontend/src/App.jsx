@@ -10,6 +10,7 @@ import { useStore, LS, wantsSunlight } from './useStore.js'
 import { noteScan } from './forecast.js'
 import { cropKey } from './bodies.js'
 import { LangCtx, makeT } from './i18n.js'
+import SpeechNotice from './components/SpeechNotice.jsx'
 
 import Header            from './components/Header.jsx'
 import ModeTabs          from './components/ModeTabs.jsx'
@@ -59,6 +60,7 @@ export default function Root() {
   return (
     <LangCtx.Provider value={lang}>
       <Suspense fallback={<div className="pv-wrap" />}>{m ? <PassportView token={m[1]} /> : plan ? <PlanPage /> : film ? <FilmPage /> : <AccuracyPage />}</Suspense>
+      <SpeechNotice />
     </LangCtx.Provider>
   )
 }
@@ -575,6 +577,7 @@ function App() {
       </main>
 
       <div className="mobile-only"><BottomBar {...barProps} /></div>
+      <SpeechNotice />
       {!showIntro && !showWelcome && <InstallCard idle={idle} />}
       <AnimatePresence>
         {!showIntro && showWelcome && <Welcome key="welcome" lang={store.lang} onLang={handleLangChange} place={store.place}
