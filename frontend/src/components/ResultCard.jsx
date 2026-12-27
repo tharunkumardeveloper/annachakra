@@ -331,7 +331,7 @@ export function covers(name, step) {
 }
 
 // ── Shared shell ─────────────────────────────────────────────────────────────
-// Wide screens show "Today" + chat in the middle column and tab the rest on the right;
+// Wide screens show "Today" in the middle column and tab the rest, Anna included, on the right;
 // everything narrower gets one swipeable pager with four tabs, so no screen needs a long scroll.
 function useWide() {
   const q = '(min-width: 1280px) and (min-height: 800px)'
@@ -497,19 +497,20 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
     ],
   }[mode] || [])
   const kcc = mode === 'crop'
+  const ask = chat ? [{ id: 'ask', icon: <MessageCircle size={15} />, label: t('tab_ask'), body: chat }] : []
 
   if (wide) {
     return (
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="ana-grid ana-wide">
-        <div className="ana-col pager-body"><PanelBoundary message={t('card_failed')}>{today}</PanelBoundary><PanelBoundary message={t('card_failed')}>{chat}</PanelBoundary></div>
-        <Pager panels={mid} tab={tab} setTab={setTab} kcc={kcc} />
+        <div className="ana-col pager-body"><PanelBoundary message={t('card_failed')}>{today}</PanelBoundary></div>
+        <Pager panels={[...mid, ...ask]} tab={tab} setTab={setTab} kcc={kcc} />
       </motion.div>
     )
   }
   const panels = [
     { id: 'today', icon: <ListChecks size={15} />, label: t('tab_today'), body: today },
     ...mid,
-    ...(chat ? [{ id: 'ask', icon: <MessageCircle size={15} />, label: t('tab_ask'), body: chat }] : []),
+    ...ask,
   ]
   return <Pager panels={panels} tab={tab} setTab={setTab} kcc={kcc} />
 }

@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react'
+import React, { useContext, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { BadgeCheck, PenLine, TrendingDown, Split, ShieldCheck, ShieldAlert, MapPin, Calendar, Package, Sprout, Truck, Store, Factory, HeartHandshake, User, Bot, Leaf, FlaskConical, Download, QrCode } from 'lucide-react'
+import { BadgeCheck, PenLine, TrendingDown, Split, ShieldCheck, ShieldAlert, MapPin, Calendar, Package, Sprout, Truck, Store, Factory, HeartHandshake, User, Bot, Leaf, FlaskConical, Download, QrCode, TriangleAlert } from 'lucide-react'
 import { verifyPassport, appendPassport } from '../api.js'
 import { signText, myKeyId } from '../devicekey.js'
 import { qrFor, downloadSticker } from './PassportModal.jsx'
 import Logo from './Logo.jsx'
 import Dots from './Dots.jsx'
-import { useT } from '../i18n.js'
+import { useT, LangCtx } from '../i18n.js'
+import { dayText } from '../forecast.js'
 
 const ROLE_ICON = { farmer: Sprout, ai: Bot, fpo: Package, aggregator: Package, transporter: Truck, retailer: Store,
   processor: Factory, food_bank: HeartHandshake, consumer: User }
@@ -25,7 +26,7 @@ function Ev({ ev, kid }) {
 
 // Public trace page — what a buyer sees after scanning the QR on a crate
 export default function PassportView({ token: initial }) {
-  const t = useT()
+  const t = useT(), lang = useContext(LangCtx)
   const [token, setToken] = useState(initial)
   const [res, setRes] = useState(null)
   const [qr, setQr] = useState('')
@@ -74,15 +75,19 @@ export default function PassportView({ token: initial }) {
   const gone = res.locked && left != null && left <= 0.05
   if (!pp) return <div className="pv-wrap"><div className="card" style={{ padding: 20 }}>{t('pv_invalid')}</div></div>
 
+  // A sealed record of an early harvest is still an early harvest: never a green banner
+  const early = res.valid && pp.practices.some(p => !p.organic) && !pp.phi_ok
+
   return (
     <div className="pv-wrap">
       <a href="/" className="pv-brand"><Logo size={30} /> <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span></a>
 
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className={`pv-seal ${res.valid ? 'ok' : 'bad'}`}>
-        {res.valid ? <ShieldCheck size={26} /> : <ShieldAlert size={26} />}
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className={`pv-seal ${early ? 'warn' : res.valid ? 'ok' : 'bad'}`}>
+        {res.valid && !early ? <ShieldCheck size={26} /> : <ShieldAlert size={26} />}
         <div>
-          <div className="pv-seal-t">{res.valid ? t('pv_ok') : t('pv_bad')}</div>
-          <div className="pv-seal-s">{res.valid ? t('pv_ok_s') : t('pv_bad_s')}</div>
+          <div className="pv-seal-t">{early ? t('pv_kept') : res.valid ? t('pv_ok') : t('pv_bad')}</div>
+          {early && <div className="pv-seal-w"><TriangleAlert size={16} /> <span>{t('pv_phi_bad')}. {t('safe_pick')} {dayText(pp.safe_after, lang)}.</span></div>}
+          <div className="pv-seal-s">{early ? t('pv_kept_s') : res.valid ? t('pv_ok_s') : t('pv_bad_s')}</div>
         </div>
       </motion.div>
 

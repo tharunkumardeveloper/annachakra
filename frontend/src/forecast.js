@@ -3,7 +3,7 @@
 import { post, getPrices } from './api.js'
 import { player } from './speech.js'
 import { LS } from './useStore.js'
-import { TTS_SPEEDS } from './constants.js'
+import { TTS_SPEEDS, VOICE } from './constants.js'
 import { localDay, daysSince } from './day.js'
 import { profitKey } from './askFlow.mjs'
 
@@ -16,6 +16,7 @@ export const rs = (n) => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLo
 export const rsRound = (n) => rs(Math.round(n / 100) * 100)
 export const num = (n) => (+n).toLocaleString('en-IN', { maximumFractionDigits: 1 })
 export const dayText = (iso, lang) => { try { return new Date(`${iso}T12:00`).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }) } catch { return iso } }
+export const dayMonth = (iso, lang) => new Date(`${iso}T12:00`).toLocaleDateString(lang, { day: 'numeric', month: 'long' })
 export const monthText = (m, lang) => new Date(2026, m - 1, 15).toLocaleDateString(lang, { month: 'long' })
 
 export const lossText = (t, n) => (n < 1 ? t('pl_loss0') : t('pl_loss', { n }))
@@ -23,7 +24,7 @@ export const profitText = (t, crop, c) => { const k = profitKey(c.low, c.high), 
 export const planFacts = (crop, c, res) => ({ crop, district: res.district.name, profit_per_acre_rs: { low: Math.round(c.low / 100) * 100, likely: Math.round(c.likely / 100) * 100, high: Math.round(c.high / 100) * 100 }, loses_money_in_years_of_10: c.loss_in_10,
   harvest_quintal_per_acre: { low: c.yield.low, likely: c.yield.likely, high: c.yield.high }, price_rs_per_quintal: { low: c.price.low, likely: c.price.likely, high: c.price.high }, cost_per_acre_rs: c.cost })
 
-export const say = (text, lang) => player.speak(text, { lang, voice: LS.get('voice', 'shubh'), speed: (TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || {}).pace ?? 1 })
+export const say = (text, lang) => player.speak(text, { lang, voice: LS.get('voice', VOICE), speed: (TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || {}).pace ?? 1 })
 
 // Always answers with an object: { available:false, reason } instead of throwing, so every screen has a next step
 export async function predict(body) {

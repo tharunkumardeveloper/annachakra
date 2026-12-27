@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react'
-import { VOICES, LANGUAGES, TTS_SPEEDS, MODE } from './constants.js'
+import { VOICES, VOICE, LANGUAGES, TTS_SPEEDS, MODE } from './constants.js'
 import { player } from './speech.js'
 import { loadLang } from './i18n.js'
 import { localDay } from './day.js'
@@ -86,7 +86,7 @@ export function useStore() {
   const [error, setError]     = useState('')
 
   // persistent settings
-  const [voice, setVoiceRaw]    = useState(() => VOICES.find(v => v.id === LS.get('voice', 'shubh')) || VOICES[0])
+  const [voice, setVoiceRaw]    = useState(() => VOICES.find(v => v.id === LS.get('voice', VOICE)) || VOICES[0])
   const [lang, setLangRaw]      = useState(() => LANGUAGES.find(l => l.code === LS.get('lang', 'en-IN')) || LANGUAGES[0])
   const [ttsSpeed, setSpeedRaw] = useState(() => TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || TTS_SPEEDS[1])
 

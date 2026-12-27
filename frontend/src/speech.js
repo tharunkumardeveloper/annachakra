@@ -165,7 +165,7 @@ async function run(my) {
   } finally {
     if (my === token) running = false
   }
-  if (my === token) { inUse.clear(); setState({ speaking: false, id: null }) }
+  if (my === token) { inUse.clear(); setState({ speaking: false, id: null, ended: result === 'done' }) }   // ended: finished by itself, not stopped
   return result
 }
 

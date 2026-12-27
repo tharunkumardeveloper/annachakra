@@ -56,6 +56,8 @@ export const HELPLINES = [
   { name: 'Kisan Call Centre', number: '1800-180-1551', note: 'Free · 6 am–10 pm · 22 languages' },
 ]
 
+// Anna's voice until the farmer picks another one in Settings
+export const VOICE = 'roopa'
 export const VOICES = [
   // ── Male ──────────────────────────────────────────────────────
   { id: 'shubh',    name: 'Shubh',    gender: 'Male',   tone: 'Warm & clear',       emoji: '👨' },

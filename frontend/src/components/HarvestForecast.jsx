@@ -5,7 +5,7 @@ import { RangeBar, Sources, DistrictPick } from './ForecastParts.jsx'
 import { useT, LangCtx } from '../i18n.js'
 import { localDay } from '../day.js'
 import { saveFarm, activePlotId } from '../plots.js'
-import { predict, pricesToday, FORECAST_CROPS, savedForecast, saveForecast, issueOf, clearIssue, rs, num, dayText, monthText, say } from '../forecast.js'
+import { predict, pricesToday, FORECAST_CROPS, savedForecast, saveForecast, issueOf, clearIssue, rs, num, dayText, dayMonth, monthText, say } from '../forecast.js'
 
 const WHY_CHANGED = { last: 'hf_ch_last', date: 'hf_ch_date', place: 'hf_ch_place', data: 'hf_ch_data' }
 
@@ -63,7 +63,7 @@ export default function HarvestForecast({ farm, place, hv }) {
   const [last, setLast] = useState(farm.lastYield || '')
   const [acres, setAcres] = useState(farm.acres || '')
   useEffect(() => { setLast(farm.lastYield || ''); setAcres(farm.acres || '') }, [id, farm.lastYield, farm.acres])
-  const head = <div className="hf-h"><Wheat size={16} /> <b>{t('hf_title')}</b>{farm.demo && <span className="pl-badge demo">{t('pl_demo')}</span>}</div>
+  const head = <div className="hf-h"><Wheat size={16} /> <b>{t('hf_title')}</b>{farm.demo && <span className="pl-badge demo">{t('pl_demo', { d: dayMonth(farm.asOf || f?.at || '2026-09-05', lang) })}</span>}</div>
   if (!FORECAST_CROPS.includes(farm.crop)) return <div className="hf hf-min">{head}<p className="muted">{t('hf_no_crop')}</p></div>
   if (!farm.district) return (
     <div className="hf">{head}<p className="muted">{t('hf_ask_d')}</p>

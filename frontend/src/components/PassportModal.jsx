@@ -149,7 +149,7 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
               {/* Only claim a cleared waiting period when a spray was actually declared */}
               {done.passport.practices?.some(p => !p.organic) && (
                 <div className={`phi-badge ${done.passport.phi_ok ? 'ok' : 'bad'}`}>
-                  <CheckCircle2 size={14} /> {done.passport.phi_ok ? t('pp_phi_ok') : `${t('pp_phi_bad')} ${done.passport.safe_after}`}
+                  {done.passport.phi_ok ? <CheckCircle2 size={14} /> : '⚠'} {done.passport.phi_ok ? t('pp_phi_ok') : `${t('pp_phi_bad')} ${done.passport.safe_after}`}
                 </div>
               )}
             </div>

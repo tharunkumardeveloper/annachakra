@@ -15,7 +15,7 @@ import ModeTabs          from './components/ModeTabs.jsx'
 import CameraZone        from './components/CameraZone.jsx'
 import Skeleton          from './components/Skeleton.jsx'
 import ResultCard, { covers } from './components/ResultCard.jsx'
-import ChatCard          from './components/ChatCard.jsx'
+import Talk              from './components/Talk.jsx'
 import BottomBar         from './components/BottomBar.jsx'
 import Footer            from './components/Footer.jsx'
 import ConfidenceWarning from './components/ConfidenceWarning.jsx'
@@ -538,7 +538,7 @@ function App() {
                   onPassport={() => setPassportOpen(true)} onSwitchMode={switchMode} onFoodAnswer={handleFoodAnswer}
                   onConfirm={handleConfirm} onRetake={openCamera}
                   chat={store.phase === 'result' && (
-                    <ChatCard history={store.history} loading={chatLoading} starters={store.anaData.follow_ups}
+                    <Talk greet={tr('as_hi3')} history={store.history} loading={chatLoading} starters={store.anaData.follow_ups}
                       lang={store.lang.code} onSend={handleChatSend} onListen={(text) => triggerTTS(text)} />
                   )}
                 />

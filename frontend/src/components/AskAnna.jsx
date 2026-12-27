@@ -5,7 +5,7 @@ import { localDay } from '../day.js'
 import { activePlotId } from '../plots.js'
 import { missing, merge, sowingDay } from '../askFlow.mjs'
 import { makePlan, predict, pricesToday, issueOf, FORECAST_CROPS, rs, num, monthText, dayText, profitText, lossText, planFacts, say } from '../forecast.js'
-import ChatCard from './ChatCard.jsx'
+import Talk from './Talk.jsx'
 
 const ASK = { sow: 'as_sow', harvest: 'as_harvest', price: 'as_price' }
 const Q = { district: 'as_d', crop: 'as_crop', sell: 'as_m3', water: 'as_w' }
@@ -19,15 +19,18 @@ export default function AskAnna({ place, autoRead }) {
   const [busy, setBusy] = useState(false)
   const slots = useRef({}), asking = useRef(null), taps = useRef({}), near = useRef(null)
 
-  const reply = (content, more = {}) => {
-    setHist(h => [...h, { role: 'assistant', content, ...more }])
+  // A list is an answer in parts (place, answer, details…): shown line by line, spoken as one
+  const reply = (said, more = {}) => {
+    const lines = Array.isArray(said) ? said.filter(Boolean) : null, content = lines ? lines.join(' ') : said
+    setHist(h => [...h, { role: 'assistant', content, lines, ...more }])
     if (autoRead && !more.quiet) say(content, lang)
   }
   // Tapping an answer fills it in directly: no AI, and it works when the AI is busy
   const chips = (pairs) => { taps.current = Object.fromEntries(pairs); return pairs.map(p => p[0]) }
   const starters = (not) => Object.entries(ASK).filter(([k]) => k !== not).map(([k, l]) => [t(l), { intent: k }])
 
-  const question = async (k) => {
+  // got: what she just understood, said back first ("Okay, Latur."), so a wrong word is noticed at once
+  const question = async (k, got = '') => {
     const now = new Date().getMonth()
     asking.current = k
     let c = []
@@ -39,7 +42,7 @@ export default function AskAnna({ place, autoRead }) {
       c = (near.current.districts || []).slice(0, 3).map(d => [`${d.name}, ${d.state}`, { district: { id: d.id, name: d.name, state: d.state } }])
       if (!near.current.available) near.current = null
     }
-    reply(t(k === 'month' ? (slots.current.intent === 'sow' ? 'as_m' : 'as_m2') : Q[k]), { next: chips(c) })
+    reply([got && t('as_got', { x: got }), t(k === 'month' ? (slots.current.intent === 'sow' ? 'as_m' : 'as_m2') : Q[k])].filter(Boolean).join(' '), { next: chips(c) })
   }
 
   const fail = (reason) => {
@@ -58,7 +61,7 @@ export default function AskAnna({ place, autoRead }) {
       c.likely < 0 ? t('pl_none') : c.poor < 0 ? t('pl_all_risky') : t('as_best', { crop: name }),
       profitText(t, name, c), `${lossText(t, c.loss_in_10)}.`,
       res.nearly_equal && t('pl_equal', { a: name, b: t(`cn_${b.crop}`) }),
-      c.yield.sure === 'low' && `${t('pl_h_weak')}.`, c.price.weak && `${t('pl_weak')}.`, t('pl_say4')].filter(Boolean).join(' ')
+      c.yield.sure === 'low' && `${t('pl_h_weak')}.`, c.price.weak && `${t('pl_weak')}.`, t('pl_say4')]
     reply(text, { act: { label: t('as_open'), href: '/plan#last' }, facts: c.likely < 0 ? null : planFacts(name, c, res), next: chips(starters('sow')) })
   }
 
@@ -75,7 +78,7 @@ export default function AskAnna({ place, autoRead }) {
     if (!h.available) return fail(h.reason)
     slots.current = { ...slots.current, sown: body.sown }
     reply([`${s.district.name}, ${monthText(s.month, lang)}.`, t('hf_say1', { crop: t(`cn_${s.crop}`), n: num(h.likely), a: num(h.low), b: num(h.high) }), weakest(h),
-      mine && issueOf(activePlotId()) && t('hf_lower'), t('pl_say4')].filter(Boolean).join(' '), { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('harvest')) })
+      mine && issueOf(activePlotId()) && t('hf_lower'), t('pl_say4')], { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('harvest')) })
   }
 
   const price = async (s) => {
@@ -91,7 +94,7 @@ export default function AskAnna({ place, autoRead }) {
     if (!p.available) return fail(p.reason)
     const day = p.now_date === 'today' ? dayText(days[s.crop], lang) : `${monthText(+p.now_date.slice(5), lang)} ${p.now_date.slice(0, 4)}`
     reply([`${t(`cn_${s.crop}`)}, ${s.district.state}.`, t('hf_price', { m: monthText(m, lang), a: rs(p.low), b: rs(p.high) }), p.weak && `${t('pl_weak')}.`,
-      `${t(p.now_scope === 'india' ? 'pl_now_ind' : 'pl_now_old', { p: rs(p.now), d: day })}.`, t('hf_msp', { p: rs(p.msp) })].filter(Boolean).join(' '), { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('price')) })
+      `${t(p.now_scope === 'india' ? 'pl_now_ind' : 'pl_now_old', { p: rs(p.now), d: day })}.`, t('hf_msp', { p: rs(p.msp) })], { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('price')) })
   }
 
   const send = async (text, opts) => {
@@ -109,7 +112,7 @@ export default function AskAnna({ place, autoRead }) {
       if (heard.choices?.length) { asking.current = 'district'; return reply(t('as_d'), { next: chips(heard.choices.map(d => [`${d.name}, ${d.state}`, { district: d }])) }) }
       const k = missing(s)
       if (heard.unknown_place && k === 'district') { asking.current = k; return reply(t('as_no_d'), { act: { label: t('pl_go'), href: '/plan' }, next: chips([]) }) }
-      if (k) return await question(k)
+      if (k) return await question(k, [heard.crop && t(`cn_${heard.crop}`), heard.district?.name, heard.month && monthText(heard.month, lang), heard.water && t(`fw_${heard.water}`)].filter(Boolean).join(', '))
       asking.current = null
       await { sow, harvest, price }[s.intent](s)
     } catch { fail('busy') } finally { setBusy(false) }
@@ -124,6 +127,5 @@ export default function AskAnna({ place, autoRead }) {
   }
 
   const first = hist.length ? [] : chips(starters())
-  return <ChatCard history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, lang)} onExplain={explain}
-    title={t('as_title')} hint={t('as_sub')} plain />
+  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, lang)} onExplain={explain} plain />
 }

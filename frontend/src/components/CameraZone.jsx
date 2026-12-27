@@ -155,7 +155,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
           aria-label={`Add a photo — ${m.name}`}
           onClick={onPick}
           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onPick())}
-          className="drop-zone"
+          className={`drop-zone dz-${m.id}`}
           style={{
             margin: '4px 16px 0', borderRadius: 26, position: 'relative', overflow: 'hidden',
             background: `color-mix(in srgb, ${m.color} ${drag ? 14 : 5}%, #0c1410)`,
@@ -175,7 +175,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
             <Tile icon={LENS_ICON[m.id]} color={m.color} size={60} />
             {/* Scan line: sweeps the icon only, so it never runs through the text below */}
             <motion.div
-              aria-hidden
+              aria-hidden className="drop-scan"
               animate={{ top: ['8%', '88%', '8%'] }}
               transition={{ repeat: Infinity, duration: 3.2, ease: 'easeInOut' }}
               style={{ position: 'absolute', left: -10, right: -10, height: 2, borderRadius: 2, background: m.color, opacity: .55, pointerEvents: 'none' }}
@@ -186,7 +186,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
               {drag ? t('drop_here') : t(`prompt_${m.id}`)}
             </p>
             <p className="drop-hint" style={{ color: 'var(--tx2)', fontSize: 13.5, maxWidth: '30ch', lineHeight: 1.55, marginTop: 6 }}>
-              {t(`hint_${m.id}`)} {t('explain_aloud')}
+              {t(`hint_${m.id}`)} <span className="desktop-only">{t('explain_aloud')}</span>
             </p>
           </div>
           <small className="desktop-only" style={{ color: 'var(--tx3)', fontSize: 12, position: 'relative' }}>

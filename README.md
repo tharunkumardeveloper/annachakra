@@ -19,7 +19,7 @@ The problem, a farmer's season with the real app, the tests, and what already ex
 
 <a href="https://annachakra-seven.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-annachakra--seven.vercel.app-22c55e?style=for-the-badge&logo=vercel&logoColor=white" /></a>
 <img alt="Snow Code 2026" src="https://img.shields.io/badge/Snow%20Code-2026-22c55e?style=for-the-badge" />
-<img alt="Problem statement 6" src="https://img.shields.io/badge/PS%206-Smart%20Agriculture%20%26%20Crop%20Prediction-eab308?style=for-the-badge" />
+<img alt="Smart Agriculture and Crop Prediction" src="https://img.shields.io/badge/Theme-Smart%20Agriculture%20%26%20Crop%20Prediction-eab308?style=for-the-badge" />
 <img alt="Built by Tharun Kumar C" src="https://img.shields.io/badge/Built%20by-Tharun%20Kumar%20C-f97316?style=for-the-badge" />
 
 </div>
@@ -32,8 +32,8 @@ The camera tools below (Crop Doctor, Harvest Grade, Food Saver, Farm Passport) w
 |---|---|
 | **Before you sow** (`/plan`) | Compares the crops of the season for your district in **rupees per acre**. The first crop is the one that leaves the most money **in a poor year**, not the one with the biggest best case. It says how often each crop loses money and why other crops were left out |
 | **Likely harvest** in My farm | A low, likely and high harvest for the plot, a price range at harvest with the MSP beside it, and an adjustment for the farmer's own last harvest |
-| **Ask Anna** | Ask by voice or typing: "What should I sow in Latur in June?" The AI only finds the crop, place and month. Every number comes from our forecast, never from the AI |
-| **Water or wait?** in My farm | Water today, wait for rain, or wait some days, with the reason. A daily soil-water sum by the [FAO-56](https://www.fao.org/4/x0490e/x0490e00.htm) method with the farm's weather. No sensor. 13 crops |
+| **Ask Anna** | Talk to her like a person: she listens, answers aloud, then listens again. Or tap or type. "What should I sow in Latur in June?" The AI only finds the crop, place and month. Every number comes from our forecast, never from the AI |
+| **Water or wait?** in My farm | Water today, wait for rain, or wait some days, with the reason. A daily soil-water sum by the [FAO-56](https://www.fao.org/4/x0490e/x0490e00.htm) method with the farm's weather. No sensor. 13 crops. **A guide: it has not been tested in real fields** |
 | **Your harvest and our forecast** | After harvest the farmer enters what they really got, sees it beside our range, and the next forecast uses it. Kept on the phone only |
 | **Sick leaf → harvest at risk** | A confident, moderate or severe diagnosis shows what studies say the disease can take, with the source, beside the forecast. Mild, unsure or disputed scans change nothing |
 | **Which week to sow** | For irrigated wheat in five north-western districts: how each sowing week compares with the best one, from an offline FAO AquaCrop simulation |
@@ -104,7 +104,7 @@ What each one is built for, from its own or a public page read on 27 December 20
 
 These are strong products with far more users and field experience than we have. We have not tested them against ours.
 
-## The problem (PS 6: Smart Agriculture & Crop Prediction)
+## The problem (Smart Agriculture & Crop Prediction)
 
 | | |
 |---|---|
@@ -317,4 +317,4 @@ python scripts/translate_ui.py                            # regenerate UI transl
 
 > ⚠️ Advice is a guide, not a prescription. Always follow the pesticide label and your local KVK. AnnaChakra is an independent project and is not affiliated with or endorsed by the government bodies it cites; their logos only identify them.
 
-<div align="center"><sub><a href="https://annachakra-seven.vercel.app">annachakra-seven.vercel.app</a> · Built by <b>Tharun Kumar C</b> · Snow Code 2026 · Problem statement 6: Smart Agriculture & Crop Prediction</sub></div>
+<div align="center"><sub><a href="https://annachakra-seven.vercel.app">annachakra-seven.vercel.app</a> · Built by <b>Tharun Kumar C</b> · Snow Code 2026 · Smart Agriculture & Crop Prediction</sub></div>

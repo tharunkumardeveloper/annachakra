@@ -13,7 +13,7 @@ import { localDay } from '../day.js'
 import { saveFarm } from '../plots.js'
 import { lastYield } from '../season.mjs'
 import { setCostAndRank, badgeOf, recommends } from '../planRank.mjs'
-import { makePlan, predict, FORECAST_CROPS, seasonOf, rs, rsRound, num, dayText, monthText, say, saveForecast, lossText, profitText, planFacts } from '../forecast.js'
+import { makePlan, predict, FORECAST_CROPS, seasonOf, rs, rsRound, num, dayText, dayMonth, monthText, say, saveForecast, lossText, profitText, planFacts } from '../forecast.js'
 
 const WHY = { loss: 'pl_w_loss', steady: 'pl_w_steady', jumpy: 'pl_w_jumpy', above_msp: 'pl_w_msp' }
 const WARN = { below_msp: 'pl_c_msp', part_irrigated: 'pl_c_irr', same_crop: 'pl_c_same', weak_price: 'pl_c_weak' }
@@ -208,9 +208,9 @@ export default function PlanPage() {
       {plan && (
         <>
           <header className="pl-res-h">
-            {plan.demo && <span className="pl-badge demo">{t('pl_demo')}</span>}
+            {plan.demo && <span className="pl-badge demo">{t('pl_demo', { d: dayMonth(plan.at, lang) })}</span>}
             <h1>{t('pl_res', { d: res.district.name })}</h1>
-            <p className="muted">{monthText(res.month, lang)} · {t(`pl_${res.season}`)} · {t(`fw_${res.water}`)} · {dayText(plan.at, lang)}</p>
+            <p className="muted">{monthText(res.month, lang)} · {t(`pl_${res.season}`)} · {t(`fw_${res.water}`)}{!plan.demo && <> · {dayText(plan.at, lang)}</>}</p>
             {res.crops[0].likely < 0 ? <p className="pl-none"><TriangleAlert size={17} /> {t('pl_none')}</p> : <p>{t(res.crops[0].poor < 0 ? 'pl_all_risky' : 'pl_rank')}</p>}
           </header>
           {res.nearly_equal && <p className="pl-note"><Scale size={16} /> {t('pl_equal', { a: t(`cn_${res.crops[0].crop}`), b: t(`cn_${res.crops[1].crop}`) })}</p>}

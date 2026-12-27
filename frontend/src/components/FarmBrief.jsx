@@ -209,6 +209,7 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const [farm, setFarmRaw] = useState(() => LS.get('farm', null))
+  const [setup, setSetup] = useState(() => window.innerWidth >= 960)      // phones: one row until it is wanted
   const [editing, setEditing] = useState(false)      // false | 'edit' | 'new'
   const [plots, setPlots] = useState(getPlots)
   const [more, setMoreRaw] = useState(() => LS.get('briefMore', typeof window !== 'undefined' && window.innerWidth >= 1000))
@@ -265,7 +266,8 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   if (!farm && !editing) return (
     <>
       <PlanCard />
-      <Setup farm={null} place={place} onSave={setFarm} onCancel={null} />
+      {!setup && <button className="card plan-card" onClick={() => setSetup(true)}><span className="fs-badge"><Leaf size={20} /></span><span className="fs-title"><b>{t('farm_setup')}</b><small>{t('fs_sub')}</small></span><ChevronRight size={18} /></button>}
+      {setup && <Setup farm={null} place={place} onSave={setFarm} onCancel={window.innerWidth < 960 ? () => setSetup(false) : null} />}
     </>
   )
   if (editing) return <Setup farm={editing === 'new' ? null : farm} place={place} onSave={setFarm} onCancel={farm ? () => setEditing(false) : null}
