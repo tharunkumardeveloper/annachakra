@@ -1579,3 +1579,5 @@ html[data-ts="l"] .plan-page .card, html[data-ts="l"] .plan-page .pl-res-h { zoo
 :root[data-theme="sun"] .hf .btn-ghost, :root[data-theme="sun"] .td-acts .btn-ghost, :root[data-theme="sun"] .pl-opt .btn-ghost { background: #fff; color: var(--tx); border-color: var(--ln2); }
 .sw { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: var(--s2); border: 1px solid var(--ln2); font-size: 14px; line-height: 1.45; } .sw input { width: 100%; height: 44px; accent-color: #22c55e; }
 .sw-bars { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--tx2); } .sw-bars i { height: 8px; border-radius: 9px; background: var(--s4); overflow: hidden; } .sw-bars em { display: block; height: 100%; background: #22c55e; border-radius: 9px; transition: width .2s; } .sw-bars em.wt { background: #38bdf8; } .sw-bars b { color: var(--tx); text-align: right; }
+/* The results column scrolls: its cards must keep their full height, not shrink to fit (long Tamil labels spilled out) */
+.col-results:not(.is-paged) > :is(.plan-card, .chat) { flex: none; }
