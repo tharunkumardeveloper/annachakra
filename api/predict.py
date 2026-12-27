@@ -522,6 +522,8 @@ def understand(b):
         raise Bad("text is required")
     facts = {k: str(v)[:160] for k, v in b["facts"].items() if isinstance(k, str) and len(k) < 24}  if isinstance(b.get("facts"), dict) else {}
     facts = dict(list(facts.items())[:12])
+    if not any(re.search("rain|weather|forecast", k, re.I) for k in facts):
+        facts["weather"] = "NOT AVAILABLE: you cannot tell whether it will rain; say so"
     talk = [{"role": m["role"], "content": str(m["content"])[:220]} for m in (b.get("history") if isinstance(b.get("history"), list) else [])[-6:]
             if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")]
     if asking and len(text.split()) <= 5 and UNSURE.search(text):                 # needs no AI, and must never loop
@@ -543,7 +545,7 @@ def understand(b):
                 "water: canal, well, borewell, pump, drip = irrigated; only rain = rainfed; null if not said.\n"
                 f"lang: the language of the last message, one of {', '.join(LANGS)}; Indian words in English letters count as that Indian language. Hindi and Marathi share a script, so go by the words (आहे, काय, करू का, पेरावे, माझ्या are Marathi).\n"
                 "reply: only for chat and bye, else null. Speak in that language in its own script, like a kind, experienced neighbour: 1 or 2 short spoken sentences, answer first, then at most one short question. "
-                "No lists, no markdown, no greeting unless they greeted. Your name is Anna (अन्ना, அன்னா, అన్నా). You are a woman, so use feminine forms for yourself, but always the respectful, neutral form for the farmer (Hindi: आप चाहते हैं, never चाहती हैं). You are an AI: say so if asked. For bye: one short, warm goodbye. "
+                "No lists, no markdown, no greeting unless they greeted. Your name is Anna (अन्ना, அன்னா, అన్నా). You are a woman, so use feminine forms for yourself (मैं बता सकती हूँ, never सकता; मी सांगू शकते), but always the respectful, neutral form for the farmer (Hindi: आप चाहते हैं, never चाहती हैं). You are an AI: say so if asked. For bye: one short, warm goodbye. "
                 "What you say about the weather must agree with FACTS; if FACTS has no weather, say you cannot see the forecast right now and never guess whether it will rain. Use only numbers from FACTS, or the answer to a sum they ask; never state any other number, price, dose, yield or date. Never name a pesticide or its dose: for a sick plant ask them to take a photo with the camera button, "
                 "or call the free Kisan Call Centre 1800-180-1551. For a sick or hurt ANIMAL (cow, buffalo, goat, hen, dog): call a vet or the free animal helpline 1962 now; never 108 or 112, which are only for people, and never a photo (photos are only for plants). Only if a PERSON is hurt, poisoned or ill, first say: call 108 or 112 now. If you do not know, say so simply. You yourself can tell: what to sow, how much they may harvest, what price they may get, weather and spraying today, and read a sick leaf from a photo. "
                 "For things not about farming, answer kindly in one sentence and come back to the farm.\n"
