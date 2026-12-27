@@ -5,6 +5,7 @@ import { player } from './speech.js'
 import { LS } from './useStore.js'
 import { TTS_SPEEDS } from './constants.js'
 import { localDay, daysSince } from './day.js'
+import { profitKey } from './askFlow.mjs'
 
 // Crops with district harvest records. Vegetables and fruit have none, so they get no forecast.
 export const FORECAST_CROPS = ['cotton', 'gram', 'groundnut', 'maize', 'mustard', 'rice', 'soybean', 'tur', 'wheat']
@@ -16,6 +17,11 @@ export const rsRound = (n) => rs(Math.round(n / 100) * 100)
 export const num = (n) => (+n).toLocaleString('en-IN', { maximumFractionDigits: 1 })
 export const dayText = (iso, lang) => { try { return new Date(`${iso}T12:00`).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }) } catch { return iso } }
 export const monthText = (m, lang) => new Date(2026, m - 1, 15).toLocaleDateString(lang, { month: 'long' })
+
+export const lossText = (t, n) => (n < 1 ? t('pl_loss0') : t('pl_loss', { n }))
+export const profitText = (t, crop, c) => { const k = profitKey(c.low, c.high), x = k === 'pl_say1' ? 1 : -1; return t(k, { crop, a: rsRound(c.low * x), b: rsRound(k === 'as_loss2' ? -c.high : c.high) }) }
+export const planFacts = (crop, c, res) => ({ crop, district: res.district.name, profit_per_acre_rs: { low: Math.round(c.low / 100) * 100, likely: Math.round(c.likely / 100) * 100, high: Math.round(c.high / 100) * 100 }, loses_money_in_years_of_10: c.loss_in_10,
+  harvest_quintal_per_acre: { low: c.yield.low, likely: c.yield.likely, high: c.yield.high }, price_rs_per_quintal: { low: c.price.low, likely: c.price.likely, high: c.price.high }, cost_per_acre_rs: c.cost })
 
 export const say = (text, lang) => player.speak(text, { lang, voice: LS.get('voice', 'shubh'), speed: (TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || {}).pace ?? 1 })
 

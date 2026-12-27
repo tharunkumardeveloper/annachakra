@@ -552,6 +552,7 @@ function App() {
                   {online && <button className="btn btn-primary btn-sm" onClick={checkQueued}>{tr('queued_check')}</button>}
                 </div>
               )}
+              {idle && store.mode === 'crop' && <AskAnna key={store.lang.code} place={store.place} autoRead={store.autoRead} />}
               {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && store.mode === 'food' && <WasteLog />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}

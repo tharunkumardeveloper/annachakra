@@ -12,7 +12,7 @@ import { whereAmI } from '../api.js'
 import { localDay } from '../day.js'
 import { saveFarm } from '../plots.js'
 import { setCostAndRank, badgeOf, recommends } from '../planRank.mjs'
-import { makePlan, predict, FORECAST_CROPS, seasonOf, rs, rsRound, num, dayText, monthText, say, saveForecast } from '../forecast.js'
+import { makePlan, predict, FORECAST_CROPS, seasonOf, rs, rsRound, num, dayText, monthText, say, saveForecast, lossText, profitText, planFacts } from '../forecast.js'
 
 const WHY = { loss: 'pl_w_loss', steady: 'pl_w_steady', jumpy: 'pl_w_jumpy', above_msp: 'pl_w_msp' }
 const WARN = { below_msp: 'pl_c_msp', part_irrigated: 'pl_c_irr', same_crop: 'pl_c_same', weak_price: 'pl_c_weak' }
@@ -52,7 +52,6 @@ function SowWeek({ crop, sow, res, t, lang }) {
   )
 }
 
-const lossText = (t, n) => (n < 1 ? t('pl_loss0') : t('pl_loss', { n }))
 
 function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo }) {
   const [edit, setEdit] = useState(false)
@@ -63,11 +62,10 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
   const priceNow = c.price.now_date === 'today' && c.price.now_scope === 'india' ? t('pl_now_ind', { p: rs(c.price.now), d: dayText(c.price.now_day, lang) })
     : c.price.now_date === 'today' ? (c.price.now_day === localDay() ? t('pl_now_today', { p: rs(c.price.now) }) : t('pl_now_old', { p: rs(c.price.now), d: dayText(c.price.now_day, lang) }))
     : t(c.price.now_scope === 'india' ? 'pl_now_ind' : 'pl_now_old', { p: rs(c.price.now), d: monthText(+c.price.now_date.slice(5), lang) + ' ' + c.price.now_date.slice(0, 4) })
-  const speech = [t('pl_say1', { crop: name, a: rsRound(c.low), b: rsRound(c.high) }), t('pl_say2', { a: num(c.yield.low), b: num(c.yield.high) }), `${lossText(t, c.loss_in_10)}.`, t('pl_say4')].join(' ')
+  const speech = [profitText(t, name, c), t('pl_say2', { a: num(c.yield.low), b: num(c.yield.high) }), `${lossText(t, c.loss_in_10)}.`, t('pl_say4')].join(' ')
   const explain = async () => {
     setAi('wait')
-    const facts = { crop: name, district: res.district.name, profit_per_acre_rs: { low: Math.round(c.low), likely: Math.round(c.likely), high: Math.round(c.high) }, loses_money_in_years_of_10: c.loss_in_10,
-      harvest_quintal_per_acre: { low: c.yield.low, likely: c.yield.likely, high: c.yield.high }, price_rs_per_quintal: { low: c.price.low, likely: c.price.likely, high: c.price.high }, cost_per_acre_rs: c.cost }
+    const facts = planFacts(name, c, res)
     const r = demo ? {} : await predict({ action: 'explain', facts, lang })
     setAi(r.available ? r.text : speech)                                 // busy, offline, or it used a number of its own: our own words
   }
@@ -131,8 +129,8 @@ export default function PlanPage() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [saved, setSaved] = useState(() => LS.get('lastPlan', null))
-  const [plan, setPlan] = useState(null)              // { at, res, demo }
-  const [open, setOpen] = useState('')                // the open crop, so it stays open when a new cost moves it
+  const [plan, setPlan] = useState(() => (location.hash === '#last' ? saved : null))      // { at, res, demo }; #last comes from Ask Anna
+  const [open, setOpen] = useState(() => plan?.res.crops[0].crop || '')                // the open crop, so it stays open when a new cost moves it
   const [more, setMore] = useState(false)
   useEffect(() => { document.title = `${t('pl_title')} · AnnaChakra` }, [t])
   useEffect(() => { if (!place) whereAmI().then(p => p?.lat != null && setPlace(p)).catch(() => {}) }, []) // eslint-disable-line react-hooks/exhaustive-deps
