@@ -574,7 +574,7 @@ export const EN = {
   // Chat
   chat_hint: 'Answers in your language', chat_empty: 'Ask anything about this result. You can type or tap the mic.',
   try_again: 'Try again', copy: 'Copy', send: 'Send',
-  cant_hear: 'Could not hear that. Try again or type.', mic_blocked: 'Microphone blocked. Allow mic access, or type your question.',
+  cant_hear: 'Could not hear that. Try again or type.', voice_off: 'Voice is not working right now. You can type your question.', mic_blocked: 'Microphone blocked. Allow mic access, or type your question.',
   step_photo: 'Checking the photo',
   step_two_ai: 'Two AIs looking at it',
   step_ai: 'AI looking at it',

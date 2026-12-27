@@ -3,6 +3,7 @@ import { stt as apiStt } from './api.js'
 
 const blobToB64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob) })
 const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+const worked = (r) => typeof r?.text === 'string'      // '' means it listened and heard no words; no text at all means the service failed
 const WAIT = 7000         // ms to wait for the first word
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
@@ -49,12 +50,17 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
       try { if (r.mr.state === 'inactive') have(); else r.mr.stop() } catch { have() }
     })
     if (IOS && s.stream) { s.stream.getTracks().forEach(t => t.stop()); s.stream = null }      // an open microphone makes iPhones play quietly
-    const out = blob.size < 800 ? { text: '' } : await apiStt(await blobToB64(blob), blob.type, cb.current.lang).catch(() => null)
+    let out = { text: '' }
+    if (blob.size >= 800) {
+      const b64 = await blobToB64(blob), t0 = Date.now(), ask = () => apiStt(b64, blob.type, cb.current.lang).catch(() => null)
+      out = await ask()
+      if (my === s.seq && !worked(out) && navigator.onLine && Date.now() - t0 < 4000) out = await ask()      // a short hiccup: the same words once more
+    }
     if (my !== s.seq) return
     setState('')
-    if (!out && !navigator.onLine) return cb.current.onError('pl_e_offline')
-    cb.current.onHeard({ text: out?.text || '', lang: out?.lang, cut, auto })
-  }, [meter])
+    if (!worked(out)) { hold(); return cb.current.onError(navigator.onLine ? 'voice_off' : 'pl_e_offline') }      // our side failed: never blame the speaker
+    cb.current.onHeard({ text: out.text, lang: out.lang, cut, auto })
+  }, [meter, hold])
 
   const tick = () => {
     const s = S.current, now = Date.now()

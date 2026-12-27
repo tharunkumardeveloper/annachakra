@@ -68,7 +68,7 @@ class handler(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n) or b"{}")
             audio = base64.b64decode(str(d.get("audio") or "").split(",")[-1] or b"")
             if len(audio) < 800:
-                return self._send(400, {"error": "Didn't catch that — hold the mic and speak."})
+                return self._send(400, {"text": "", "error": "Didn't catch that — hold the mic and speak."})
             if len(audio) > MAX_BYTES:
                 return self._send(413, {"error": "That clip is too long — keep it under 30 seconds."})
             mime, lang = str(d.get("mime") or "audio/webm"), str(d.get("lang") or "unknown")
@@ -79,9 +79,9 @@ class handler(BaseHTTPRequestHandler):
                                             "lang": out.get("language_code") or lang})
                 except urllib.error.HTTPError as e:
                     print(f"[stt] sarvam HTTP {e.code}: {e.read().decode()[:200]}", file=sys.stderr)
-                    if e.code not in (402, 403):
+                    if e.code not in (401, 402, 403, 429) and e.code < 500:      # the clip itself was refused
                         break
-            self._send(502, {"error": "Couldn't understand the audio right now — please type instead."})
+            self._send(502, {"error": "Voice is not working right now. Please type instead."})
         except Exception as e:
             print(f"[stt] {type(e).__name__}: {e}", file=sys.stderr)
             self._send(500, {"error": "Voice input failed."})
