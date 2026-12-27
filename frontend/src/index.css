@@ -675,9 +675,10 @@ html[lang]:not([lang="en"]) .action-bar .btn { font-size: 15px; }
   .ana-wide { display: grid !important; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; align-items: stretch; }
   .ana-wide > .ana-col { gap: 10px; }
 }
-/* Home on phones: everything on one screen */
+/* Home on phones: the camera stays on top, the cards below it scroll (on every screen height) */
 @media (max-width: 959px) {
-  .col-results:not(.is-paged) { overflow: hidden; }
+  .col-results:not(.is-paged) { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
+  .col-results:not(.is-paged)::-webkit-scrollbar { display: none; }
 }
 @media (min-width: 960px) and (max-height: 860px) { .home-langs { display: none; } }
 @media (min-width: 960px) and (max-height: 760px) { .extras { display: none !important; } .hero-title { font-size: 28px !important; } }
@@ -930,10 +931,6 @@ a.extra:hover .extra-t { color: var(--acl); }
   .drop-zone { padding: 16px !important; gap: 8px !important; }
   .drop-zone .drop-hint { display: none; }
   .drop-zone .drop-icon { transform-origin: center; zoom: .72; }
-}
-@media (max-width: 959px) and (max-height: 700px) {
-  .col-results:not(.is-paged) { overflow-y: auto !important; scrollbar-width: none; overscroll-behavior: contain; }
-  .col-results:not(.is-paged)::-webkit-scrollbar { display: none; }
 }
 .pv-facts > div > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .pv-facts .ev-chip { max-width: 100%; }

@@ -120,3 +120,10 @@ def test_weather_is_tried_twice_then_kept(monkeypatch):
     monkeypatch.setattr(P, "_sky", lambda *a: calls.append(a) or (days if len(calls) == 2 else None))
     assert P.sky(20, 77) == days and P.sky(20.01, 77.01) == days and len(calls) == 2
     assert P.sky(25, 80) is None and len(calls) == 4                      # a failure is not kept
+
+
+def test_the_home_page_can_be_scrolled_on_a_phone():
+    """My farm is longer than any phone screen: a rule that hides its overflow puts the forecast out of reach."""
+    css = (ROOT / "frontend/src/index.css").read_text(encoding="utf-8")
+    rules = re.findall(r"\.col-results:not\(\.is-paged\) \{([^}]*)\}", css)
+    assert any("overflow: hidden auto" in r for r in rules) and not any(re.search(r"overflow(-y)?: hidden;", r) for r in rules)
