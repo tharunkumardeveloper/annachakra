@@ -78,7 +78,7 @@ Not tested there: passport, phone alerts, switching language, a real phone.
 
 ## Planner review of 27 December 2026: fixed, each with a test in `tests/test_plan_rules.py`
 1. A cost edit ranks the crops again, with badges, "nearly equal" and "highest likely"
-2. Paddy prices without basmati and other premium types, saved and live. Haryana, Rajasthan, Delhi and Manipur have no clean recent price and use the all-India one, said on screen
+2. Paddy prices without basmati and other premium types, saved and live. Haryana, Rajasthan, Delhi and Manipur have no clean recent price and use the all-India one (live if there is one), said on screen
 3. When every crop will likely lose money the planner says so: no badge, plain "Grow this" button
 4. Crops whose price range held under 75% (gram, tur, soybean, groundnut) say "Price: not sure" and are never "Safer choice"
 5. Rice blast bar marks the typical 7.7% and "worst in trials"

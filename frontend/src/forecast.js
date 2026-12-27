@@ -31,12 +31,14 @@ export async function predict(body) {
 // Today's mandi price (Rs per quintal) for each crop in this state. A missing crop is fine: the server then
 // uses the last price on record and says which month it is from.
 // The feed can answer with an older record: over a week old is refused, and `days` (when asked for) gets each price's own date.
-export async function pricesToday(crops, state, days = {}) {
+// `india` collects all-India prices (10 mandis or more): the server uses one only where the state has no clean recent price, and says so.
+export async function pricesToday(crops, state, days = {}, india = {}) {
   const one = async (c) => {
     try {
       const d = await getPrices(c === 'rice' ? 'paddy' : c, state)
       const day = String(d?.date || '').split('/').reverse().join('-')            // 27/12/2026 -> 2026-12-27
-      if (!d?.found || d.clean === false || d.scope !== 'state' || !(d.median > 0) || !/^\d{4}-\d\d-\d\d$/.test(day) || daysSince(day) > 7) return null
+      if (!d?.found || d.clean === false || !(d.median > 0) || !/^\d{4}-\d\d-\d\d$/.test(day) || daysSince(day) > 7) return null
+      if (d.scope !== 'state') { if (d.count >= 10) { india[c] = Math.round(d.median); days[c] = day } return null }
       days[c] = day
       return [c, Math.round(d.median)]
     } catch { return null }
@@ -48,8 +50,8 @@ export async function pricesToday(crops, state, days = {}) {
 export async function makePlan(input) {
   const first = await predict({ action: 'plan', ...input })
   if (!first.available) return first
-  const days = {}, prices = await pricesToday(first.crops.map(c => c.crop), first.district.state, days)
-  const best = Object.keys(prices).length ? await predict({ action: 'plan', ...input, prices }) : first
+  const days = {}, prices_india = {}, prices = await pricesToday(first.crops.map(c => c.crop), first.district.state, days, prices_india)
+  const best = Object.keys(prices).length + Object.keys(prices_india).length ? await predict({ action: 'plan', ...input, prices, prices_india }) : first
   for (const c of best.crops || []) if (c.price.now_date === 'today') c.price.now_day = days[c.crop]
   return best.available ? best : first
 }

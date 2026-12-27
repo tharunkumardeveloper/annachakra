@@ -62,6 +62,9 @@ def test_saved_paddy_prices_are_common_paddy():
         assert scope == "india" and price == last["India"][0], state           # no clean price of their own in the last months: said on screen
     assert P.price_now("rice", "Punjab", 4387, NOW)[1] != "today"             # a live basmati price is refused too
     assert P.price_now("rice", "Punjab", 2400, NOW) == (2400.0, "today", "state")
+    assert P.price_now("rice", "Haryana", 4200, NOW, 2441) == (2441.0, "today", "india")       # today's all-India price beats the saved one
+    assert P.price_now("rice", "Haryana", None, NOW, 4200)[1] != "today"                        # but not a dear one
+    assert P.price_now("rice", "Uttar Pradesh", None, NOW, 2441)[2] == "state"                  # a state with its own price keeps it
 
 
 def test_kurukshetra_rice_is_not_basmati_money():

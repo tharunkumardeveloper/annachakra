@@ -30,15 +30,16 @@ export function useHarvest(farm) {
       const h = await predict({ action: 'harvest', ...ask })
       if (!on) return
       if (!h.available) { setState(h.reason); if (!['busy', 'offline'].includes(h.reason)) { saveForecast(id, null); setF(null) } return }
-      const today = await pricesToday([farm.crop], farm.district.state)
-      const p = await predict({ action: 'price', crop: farm.crop, state: farm.district.state, month: +h.harvest_on.slice(5, 7), price: today[farm.crop] || null })
+      const india = {}, days = {}, today = await pricesToday([farm.crop], farm.district.state, days, india)
+      const p = await predict({ action: 'price', crop: farm.crop, state: farm.district.state, month: +h.harvest_on.slice(5, 7), price: today[farm.crop] || null, price_india: india[farm.crop] || null })
+      if (p.available && p.now_date === 'today') p.now_day = days[farm.crop]
       if (!on) return
       const was = old?.h
       const moved = was && was.crop === h.crop && Math.abs(was.likely - h.likely) >= 0.1
       const a = old?.key ? JSON.parse(old.key) : {}
       const why = a.last_yield !== ask.last_yield ? 'last' : a.district !== ask.district ? 'place' : a.sown !== ask.sown ? 'date' : 'data'
       // Prices are compared only between two days that both had a real mandi price
-      const real = p.available && p.now_date === 'today'
+      const real = p.available && p.now_date === 'today' && p.now_scope !== 'india'
       const ref = old?.priceRef && was?.crop === h.crop ? old.priceRef : null
       const next = { key, at: localDay(), h, p: p.available ? p : null, change: moved ? { from: was.likely, to: h.likely, why, at: old.at } : old?.change && was?.crop === h.crop ? old.change : null,
         priceRef: ref || (real ? { likely: p.likely, at: localDay() } : null) }
@@ -113,7 +114,7 @@ export default function HarvestForecast({ farm, place, hv }) {
         </div>
       )}
 
-      {p && <p className="hf-line"><IndianRupee size={15} /><span><b>{t('hf_price', { a: rs(p.low), b: rs(p.high), m: monthText(+h.harvest_on.slice(5, 7), lang) })}</b> {t('hf_msp', { p: rs(p.msp) })}{p.weak && <b> {t('pl_weak')}.</b>}{p.now_scope === 'india' && <> {t('pl_now_ind', { p: rs(p.now), d: monthText(+p.now_date.slice(5), lang) + ' ' + p.now_date.slice(0, 4) })}</>}</span></p>}
+      {p && <p className="hf-line"><IndianRupee size={15} /><span><b>{t('hf_price', { a: rs(p.low), b: rs(p.high), m: monthText(+h.harvest_on.slice(5, 7), lang) })}</b> {t('hf_msp', { p: rs(p.msp) })}{p.weak && <b> {t('pl_weak')}.</b>}{p.now_scope === 'india' && <> {t('pl_now_ind', { p: rs(p.now), d: p.now_date === 'today' ? dayText(p.now_day, lang) : monthText(+p.now_date.slice(5), lang) + ' ' + p.now_date.slice(0, 4) })}</>}</span></p>}
       <button className="brief-more" onClick={() => setOpen(!open)} aria-expanded={open}>{t(open ? 'less' : 'hf_more')} <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : 'none' }} /></button>
       {open && (
         <div className="hf-det">

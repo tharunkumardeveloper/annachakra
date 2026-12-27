@@ -60,7 +60,8 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
   const [ai, setAi] = useState(null)
   const name = t(`cn_${c.crop}`)
   const [bk, bc, BI] = BADGE[badgeOf(res, i)] || []
-  const priceNow = c.price.now_date === 'today' ? (c.price.now_day === localDay() ? t('pl_now_today', { p: rs(c.price.now) }) : t('pl_now_old', { p: rs(c.price.now), d: dayText(c.price.now_day, lang) }))
+  const priceNow = c.price.now_date === 'today' && c.price.now_scope === 'india' ? t('pl_now_ind', { p: rs(c.price.now), d: dayText(c.price.now_day, lang) })
+    : c.price.now_date === 'today' ? (c.price.now_day === localDay() ? t('pl_now_today', { p: rs(c.price.now) }) : t('pl_now_old', { p: rs(c.price.now), d: dayText(c.price.now_day, lang) }))
     : t(c.price.now_scope === 'india' ? 'pl_now_ind' : 'pl_now_old', { p: rs(c.price.now), d: monthText(+c.price.now_date.slice(5), lang) + ' ' + c.price.now_date.slice(0, 4) })
   const speech = [t('pl_say1', { crop: name, a: rsRound(c.low), b: rsRound(c.high) }), t('pl_say2', { a: num(c.yield.low), b: num(c.yield.high) }), `${lossText(t, c.loss_in_10)}.`, t('pl_say4')].join(' ')
   const explain = async () => {
