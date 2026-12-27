@@ -205,3 +205,10 @@ def test_unknown_numbers_are_rejected(monkeypatch):
     say("Likely harvest is 20.6 quintals, ₹1,25,000.");  assert P.explain({"facts": facts})["available"]
     say("संभावित उपज २०.६ क्विंटल है।");  assert P.explain({"facts": facts, "lang": "hi-IN"})["available"]
     say("You will get 25 quintals.");  assert P.explain({"facts": facts}) == {"available": False, "reason": "unknown_number"}
+
+
+def test_sowing_weeks_compare_only():
+    r = P.sowing({"district": LUDHIANA, "crop": "wheat"})
+    assert r["available"] and max(w["harvest_pct"] for w in r["weeks"]) == 100 and "yield" not in json.dumps(r["weeks"])
+    assert P.sowing({"district": NAGPUR, "crop": "wheat"}) == {"available": False, "reason": "district_not_covered"}
+    assert not P.sowing({"district": LUDHIANA, "crop": "wheat", "water": "rainfed"})["available"]

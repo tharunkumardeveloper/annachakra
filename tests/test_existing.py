@@ -51,3 +51,11 @@ def test_soil_card_arithmetic():
 def test_crop_names():
     assert canon_crop("Paddy") == "rice" and canon_crop("Chickpea") == "gram" and canon_crop("Tomato plant") == "tomato"
     assert canon_issue("Rice blast", "rice") == "blast" and canon_issue("Yellow rust", "wheat") == "rust"
+
+
+def test_no_push_before_sowing():
+    import push
+    wx = {"alerts": [{"id": "blast", "level": "high"}], "spray": {"ok_now": True}}
+    sub = lambda sown: {"farm": {"crop": "rice", "sown": sown}, "texts": {"nt_risk_t": "{what} {crop}", "al": {"blast": "Blast"}, "lvl": {}}}
+    assert push.message(sub("2020-07-01"), wx, {}) and push.message(sub(""), wx, {})          # sown, and old subscriptions without a date
+    assert push.message(sub("2099-07-01"), wx, {}) is None

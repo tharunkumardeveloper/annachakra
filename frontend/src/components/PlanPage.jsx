@@ -18,6 +18,37 @@ const WARN = { below_msp: 'pl_c_msp', part_irrigated: 'pl_c_irr', same_crop: 'pl
 const LEFT = { not_season: 'pl_l_season', no_history: 'pl_l_none', rare_here: 'pl_l_rare', needs_water: 'pl_l_water', crop_not_covered: 'pl_l_none' }
 const SOIL = { n: 'sc_n', p: 'sc_p', k: 'sc_k', oc: 'sc_oc', s: 'sc_s', zn: 'sc_zn', fe: 'sc_fe', cu: 'sc_cu', mn: 'sc_mn', b: 'sc_b' }
 
+// "Sow now or wait": saved simulation results, so the slider answers at once. Hidden where we have none.
+function SowWeek({ crop, sow, res, t, lang }) {
+  const [d, setD] = useState(null)
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    let on = true
+    predict({ action: 'sowing', district: res.district.id, crop, water: res.water }).then(r => {
+      if (!on || !r.available) return
+      const k = r.weeks.findIndex(w => w.day >= sow.slice(5))
+      setD(r); setI(k < 0 ? r.weeks.length - 1 : k)
+    })
+    return () => { on = false }
+  }, [crop, sow, res.district.id, res.water])
+  if (!d) return null
+  const w = d.weeks[i], less = 100 - w.harvest_pct, most = Math.max(...d.weeks.map(x => x.water_mm))
+  const day = new Date(`2026-${w.day}T12:00`).toLocaleDateString(lang, { day: 'numeric', month: 'long' })
+  const text = less < 2 ? t('sw_best') : t('sw_less', { n: less })
+  return (
+    <div className="sw">
+      <b className="sw-h">{t('sw_title')}</b>
+      <input type="range" min="0" max={d.weeks.length - 1} value={i} onChange={e => setI(+e.target.value)} aria-label={t('sw_title')} aria-valuetext={`${day}: ${text}`} />
+      <p><b>{day}</b>: {text}</p>
+      <div className="sw-bars">
+        <span>{t('pl_harvest')}</span><i><em style={{ width: `${w.harvest_pct}%` }} /></i><b>{w.harvest_pct}%</b>
+        <span>{t('sw_water')}</span><i><em className="wt" style={{ width: `${w.water_mm / most * 100}%` }} /></i><b>{w.water_mm} mm</b>
+      </div>
+      <p className="src-line">{t('sw_note', { a: d.years[0], b: d.years[1] })} {d.sources.map((x, k) => <React.Fragment key={x.url}>{k ? ' · ' : ''}<a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></React.Fragment>)}</p>
+    </div>
+  )
+}
+
 const lossText = (t, n) => (n < 1 ? t('pl_loss0') : t('pl_loss', { n }))
 
 function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo }) {
@@ -60,6 +91,7 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
             {c.why.filter(w => WHY[w.k]).map(w => <li key={w.k}>{w.k === 'loss' ? <TriangleAlert size={15} /> : <Check size={15} />}<span>{w.k === 'loss' ? lossText(t, c.loss_in_10) : t(WHY[w.k], { n: w.pct, p: rs(w.msp || 0) })}</span></li>)}
             {c.warn.map(w => <li key={w.k} className="warn"><TriangleAlert size={15} /><span>{t(WARN[w.k], { n: w.pct, p: rs(w.msp || 0), now: rs(w.now || 0) })}</span></li>)}
           </ul>
+          {!demo && <SowWeek crop={c.crop} sow={c.sow} res={res} t={t} lang={lang} />}
           {edit ? (
             <form className="pl-edit" onSubmit={e => { e.preventDefault(); saveCost() }}>
               <label className="pl-f"><span>{t('pl_cost_q')}</span><input type="number" inputMode="numeric" min="1" max="999999" value={val} onChange={e => setVal(e.target.value)} autoFocus /></label>

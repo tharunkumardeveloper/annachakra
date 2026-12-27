@@ -35,3 +35,6 @@ No model, input or threshold was changed after seeing test results.
 ## Money
 Profit = yield x price - cost, drawn 2,000 times from the two ranges. Yield and price are drawn independently: the measured link was r = 0.04 over 420 state-seasons, not distinguishable from zero. Crops are ranked by the profit reached in 3 of 4 draws, not by the best case.
 Cost is A2+FL (paid costs plus family labour) from the government survey, per state, brought to today's level with the cost the government publishes beside the MSP. It does not fall when the harvest falls.
+
+## Which week to sow (optional, separate)
+`ml/sowing_table.py` runs AquaCrop (FAO) over 20 past years for irrigated wheat in five north-western districts. Its crop is not tuned to Indian varieties, so only the difference from the best week is kept. The pass rule was written before the first run: the best week must fall between 22 October and 19 November, and 24 December must reach at most 90% of it. Maize and rain-fed fields are not offered because we had no such check for them.

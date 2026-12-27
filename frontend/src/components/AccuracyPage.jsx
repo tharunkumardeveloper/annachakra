@@ -143,7 +143,7 @@ function Forecasts({ t }) {
         <tbody>{rows.map(r => (
           <tr key={r.crop + r.season}><td><b>{t(`cn_${r.crop}`)}</b> · {t(`pl_${r.season}`)}</td><td data-l={t('pa_n')}>{r.districts}, {r.n_test.toLocaleString('en-IN')}</td>
             <td data-l={t('pa_best')}>{r.best_baseline_mae.toFixed(2)}</td><td data-l={t('pa_model')}>{r.model_mae == null ? t('pa_none') : r.model_mae.toFixed(2)}</td>
-            <td data-l={t('pa_uses')}>{r.ships ? t('pa_model') : t(`pa_${r.shipped_baseline}`)}: <span className="pa-uses">{r.mae.toFixed(2)}</span> ({Math.round(r.mae_pct)}%)</td><td data-l={t('pa_in')}>{inside(r.coverage)}</td></tr>
+            <td data-l={t('pa_uses')}><span>{r.ships ? t('pa_model') : t(`pa_${r.shipped_baseline}`)}: <span className="pa-uses">{r.mae.toFixed(2)}</span> ({Math.round(r.mae_pct)}%)</span></td><td data-l={t('pa_in')}>{inside(r.coverage)}</td></tr>
         ))}</tbody>
       </table>
       {!all && <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setAll(true)}>{t('pa_all', { n: d.yields.length })}</button>}

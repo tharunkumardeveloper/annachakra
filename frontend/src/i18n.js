@@ -782,6 +782,8 @@ export const EN = {
   pl_how3: 'Cost: a government farm survey for your state, brought up to this season. It does not go down when the harvest is poor.',
   pl_how4: 'We mixed 2,000 possible harvests and prices. Crops are ranked by what is left in a poor year.', pl_how5: 'We tested weather and learning models too. None beat the simple method by enough, so we use the simple one.',
   pl_acc: 'See how well this works', pl_src: 'Sources:',
+  sw_title: 'Which week to sow', sw_best: 'as good as the best week', sw_less: 'about {n}% less harvest than the best week', sw_water: 'Irrigation water',
+  sw_note: 'A computer simulation with the weather of {a} to {b}, for an irrigated field with loam soil. It compares weeks only. Your variety may differ.',
   // Harvest forecast in My farm
   hf_title: 'Likely harvest', hf_unit: 'quintals per acre', hf_range: '{a} to {b} in most years', hf_basis: 'Based on farms in your district.', hf_adj: 'Adjusted with your last harvest.', hf_upd: 'Updated {d}.',
   hf_no_crop: 'We can’t forecast this crop’s harvest yet. Prices and disease watch still work.', hf_no_hist: 'Your district has too few records for this crop, so we can’t forecast it.', hf_no_season: 'This crop is not usually sown in that month here, so we have no records to compare with. Check the sowing date.',

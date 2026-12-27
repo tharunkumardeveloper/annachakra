@@ -28,6 +28,7 @@ The camera tools below (Crop Doctor, Harvest Grade, Food Saver, Farm Passport) w
 | **Before you sow** (`/plan`) | Compares the crops of the season for your district in **rupees per acre**. The first crop is the one that leaves the most money **in a poor year**, not the one with the biggest best case. It says how often each crop loses money and why other crops were left out |
 | **Likely harvest** in My farm | A low, likely and high harvest for the plot, a price range at harvest with the MSP beside it, and an adjustment for the farmer's own last harvest |
 | **Sick leaf → harvest at risk** | A confident, moderate or severe diagnosis shows what studies say the disease can take, with the source, beside the forecast. Mild, unsure or disputed scans change nothing |
+| **Which week to sow** | For irrigated wheat in five north-western districts: how each sowing week compares with the best one, from an offline FAO AquaCrop simulation |
 | **Forecast tests in public** ([/accuracy](https://annachakra-seven.vercel.app/accuracy)) | Every crop, including where we do badly |
 
 ### How good are the forecasts?
