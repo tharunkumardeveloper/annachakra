@@ -12,7 +12,7 @@ const PROBLEM = new Set(['act', 'danger', 'watch'])
 const dateLabel = (d, lang) => d.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' })
 const whenLabel = (iso, lang) => new Date(iso).toLocaleString(lang, { weekday: 'short', hour: 'numeric' })
 
-export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], prices, near, forecast, t, lang = 'en-IN' }) {
+export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], prices, near, forecast, water, t, lang = 'en-IN' }) {
   const crop = t(`cn_${farm.crop}`)
   const now = Date.now()
   const out = []
@@ -29,6 +29,9 @@ export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], pr
 
   // 2 · rain is coming: do not spray
   if (w && !w.spray.ok_now && w.spray.reason_id === 'rain') out.push({ id: 'rain', title: t('nt_rain'), body: t('nt_rain_d') })
+
+  // 2b · the plot needs water today
+  if (water) out.push({ id: `water-${farm.crop}`, title: `${crop}: ${water}`, body: t('wa_feel') })
 
   // 3 · spray waiting days: safe to pick from today, or not yet while the crop is ready
   const sprays = sprayLog.filter(e => e.phi > 0).map(e => ({ ...e, safe: fromDay(e.d).getTime() + e.phi * DAY }))

@@ -6,6 +6,7 @@ Crop prediction: what to sow, how much it may give, and what it may sell for.
     plan       {district, month, acres, water, last_crop, soil_low, prices}  -> ranked crops, and why others were left out
     harvest    {district, crop, sown, last_yield, issue}  -> a harvest range, rain so far, a cited disease scenario
     price      {crop, state, month, price}  -> a price range at harvest, with the support price
+    water      {crop, sown, last, soil, lat, lon | district, dry}  -> water today, or wait how long (FAO-56 soil-water sum)
     sowing     {district, crop}  -> the sowing-week table, or available: false
     understand {text, asking, month_now}  -> what a spoken question asks for: intent, crop, district, month, water. Never a figure
     explain    {facts, lang}  -> three plain sentences by the AI, only if every number in them is in the facts
@@ -14,9 +15,9 @@ Every figure comes from the files in _model/predict (built by ml/export.py from 
 makes or changes one. District statistics are not one farmer's field: answers carry basis: "district".
 """
 from http.server import BaseHTTPRequestHandler
-import datetime as dt, difflib, json, math, os, re, sys, urllib.request
+import datetime as dt, difflib, json, math, os, re, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import limit, loss, paddy, store   # noqa: E402
+from _lib import limit, loss, paddy, store, water as soil_water   # noqa: E402
 from _lib import predict_core as core   # noqa: E402
 from _lib.agri import canon_issue   # noqa: E402
 
@@ -337,6 +338,65 @@ def price(b, now=None):
                 data_to=data("prices")["data_to"], msp=c["msp"], msp_season=c["season"], sources=[SRC_PRICE, {"name": f"MSP, {c['season']} (PIB)", "url": c["url"]}])
 
 
+# ── water ────────────────────────────────────────────────────────────────────
+_SKY = {}                                      # (place, day) -> (time, days): kept for an hour while this server lives
+
+
+def sky(lat, lon):
+    """Water demand and rain of the last 60 days and the next 7, from Open-Meteo -> [(date, et0, rain, chance)] or None."""
+    key = f"{lat:.1f},{lon:.1f},{today()}"
+    if key in _SKY and time.time() - _SKY[key][0] < 3600:
+        return _SKY[key][1]
+    days = _sky(lat, lon) or _sky(lat, lon)     # one more try: a failed call is usually a passing one
+    if days:
+        if len(_SKY) > 500:
+            _SKY.clear()
+        _SKY[key] = (time.time(), days)
+    return days
+
+
+def _sky(lat, lon):
+    url = (f"https://api.open-meteo.com/v1/forecast?latitude={lat:.2f}&longitude={lon:.2f}&daily=et0_fao_evapotranspiration,precipitation_sum,"
+           "precipitation_probability_max&past_days=61&forecast_days=7&timezone=Asia%2FKolkata")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=6) as r:
+            d = json.loads(r.read())["daily"]
+        return [(a, e, p or 0, c or 0) for a, e, p, c in zip(d["time"], d["et0_fao_evapotranspiration"], d["precipitation_sum"], d["precipitation_probability_max"])]
+    except Exception as e:
+        print(f"[predict] water weather {type(e).__name__}", file=sys.stderr)
+        return None
+
+
+def water(b, now=None):
+    now, crop = now or today(), crop_of(b)
+    if crop not in soil_water.CROPS:
+        return {"available": False, "reason": "no_crop"}
+    try:
+        sown = dt.date.fromisoformat(str(b.get("sown"))[:10])
+        last = dt.date.fromisoformat(str(b["last"])[:10]) if b.get("last") else None
+        dry = dt.date.fromisoformat(str(b["dry"])[:10]) if b.get("dry") else None      # no rain on the plot up to this day, says the farmer
+    except ValueError:
+        raise Bad("sown and last must be dates like 2026-11-20")
+    if b.get("soil") not in soil_water.SOILS:
+        raise Bad("soil must be sandy or loam")
+    if last and last > now:
+        raise Bad("last cannot be in the future")
+    at = number(b, "lat", -90, 90), number(b, "lon", -180, 180)
+    if None in at:
+        d = district(b)
+        at = d["lat"], d["lon"]
+    ask = lambda past, ahead: soil_water.advise(crop, (now - sown).days, (now - last).days if last else None, b["soil"], past, ahead, max(0, (now - dry).days) if dry else None)
+    early = ask([(0, 0)] * soil_water.MAX_BACK, [(0, 0, 0)])                     # reasons that need no weather
+    if not early["available"]:
+        return early
+    days = sky(*at)
+    past = [(e, p) for a, e, p, _ in days or [] if a < now.isoformat()]
+    ahead = [(e, p, c) for a, e, p, c in days or [] if a >= now.isoformat() and e is not None]
+    if len(ahead) < 3 or any(e is None for e, _ in past):
+        return {"available": False, "reason": "busy"}
+    return ask(past, ahead)
+
+
 # ── districts, sowing, explain ───────────────────────────────────────────────
 def km(a, b):
     la, lo, lb, lp = map(math.radians, (a[0], a[1], b[0], b[1]))
@@ -435,7 +495,7 @@ def explain(b):
     return {"available": True, "text": text[:700]}
 
 
-ACTIONS = {"districts": districts, "plan": plan, "harvest": harvest, "price": price, "sowing": sowing, "understand": understand, "explain": explain}
+ACTIONS = {"districts": districts, "plan": plan, "harvest": harvest, "price": price, "water": water, "sowing": sowing, "understand": understand, "explain": explain}
 
 
 class handler(BaseHTTPRequestHandler):

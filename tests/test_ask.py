@@ -90,5 +90,5 @@ def test_labels_carry_every_blank():
     for f in (ROOT / "frontend/src/locales").glob("*.json"):
         labels = json.loads(f.read_text(encoding="utf-8"))
         assert not [k for k, v in en.items() if k in labels and blanks(v) != blanks(labels[k])], f.name
-        assert all(k in labels for k in en if k.startswith("as_")), f.name
+        assert all(k in labels for k in en if k.startswith(("as_", "wa_", "ah_"))), f.name
     assert len(list((ROOT / "api").glob("*.py"))) == 12                          # no new API file: the Vercel limit

@@ -27,3 +27,6 @@
 ## Proof of the ODC-BY licence
 Checked on 27 December 2026. The India Data Portal names "Open Data Commons Attribution License" as the licence of all four datasets above: on each dataset page beside "License" (for yields: https://ckandev.indiadataportal.com/dataset/area-production-yield-apy) and in the portal's own record, field `license_title` (https://ckandev.indiadataportal.com/api/3/action/package_show?id=area-production-yield-apy).
 This is the portal's statement. The ministries' own terms were not checked separately.
+
+## Watering
+Crop water use, stage lengths, root depths and soil water: [FAO Irrigation and Drainage Paper 56](https://www.fao.org/4/x0490e/x0490e00.htm), tables 11, 12, 19 and 22. Mustard has no stage lengths there, so those of safflower are used. First wheat watering at crown root stage: [Department of Agriculture, Himachal Pradesh](https://agriculture.hp.gov.in/?p=16855). Daily water demand and rain: Open-Meteo.

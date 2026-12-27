@@ -1582,3 +1582,7 @@ html[data-ts="l"] .plan-page .card, html[data-ts="l"] .plan-page .pl-res-h { zoo
 /* The results column scrolls: its cards must keep their full height, not shrink to fit (long Tamil labels spilled out) */
 .col-results:not(.is-paged) > :is(.plan-card, .chat) { flex: none; }
 .chat-go { align-self: flex-start; margin-top: 6px; }
+.wtr p { margin: 6px 0; } .wtr-say { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 8px 0 4px; } .wtr-say svg { flex: none; }
+.wtr-say.water, .wtr-say.rain { color: #60a5fa; } .wtr-say.soon { color: #facc15; } .wtr-say.wait { color: #4ade80; }
+:root[data-theme="sun"] .wtr-say.water, :root[data-theme="sun"] .wtr-say.rain { color: #1d4ed8; } :root[data-theme="sun"] .wtr-say.soon { color: #854d0e; } :root[data-theme="sun"] .wtr-say.wait { color: #166534; }
+.wtr-acts, .fs-quick.wtr-q { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; overflow: visible; }

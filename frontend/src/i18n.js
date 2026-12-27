@@ -768,6 +768,17 @@ export const EN = {
   pl_none: 'No crop here is likely to make money at these costs.', pl_weak: 'Price: not sure', pl_c_weak: 'We are not sure of this price. In our test, only {n}% of real prices fell inside the range.', pl_now_ind: 'No clean recent price from your state. All-India price: {p}, {d}',
   // Ask Anna (voice planner)
   as_title: 'Ask Anna', as_sub: 'By voice, typing or tapping', as_sow: 'What should I sow?', as_harvest: 'How much will I harvest?', as_price: 'What price might I get?', as_d: 'Which district is your farm in?', as_crop: 'Which crop?', as_m: 'Which month will you sow?', as_m2: 'Which month did you sow, or will you sow?', as_m3: 'Which month will you sell?', as_w: 'Do you have irrigation, or only rain?', as_no_d: 'I could not find that district. Please say the district and the state.', as_other: 'I can tell you three things: what to sow, how much you may harvest, and what price you may get.', as_best: '{crop} leaves you the most money in a poor year.', as_open: 'Open the full plan', as_loss: '{crop}: in a bad year you may lose {a} per acre, in a good year you may earn {b}.', as_loss2: '{crop}: you may lose between {b} and {a} per acre.',
+  // Water or wait, and the harvest that really came in
+  ah_high: 'That is far above harvests in your district. Check the quintals and the acres.', wa_full: 'We assume the soil was fully wet on the day you watered, or on the sowing day.',
+  wa_title: 'Water or wait?', wa_ask_last: 'When did you last water this plot?', wa_ago: '{n} days ago', wa_never: 'Not since sowing',
+  wa_ask_soil: 'What is your soil like?', wa_sandy: 'Sandy: water sinks fast', wa_loam: 'Loam or clay: holds water', wa_water: 'Water today',
+  wa_soon: 'Water in 1 or 2 days', wa_wait: 'Wait about {n} days', wa_long: 'No need to water for at least {n} days', wa_rain: 'Wait: rain is likely. Check again tomorrow',
+  wa_why: 'Since the last watering, the crop has used about {u} mm of water and rain gave back about {r} mm.', wa_first: 'Wheat needs its first watering about 3 weeks after sowing, when new roots form.', wa_feel: 'Feel the soil a hand deep first. If it is moist, wait.', wa_did: 'I watered today',
+  wa_dry: 'It did not rain here', wa_limit: 'The soil has lost about {a} mm of water. This crop does well until about {b} mm.', wa_note: 'Worked out from the weather with the FAO method, not measured in your field.', wa_no_crop: 'We can’t work out water for this crop. Ask your KVK.',
+  wa_late: 'Harvest is near. Ask your KVK before you water.', ah_title: 'Your harvest and our forecast', ah_total: 'Total harvest, in quintals', ah_acres: 'Acres harvested',
+  ah_save: 'Save my harvest', ah_bad: 'Enter the total harvest and the acres.', ah_inside: 'Inside our range', ah_above: 'Better than our range',
+  ah_below: 'Below our range', ah_res: 'You harvested {a} quintals per acre. We said {b}, between {c} and {d}.', ah_tally: '{n} of your {m} harvests fell inside our range.', ah_next: 'We will use this in your next forecast for this crop.',
+  ah_edit: 'Correct it',
   pl_h_weak: 'Harvest: not sure', pl_l_wrong: 'The official record for this crop looks wrong, so we don’t show it.',
   hf_worst: 'worst in trials', hf_typical: 'typical in farmers’ fields ({f}% less)',
   pl_safer: 'Safer choice', pl_least: 'Least risky here', pl_risky: 'Can earn more, but riskier', pl_likely_s: 'likely per acre',

@@ -11,6 +11,7 @@ import { LS } from '../useStore.js'
 import { whereAmI } from '../api.js'
 import { localDay } from '../day.js'
 import { saveFarm } from '../plots.js'
+import { lastYield } from '../season.mjs'
 import { setCostAndRank, badgeOf, recommends } from '../planRank.mjs'
 import { makePlan, predict, FORECAST_CROPS, seasonOf, rs, rsRound, num, dayText, monthText, say, saveForecast, lossText, profitText, planFacts } from '../forecast.js'
 
@@ -160,7 +161,8 @@ export default function PlanPage() {
     const d = plan.demo
     const f = { crop: c.crop, sown: d ? d.sown : c.sow, type: farm?.type || 'chemical', water: plan.res.water, acres: plan.res.acres,
       district: { id: plan.res.district.id, name: plan.res.district.name, state: plan.res.district.state }, ...(d ? { demo: true, asOf: d.as_of } : { planned: true }) }
-    const id = saveFarm(f, !!farm)
+    const mine = d ? undefined : lastYield(LS.get('harvests', []), c.crop, plan.res.district.id)
+    const id = saveFarm({ ...f, lastYield: mine }, !!farm)
     if (d) saveForecast(id, { at: d.as_of, h: d.harvest, p: d.price, sick: d.sick })
     LS.set('mode', 'crop'); LS.set('welcomed', true)
     location.href = '/?nointro'

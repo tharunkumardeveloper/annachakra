@@ -11,6 +11,12 @@ On the branch `revamp-crop-prediction` only. `main` on GitHub and the live site 
 - `/accuracy`: harvest and price forecast tests
 - 12 function files in `api/`, exactly the Vercel Hobby limit
 
+## On the branch `season-tools` (on top of `voice-planner`, not merged)
+- **Water or wait?** in My farm: water today, wait for rain, or wait N days, with the reason. A daily soil-water sum (FAO-56) from the sowing date, the last watering, the soil (sandy or loam/clay) and Open-Meteo rain. `api/_lib/water.py`, served by `api/predict.py`; still 12 function files.
+  - 13 crops. No advice for rice, gram, onion, okra, tur, or crops that stay for years; none for rain-fed plots or near harvest.
+  - Not checked against real fields. Our own choices, not from the paper: 0.3 m seedling roots; rain "likely" means 60% chance and 10 mm by tomorrow. The wait never counts on rain that is only forecast.
+- **Your harvest and our forecast**: when the crop is ready, the farmer enters the total harvest and acres, sees it beside our range, and the next forecast of that crop in that district uses it (weight 0.4, as before). Kept on the phone only.
+
 ## Harvest tests (2019-2024, 19,115 forecasts, quintals per acre)
 No weather or learning model beat the best simple method by the 5% fixed beforehand, so a simple method ships for every crop season.
 

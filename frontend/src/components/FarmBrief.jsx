@@ -13,6 +13,9 @@ import { farmAlerts, sendFarmAlerts } from '../farmAlerts.js'
 import { LangCtx } from '../i18n.js'
 import BottleCheck from './BottleCheck.jsx'
 import SoilCard from './SoilCard.jsx'
+import WaterCard, { useWater, waterHead } from './WaterCard.jsx'
+import AfterHarvest from './AfterHarvest.jsx'
+import { find as findHarvest, lastYield } from '../season.mjs'
 import HarvestForecast, { useHarvest } from './HarvestForecast.jsx'
 import { issueOf, dayText } from '../forecast.js'
 import { getPlots, activePlotId, choosePlot, saveFarm, removePlot } from '../plots.js'
@@ -136,7 +139,9 @@ export function Setup({ farm, place, onSave, onCancel, onRemove }) {
 
       <div className="fs-foot">
         <span className="brief-place"><MapPin size={12} /> {place?.name || t('farm_locating')}</span>
-        <button className="btn btn-primary btn-sm" onClick={() => onSave({ ...(farm?.crop === crop ? farm : { acres: farm?.acres, district: farm?.district }), crop, sown: tree ? '' : sown, type, water, planned: planned && !tree ? true : undefined, demo: undefined, asOf: undefined })}>{t('farm_save')}</button>
+        <button className="btn btn-primary btn-sm" onClick={() => onSave({ ...(farm?.crop === crop ? farm : { acres: farm?.acres, district: farm?.district }), crop, sown: tree ? '' : sown, type, water, planned: planned && !tree ? true : undefined, demo: undefined, asOf: undefined,
+          // a new sowing starts dry, and takes the last recorded harvest of this crop here
+          ...(farm?.crop === crop && farm?.sown === sown ? {} : { watered: undefined, dry: undefined, lastYield: lastYield(LS.get('harvests', []), crop, farm?.district?.id, sown) || (farm?.crop === crop ? farm?.lastYield : undefined) }) })}>{t('farm_save')}</button>
       </div>
       <p className="fine">{t('farm_private')}{onRemove && <> · <button className="linkish danger" onClick={onRemove}><Trash2 size={12} /> {t('plot_remove')}</button></>}</p>
     </motion.div>
@@ -241,8 +246,12 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   }, [alerts, farm?.crop, place?.lat, lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const hv = useHarvest(farm)
+  const reaped = findHarvest(LS.get('harvests', []), farm)
+  const [, redraw] = useState(0)
   const wait = farm?.planned && farm.sown ? -daysSince(farm.sown) : null        // days until a planned sowing (0 or less: the day has come)
   const st = farm && !farm.planned ? stageOf(farm.crop, farm.sown, farm.demo ? farm.asOf : '') : null
+  const wets = !!(farm && st && farm.water === 'irrigated' && !farm.demo && !reaped && st.id !== 'harvest')
+  const wa = useWater(farm, place, wets)
   const mine = farm?.planned || farm?.demo ? [] : (w?.alerts || []).filter(a => !farm || a.crops.includes(cropKey(farm.crop) || farm.crop))
   const last = (sprayLog || []).filter(e => e.phi > 0).map(e => ({ ...e, safe: new Date(fromDay(e.d).getTime() + e.phi * 864e5) }))
     .filter(e => e.safe > Date.now()).sort((a, b) => b.safe - a.safe)[0]
@@ -250,8 +259,8 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
   // Phone alerts, one message per scenario (risk, rain, safe-to-pick, re-check, spray window, new stage, harvest)
   useEffect(() => {
     if (!alerts || !w || !farm || farm.demo) return
-    sendFarmAlerts(farmAlerts({ farm, st, w, risks: mine, sprayLog, scanLog, prices: prices.data, near, forecast: hv.f, t, lang }))
-  }, [alerts, w, farm, prices.data, near, hv.f]) // eslint-disable-line react-hooks/exhaustive-deps
+    sendFarmAlerts(farmAlerts({ farm, st, w, risks: mine, sprayLog, scanLog, prices: prices.data, near, forecast: hv.f, water: wa?.say === 'water' ? waterHead(t, wa) : '', t, lang }))
+  }, [alerts, w, farm, prices.data, near, hv.f, wa]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!farm && !editing) return (
     <>
@@ -311,7 +320,9 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
         <span className="bt-ic">{today.icon}</span>
         <span><small>{t('today_l')}</small><b>{today.head}</b><span>{today.body}</span></span>
       </motion.div>
-      <HarvestForecast farm={farm} place={place} hv={hv} />
+      {wets && <WaterCard key={`w${activePlotId()}`} farm={farm} r={wa} place={place} />}
+      {!farm.demo && farm.district && (reaped || st?.id === 'harvest') && <AfterHarvest key={`h${activePlotId()}${farm.sown}`} farm={farm} h={hv.f?.h} onSaved={() => redraw(x => x + 1)} />}
+      {!reaped && <HarvestForecast farm={farm} place={place} hv={hv} />}
       <a className="fs-plan" href="/plan"><Sprout size={15} /> {t('pl_next')} <ChevronRight size={14} /></a>
       {!w && place?.lat && <p className="muted brief-wait"><Hourglass size={12} /> {t('wx_loading')}</p>}
       <button className="brief-more" onClick={() => setMore(!more)} aria-expanded={more}>
