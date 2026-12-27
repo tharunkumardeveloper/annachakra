@@ -585,7 +585,7 @@ select { appearance: none; -webkit-appearance: none; }
 .pv-seal.bad { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.35); color: #fca5a5; }
 .pv-seal-t { font-family: var(--fh); font-weight: 800; font-size: 18px; }
 .pv-seal-s { font-size: 13px; opacity: .85; }
-.pv-grid { display: grid; gap: 14px; }
+.pv-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 820px) { .pv-grid { grid-template-columns: 1.1fr 1fr; align-items: start; } }
 .pv-main, .pv-chain { padding: 18px; }
 .pv-crop { font-family: var(--fh); font-size: 32px; letter-spacing: -.03em; text-transform: capitalize; margin-top: 4px; }
@@ -1597,3 +1597,6 @@ html[data-ts="l"] .plan-page .card, html[data-ts="l"] .plan-page .pl-res-h { zoo
 :root[data-theme="sun"] .mode-tab.on .mode-loop { color: var(--tx2); }
 :root[data-theme="sun"] :is(.chip-status, .step-n, .phi, .hazard, .route-l, .route-l *, .meter-label *, .grade, .meter-label, .bar-listen-label) { color: var(--tx) !important; }
 :root[data-theme="sun"] :is(.tr-kind, .fw-go, .linkish, .plot-chip.add) { color: #166534 !important; }
+/* Long words in Malayalam and Tamil: wrap inside the button instead of leaving the screen */
+.fs-seg, .fs-seg button { min-width: 0; max-width: 100%; } .fs-seg button { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.acc-card .btn-sm { white-space: normal; max-width: 100%; height: auto; line-height: 1.25; }
