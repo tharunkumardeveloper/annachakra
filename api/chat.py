@@ -429,12 +429,13 @@ def _refused_text(err):
         return ""
 
 
-def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30):
+def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30, careful=False):
+    # careful = the written advice under a scan: qwen words it better (it does not call an unsure finding confirmed)
     # Told to talk like a neighbour, the model forgot the format in long prompts: the reminder is the last thing it reads
     if json_mode and messages and messages[-1].get("role") == "user":
         messages = messages[:-1] + [{**messages[-1], "content": str(messages[-1]["content"]) + JSON_ONLY}]
     last = None
-    for model in dict.fromkeys([GROQ_TEXT, GROQ_MODEL]):
+    for model in dict.fromkeys([GROQ_MODEL, GROQ_TEXT] if careful else [GROQ_TEXT, GROQ_MODEL]):
         try:
             return _groq_one(model, sys_text, messages, max_tokens, temp, json_mode, timeout)
         except urllib.error.HTTPError as e:
@@ -495,13 +496,13 @@ def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeo
     return text
 
 
-def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=25, prose_ok=False):
+def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=25, prose_ok=False, careful=False):
     """Groq first (retrying once after a short rate-limit wait), then Gemini (one retry on 5xx/429)."""
     t0 = time.time()
     if groqkeys.keys():
         for attempt in range(2):
             try:
-                out = _groq(sys_text, messages, max_tokens, temp, json_mode, timeout)
+                out = _groq(sys_text, messages, max_tokens, temp, json_mode, timeout, careful)
                 print(f"[chat] groq ok {time.time() - t0:.1f}s", file=sys.stderr)
                 return out, "groq"
             except urllib.error.HTTPError as e:
@@ -548,7 +549,7 @@ def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=
     if groqkeys.keys() and time.time() - t0 < 18:
         time.sleep(1.5)
         try:
-            return _groq(sys_text, messages, max_tokens, temp, json_mode, timeout), "groq"
+            return _groq(sys_text, messages, max_tokens, temp, json_mode, timeout, careful), "groq"
         except Exception as e:
             print(f"[chat] groq last try failed: {type(e).__name__}", file=sys.stderr)
     raise RuntimeError("No LLM available.")
@@ -600,7 +601,7 @@ def do_analyze(mode, scan, lang, place="", farm=None):
     budget = (2000 if lang.startswith("en") else 3200) if mode == "crop" else (1500 if lang.startswith("en") else 2400)
 
     def ask():
-        raw, prov = _llm(sys_text, msgs, max_tokens=budget, temp=0.3, json_mode=True)
+        raw, prov = _llm(sys_text, msgs, max_tokens=budget, temp=0.3, json_mode=True, careful=True)
         p = _parse_json(raw)
         steps = _norm_steps(p.get("steps") or p.get("actions") or p.get("do_today") or p.get("todo"))
         return p, prov, steps

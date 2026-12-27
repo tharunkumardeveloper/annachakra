@@ -209,6 +209,8 @@ def test_talking_leaves_the_photo_model_alone(monkeypatch):
     monkeypatch.setattr(chat.groqkeys, "usable", lambda m=None: ["k"])
     chat.do_chat("crop", {"crop": "Tomato"}, "en-IN", [{"role": "user", "content": "Hi"}])
     assert used == [chat.GROQ_TEXT] and chat.GROQ_TEXT != chat.GROQ_MODEL
+    chat._groq("s", [{"role": "user", "content": "x"}], careful=True)      # the advice under a scan keeps the model that words it best
+    assert used[-1] == chat.GROQ_MODEL
 
 
 def test_a_spent_model_does_not_rest_the_key_for_the_other_model(monkeypatch):
