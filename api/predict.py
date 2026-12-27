@@ -582,9 +582,12 @@ VOICE = ("It is spoken aloud, so write the way a kind, lively neighbour really t
          "You are a woman: where the language marks it, use feminine forms for yourself, but the respectful, neutral form for the farmer. ")
 
 
+POLITE = {"ta-IN": "நீங்க, உங்க, never நீ, உன்", "te-IN": "మీరు, మీ, never నువ్వు, నీ", "kn-IN": "ನೀವು, ನಿಮ್ಮ, never ನೀನು, ನಿನ್ನ", "ml-IN": "നിങ്ങൾ, never നീ", "gu-IN": "તમે, never તું", "bn-IN": "আপনি, never তুমি, তুই", "pa-IN": "ਤੁਸੀਂ, never ਤੂੰ", "od-IN": "ଆପଣ, never ତୁ, ତୁମେ"}
+
+
 def in_language(lang):
     """Said last, and with examples of that language only: Hindi examples once made her answer an English question in Hindi."""
-    more = " For yourself: मैं बता सकती हूँ. For the farmer: आप चाहते हैं, never चाहती हैं, and always the polite आप verbs: बोइए, डालिए, दीजिए, रखिए, never बो दे, डाल दे, रख." if lang == "hi-IN" else " For yourself: मी सांगू शकते. For the farmer: तुम्ही with पेरा, टाका, द्या, never तू." if lang == "mr-IN" else ""
+    more = " For yourself: मैं बता सकती हूँ. For the farmer: आप चाहते हैं, never चाहती हैं, and always the polite आप verbs: बोइए, डालिए, दीजिए, रखिए, never बो दे, डाल दे, रख." if lang == "hi-IN" else " For yourself: मी सांगू शकते. For the farmer: तुम्ही with पेरा, टाका, द्या, never तू." if lang == "mr-IN" else f" Always the polite word for you: {POLITE[lang]}." if lang in POLITE else ""
     return f"\nWrite the whole reply in {LANGS[lang]} only, in its own script. Openings that fit this language: {OPENERS[lang]}.{more}"
 
 
