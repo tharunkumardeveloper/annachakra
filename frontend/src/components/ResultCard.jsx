@@ -371,8 +371,8 @@ export function Pager({ panels, tab, setTab, kcc }) {
       </div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={panels[idx].id} className="pager-body"
-          initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 }} transition={{ duration: 0.18 }}
-          drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={0.18}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
+          drag="x" dragDirectionLock dragSnapToOrigin dragConstraints={{ left: 0, right: 0 }} dragElastic={0.18}
           onDragEnd={(_, info) => { if (info.offset.x < -70) go(1); else if (info.offset.x > 70) go(-1) }}>
           <PanelBoundary key={panels[idx].id} message={t('card_failed')}>{panels[idx].body}</PanelBoundary>
         </motion.div>
