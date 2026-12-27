@@ -1,87 +1,103 @@
 """
 POST /api/tts
-body: { "text", "language_code", "speaker", "full", "speed" }
+body: { "text", "language_code", "speaker", "speed", "stream" }
 
-  speed  — user multiplier (0.8 slow / 1.0 normal / 1.2 fast) applied ON TOP of
-           the per-language pace below, so each language keeps its natural rhythm.
-  pace   — legacy absolute pace; only used when "speed" is absent.
+  stream: true  -> raw sound (16-bit mono PCM, 22050 Hz), sent on while Sarvam is still speaking it.
+                   The first words arrive in about a third of a second and the whole answer is one breath.
+  otherwise     -> {"audio": "<base64 mp3>", "mime": "audio/mpeg"}, smaller, for slow connections.
+  speed         -> 0.8 slow / 1.0 normal / 1.2 fast.
 
-Uses Sarvam bulbul:v3 (universal multi-language voices).
-Auto-fallback: tries SARVAM_API_KEY_FALLBACK if the primary key fails (401, 402, 403, 429 or 5xx).
-Pitch and pace are tuned per language for natural emotion.
-bulbul:v3 accepts pitch in range -1.0 to 1.0 (0.0 = neutral).
+Voices: Sarvam Bulbul v4 Flash has voices recorded for talking with people, one set per language. "roopa" is Anna,
+and she gets the best conversational woman's voice of each language. Any other name uses its own v4 voice in that
+language when there is one, and Bulbul v3 (every name, every language) when there is not.
+The second key takes over when the first fails (401, 402, 403, 429 or 5xx).
 """
 from http.server import BaseHTTPRequestHandler
-import sys, json, os, re, urllib.request, urllib.error
+import sys, json, os, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import limit   # noqa: E402
+from _lib import limit, voicekeys   # noqa: E402
 
 KEY          = os.environ.get("SARVAM_API_KEY", "").strip()
 KEY_FALLBACK = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
 URL          = "https://api.sarvam.ai/text-to-speech"
-MODEL        = "bulbul:v3"   # v4-flash requires language-specific voices; v3 is universal
+V4, V3       = "bulbul:v4-flash", "bulbul:v3"
+RATE         = 22050
+MAX_TEXT     = 2400
+LANGS        = {"en-IN", "hi-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "gu-IN", "bn-IN", "pa-IN", "od-IN"}
 
-# Tuned per language: speaker, pace, pitch
-# pitch:  >0 = higher/brighter,  <0 = deeper/warmer
-# pace:   >1.0 = faster,          <1.0 = slower
-LANG_DEFAULTS = {
-    "en-IN": {"speaker": "ishita",  "pace": 1.08, "pitch":  0.1},   # crisp, clear
-    "hi-IN": {"speaker": "advait",  "pace": 0.95, "pitch": -0.1},   # warm, steady
-    "ta-IN": {"speaker": "ishita",  "pace": 0.90, "pitch":  0.0},   # natural Tamil
-    "te-IN": {"speaker": "advait",  "pace": 0.92, "pitch": -0.05},  # Telugu rhythm
-    "kn-IN": {"speaker": "advait",  "pace": 0.92, "pitch": -0.05},  # Kannada rhythm
-    "ml-IN": {"speaker": "advait",  "pace": 0.88, "pitch": -0.15},  # Malayalam — melodic, deeper
-    "mr-IN": {"speaker": "advait",  "pace": 0.95, "pitch":  0.0},   # Marathi
-    "gu-IN": {"speaker": "advait",  "pace": 0.95, "pitch":  0.05},  # Gujarati — slightly brighter
-    "bn-IN": {"speaker": "advait",  "pace": 0.92, "pitch": -0.05},  # Bengali
-    "pa-IN": {"speaker": "advait",  "pace": 0.97, "pitch":  0.0},   # Punjabi
-    "od-IN": {"speaker": "advait",  "pace": 0.90, "pitch": -0.05},  # Odia
-}
-
-FAST_LIMIT = 240
+ANNA = {"en-IN": "roopa_en_conversational", "hi-IN": "roopa_hi_conversational", "bn-IN": "roopa_bn_conversational", "mr-IN": "ishita_mr_conversational",
+        "gu-IN": "pooja_gu_conversational", "te-IN": "kavitha_te_conversation", "kn-IN": "chaitra_kn_conversation", "ta-IN": "nila_ta_customer",
+        "ml-IN": "anagha_ml_companion", "od-IN": "rashmita_or_companion", "pa-IN": "roopa_hi_conversational"}      # no woman's talking voice in Punjabi yet
+# The other names in Settings that have a talking voice of their own
+TALKING = {"hi-IN": {**{n: f"{n}_hi_conversational" for n in "aayan amit ashutosh kabir kavya manan rahul sumit aditya mani mohit shreya tarun".split()},
+                     "simran": "simran_hi_conversation", "ritu": "ritu_hi_conversation", "shubh": "shubh_hi_customer", "ratan": "ratan_hi_customer_expressive"},
+           "en-IN": {"dev": "dev_en_conversational", "simran": "simran_en_conversation", "ishita": "ishita_en_customer", "neha": "neha_en_customer",
+                     "shubh": "shubh_enhi_companion", "sunny": "sunny_enhi_customer"},
+           "mr-IN": {"ishita": "ishita_mr_conversational"}, "gu-IN": {"pooja": "pooja_gu_conversational"},
+           "te-IN": {"kavitha": "kavitha_te_conversation", "pooja": "pooja_te_conversation"}, "pa-IN": {"anand": "anand_pa_conversation"}}
+V3_NAMES = set("shubh aditya ritu priya neha rahul pooja rohan simran kavya amit dev ishita shreya ratan varun manan sumit roopa kabir aayan ashutosh advait "
+               "anand tanya tarun sunny mani gokul vijay shruti suhani mohit kavitha rehan soham rupali".split())
 
 
-def _trim(text: str, full: bool) -> str:
-    if full:
-        return text[:2400]
-    parts = re.split(r'(?<=[.!?।\u0964])\s+', text.strip())
-    out   = ""
-    for p in parts:
-        candidate = (out + " " + p).strip()
-        if len(candidate) <= FAST_LIMIT:
-            out = candidate
-        else:
-            if not out:
-                out = candidate[:FAST_LIMIT]
-            break
-    return out or text[:FAST_LIMIT]
+def voice_for(name: str, lang: str):
+    """-> (model, speaker)"""
+    if name in V3_NAMES and name != "roopa":
+        v4 = TALKING.get(lang, {}).get(name)
+        return (V4, v4) if v4 else (V3, name)
+    return V4, ANNA[lang]
 
 
-def synthesize(text: str, lang: str, speaker: str, pace: float, pitch: float, api_key: str) -> str:
-    payload = json.dumps({
-        "text":               text,
-        "language_code":      lang,
-        "model":              MODEL,
-        "speaker":            speaker,
-        "output_audio_codec": "mp3",
-        "pace":               round(max(0.6, min(1.5,  pace)),  2),
-        "pitch":              round(max(-1.0, min(1.0, pitch)), 2),
-    }, ensure_ascii=False).encode()
+def connect(text, lang, model, speaker, speed, key, stream):
+    body = {"text": text, "language_code": lang, "model": model, "speaker": speaker, "pace": round(max(0.6, min(1.5, speed)), 2),
+            "temperature": 0.75, "enable_preprocessing": True,                   # lively, and "₹43,400" is read as money
+            "speech_sample_rate": RATE, "output_audio_codec": "linear16" if stream else "mp3"}
+    req = urllib.request.Request(URL + ("/stream" if stream else ""), data=json.dumps(body, ensure_ascii=False).encode(),
+                                 headers={"api-subscription-key": key, "Content-Type": "application/json"})
+    return urllib.request.urlopen(req, timeout=20)
 
-    req = urllib.request.Request(
-        URL, data=payload,
-        headers={"api-subscription-key": api_key, "Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=20) as r:
-        out = json.loads(r.read())
-    audios = out.get("audios") or []
-    if not audios:
-        raise RuntimeError(f"Sarvam returned no audio. Response: {out}")
-    return audios[0]
+
+def opened(text, lang, name, speed, stream):
+    """The answer of the first key that works. A voice the service no longer knows is replaced by one it does."""
+    model, speaker = voice_for(name, lang)
+    keys = voicekeys.order(KEY, KEY_FALLBACK)
+    for i, key in enumerate(keys):
+        try:
+            try:
+                return connect(text, lang, model, speaker, speed, key, stream)
+            except urllib.error.HTTPError as e:
+                if e.code not in (400, 422) or model == V3:
+                    raise
+                print(f"[tts] {speaker} refused: {e.read().decode()[:160]}", file=sys.stderr)
+                return connect(text, lang, V3, name if name in V3_NAMES else "roopa", speed, key, stream)
+        except urllib.error.HTTPError as e:
+            voicekeys.failed(key, e.code)
+            # No credits, a bad key, too many requests or a fault there: the next key may work. A refused text will not.
+            if i == len(keys) - 1 or (e.code not in (401, 402, 403, 429) and e.code < 500):
+                raise
+
+
+def pipe(h, r):
+    """Pass the sound on as it is made. A listener who stops Anna closes the line: that is not an error."""
+    first = r.read1(16384)
+    if not first:
+        raise RuntimeError("Sarvam returned no audio")
+    h.send_response(200)
+    for k, v in (("Content-Type", "audio/pcm"), ("X-Rate", str(RATE)), ("Cache-Control", "no-store, no-transform"), ("X-Accel-Buffering", "no")):
+        h.send_header(k, v)
+    h.end_headers()
+    try:
+        while first:
+            h.wfile.write(first); h.wfile.flush()
+            first = r.read1(16384)
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+        pass
+    except Exception as e:                                                       # the headers are gone: all we can do is end here
+        print(f"[tts] cut short: {type(e).__name__}", file=sys.stderr)
+    h.close_connection = True
 
 
 class handler(BaseHTTPRequestHandler):
-    def _send(self, code: int, obj: dict):
+    def _send(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -94,55 +110,32 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(204); self.end_headers()
 
     def do_POST(self):
-        if not limit.allow(self, "tts", 30):
+        if not limit.allow(self, "tts", 40):
             return self._send(429, {"error": limit.MESSAGE})
         try:
             if not KEY and not KEY_FALLBACK:
                 return self._send(503, {"error": "SARVAM_API_KEY not set", "disabled": True})
-            
-            n        = int(self.headers.get("content-length", 0))
-            d        = json.loads(self.rfile.read(n) or b"{}")
-            raw_text = (d.get("text") or "").strip()
-            if not raw_text:
+            d    = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+            text = str(d.get("text") or "").strip()
+            if not text:
                 return self._send(400, {"error": "No text provided."})
-            # The client splits long scripts into sentence chunks, so a single
-            # request is small; reject anything absurd to protect credits.
-            if len(raw_text) > 3000:
+            if len(text) > 3000:                                                 # protects the credits
                 return self._send(413, {"error": "Text too long."})
-
-            lang     = d.get("language_code", "en-IN")
-            defaults = LANG_DEFAULTS.get(lang, LANG_DEFAULTS["en-IN"])
-
-            speaker = (
-                d.get("speaker")
-                or os.environ.get("SARVAM_SPEAKER", "")
-                or defaults["speaker"]
-            ).strip()
-
-            if d.get("speed") is not None:
-                pace = defaults["pace"] * float(d["speed"])
-            elif d.get("pace") is not None:
-                pace = float(d["pace"])
-            else:
-                pace = defaults["pace"]
-            pitch = float(d["pitch"]) if d.get("pitch") is not None else defaults["pitch"]
-            text  = _trim(raw_text, bool(d.get("full")))
-
-            keys = [k for k in (KEY, KEY_FALLBACK) if k]
-            for i, key in enumerate(keys):
-                try:
-                    audio = synthesize(text, lang, speaker, pace, pitch, key)
-                    return self._send(200, {"audio": audio, "mime": "audio/mpeg", **({"fallback": True} if i else {})})
-                except urllib.error.HTTPError as e:
-                    # No credits, a bad key, too many requests or a fault there: the next key may work. A refused text will not.
-                    if i == len(keys) - 1 or (e.code not in (401, 402, 403, 429) and e.code < 500):
-                        raise
-
+            lang = d.get("language_code") if d.get("language_code") in LANGS else "en-IN"
+            speed, stream = float(d.get("speed") or 1), bool(d.get("stream"))
+            with opened(text[:MAX_TEXT], lang, str(d.get("speaker") or "").strip(), speed, stream) as r:
+                if stream:
+                    return pipe(self, r)
+                audios = json.loads(r.read()).get("audios") or []
+            if not audios:
+                raise RuntimeError("Sarvam returned no audio")
+            self._send(200, {"audio": audios[0], "mime": "audio/mpeg"})
         except urllib.error.HTTPError as e:
-            err = e.read().decode()[:300]
-            self._send(502, {"error": f"Sarvam error {e.code}: {err}"})
+            print(f"[tts] sarvam HTTP {e.code}: {e.read().decode()[:200]}", file=sys.stderr)
+            self._send(502, {"error": f"Voice service error {e.code}"})
         except Exception as e:
-            self._send(500, {"error": f"TTS failed: {e}"})
+            print(f"[tts] {type(e).__name__}: {e}", file=sys.stderr)
+            self._send(500, {"error": "Voice failed."})
 
     def log_message(self, *_):
         pass

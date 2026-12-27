@@ -1,11 +1,9 @@
-// ── Shared speech player (Sarvam TTS) ─────────────────────────────────────
-// • Splits text into sentence chunks and requests them all at once, so the
-//   first sentence starts playing while the rest is still synthesising.
-// • Audio is kept as Blob object URLs (not huge base64 data: URLs) in a small
-//   LRU cache — replaying "Read aloud" or a voice preview costs no credits.
-// • One <audio> element and one cancellation token for the whole app, so two
-//   things can never talk over each other and stopped playback never leaks.
-import { tts as apiTTS } from './api.js'
+// ── Anna's voice ───────────────────────────────────────────────────────────
+// • The whole answer is one request and one breath. The sound is played while it is still being made:
+//   she starts after about a third of a second, and there are no seams between sentences.
+// • Sounds are kept in a small cache: "Listen" again, or a voice preview, costs no credits.
+// • One player for the whole app: two things never talk at once, and what was stopped never comes back.
+import { tts as apiTTS, ttsStream } from './api.js'
 
 const STEP_WORD = {
   'en-IN': 'Step',   'hi-IN': 'चरण',   'ta-IN': 'படி',   'te-IN': 'దశ',
@@ -59,127 +57,156 @@ export function buildScript(ana, cls, lang) {
   return [intro && endSentence(cleanForSpeech(intro), lang), stepsBody(ana, lang)].filter(Boolean).join(' ')
 }
 
-// First chunk is a single short sentence so the first sound comes fast; later
-// chunks are grouped up to ~450 chars so prosody stays natural.
+// One piece, so the melody runs through the whole answer. Only a very long text is cut, between sentences.
+const PIECE = 1800
 export function splitChunks(text) {
-  const sentences = cleanForSpeech(text).replace(/([.!?।॥])\s+/g, '$1\n').split('\n').map(x => x.trim()).filter(Boolean)      // no lookbehind: iPhones before iOS 16.4 cannot read it
-  const chunks = []
-  let cur = ''
-  for (const s of sentences) {
-    const limit = chunks.length === 0 ? 160 : 450
-    if (!cur) cur = s
-    else if ((cur + ' ' + s).length <= limit) cur += ' ' + s
-    else { chunks.push(cur); cur = s }
-    if (chunks.length === 0 && cur.length >= 25) { chunks.push(cur); cur = '' }
+  const all = cleanForSpeech(text)
+  if (all.length <= PIECE) return all ? [all] : []
+  const out = ['']
+  for (const x of all.replace(/([.!?।॥])\s+/g, '$1\n').split('\n')) {      // no lookbehind: iPhones before iOS 16.4 cannot read it
+    if (out[out.length - 1] && (out[out.length - 1] + x).length > PIECE) out.push('')
+    out[out.length - 1] = `${out[out.length - 1]} ${x}`.trim()
   }
-  if (cur) chunks.push(cur)
-  return chunks
+  return out.filter(Boolean)
 }
 
-// ── Blob-URL LRU cache ─────────────────────────────────────────────────────
+// ── The loudspeaker ────────────────────────────────────────────────────────
+let ctx = null
+const out = () => { try { ctx ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }) } catch { /* no sound on this device */ } return ctx }
+// Phones let a page make sound only after a touch: the first touch anywhere opens the loudspeaker
+const unlock = () => { if (!paused && out() && ctx.state !== 'running') ctx.resume().catch(() => {}) }
+for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) window.addEventListener(e, unlock, { capture: true, passive: true })
+
+// ── Sounds: { parts, rate, done, failed }, filling up while they arrive ─────
 const CACHE_MAX = 24
-const cache = new Map()          // key -> Promise<string | null>
-const inUse = new Set()          // keys of the utterance currently playing
+const cache = new Map()
+const slowNet = () => { const c = navigator.connection; return !!c && (c.saveData || /2g/.test(c.effectiveType || '')) }
 
-function b64ToBlobUrl(b64, mime) {
-  const bin = atob(b64)
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  return URL.createObjectURL(new Blob([bytes], { type: mime || 'audio/mpeg' }))
-}
-
-function evict() {
-  for (const [k, p] of cache) {
-    if (cache.size <= CACHE_MAX) break
-    if (inUse.has(k)) continue
-    cache.delete(k)
-    p.then(u => u && URL.revokeObjectURL(u))
+function pcm(job) {
+  let rest = null
+  return (bytes) => {
+    if (rest) { const b = new Uint8Array(rest.length + bytes.length); b.set(rest); b.set(bytes, rest.length); bytes = b; rest = null }
+    if (bytes.length % 2) { rest = bytes.slice(-1); bytes = bytes.slice(0, -1) }
+    if (!bytes.length) return
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), f = new Float32Array(bytes.length / 2)
+    for (let i = 0; i < f.length; i++) f[i] = v.getInt16(i * 2, true) / 32768
+    job.parts.push(f); job.tell()
   }
 }
 
-function getAudio(text, { lang, voice, speed, onRequest }) {
-  const key = `${lang}|${voice}|${speed}|${text}`
-  if (cache.has(key)) {
-    const p = cache.get(key)
-    cache.delete(key); cache.set(key, p)     // refresh LRU position
-    return { key, promise: p }
+async function load(job, text, { lang, voice, speed }) {
+  // The small file: for slow connections, and when the live line fails
+  const file = async () => {
+    const r = await apiTTS(text, lang, voice, speed).catch(() => null)
+    if (!r?.audio || job.gone) return false
+    const b = await out().decodeAudioData(Uint8Array.from(atob(r.audio), c => c.charCodeAt(0)).buffer)
+    job.rate = b.sampleRate; job.parts.push(b.getChannelData(0)); return true
   }
-  onRequest?.(text.length)
-  const t0 = Date.now(), ask = () => apiTTS(text, lang, voice, speed).catch(() => null)
-  const p = ask()
-    .then(r => (r?.audio || r?.disabled || !navigator.onLine || Date.now() - t0 > 4000 ? r : ask()))      // a short hiccup: once more
-    .then(r => {
-      if (r?.disabled) throw Object.assign(new Error('disabled'), { disabled: true })
-      if (!r?.audio) throw new Error(r?.error || 'no audio')
-      return b64ToBlobUrl(r.audio, r.mime)
-    })
-  const safe = p.catch(err => { cache.delete(key); if (err.disabled) throw err; return null })
-  cache.set(key, safe)
-  evict()
-  return { key, promise: safe }
+  const live = () => ttsStream(text, lang, voice, speed, job.ctl.signal, (rate) => { job.rate = rate }, pcm(job)).catch(() => false)
+  try {
+    let ok = !slowNet() && await live()
+    if (!ok && !job.gone && !job.parts.length && navigator.onLine) ok = await file()
+    job.failed = !ok
+  } catch { job.failed = true }
+  job.done = true
+  if (job.failed && cache.get(job.key) === job) cache.delete(job.key)      // next time it is asked for again
+  job.tell()
 }
+
+function sound(text, o) {
+  const key = `${o.lang}|${o.voice}|${o.speed}|${text}`
+  let job = cache.get(key)
+  if (job) { cache.delete(key); cache.set(key, job); return job }
+  o.onRequest?.(text.length)
+  job = { key, parts: [], rate: 22050, done: false, failed: false, gone: false, ctl: new AbortController(), wake: null }
+  job.tell = () => { job.wake?.(); job.wake = null }
+  cache.set(key, job)
+  for (const [k, j] of cache) { if (cache.size <= CACHE_MAX) break; if (j.done && !queue.includes(j)) cache.delete(k) }
+  load(job, text, o)
+  return job
+}
+const forget = (job) => { if (job.done) return; job.gone = true; job.ctl.abort(); if (cache.get(job.key) === job) cache.delete(job.key) }
 
 // ── Player ─────────────────────────────────────────────────────────────────
-let audio   = null
 let token   = 0
-let wake    = null               // resolves the current "wait for end" promise
-let queue   = []                 // chunk jobs still to play for the current utterance
-let running = false
+let queue   = []                 // sounds still to be played for the current utterance
+let now     = null               // the sound being played
+let playing = []                 // pieces already handed to the loudspeaker
+let vol     = null
+let at      = 0                  // loudspeaker time at which everything handed over is finished
+let paused  = false
 let tapped  = false              // this utterance was asked for by a tap just now
-let paused  = false, goOn = null     // held by the listener; goes on from the same word
 let state   = { speaking: false, id: null }
 const listeners = new Set()
-
-const el = () => (audio ||= new Audio())
 const setState = (s) => { state = s; listeners.forEach(fn => fn(state)) }
+const rest = (ms) => new Promise(r => setTimeout(r, ms))
 
-function playUntilEnd(url) {
-  return new Promise(resolve => {
-    const a = el()
-    const done = (ok = true) => { clearInterval(watch); a.onended = a.onerror = null; wake = null; resolve(ok) }
-    wake = () => done()
-    a.onended = () => done()
-    a.onerror = () => done(false)
-    a.src = url
-    // A phone call or a lost headset can stop the sound without telling us: 5 s without progress ends this piece
-    let at = -1, still = 0
-    const watch = setInterval(() => {
-      if (paused || a.currentTime !== at) { at = a.currentTime; still = 0 } else if (++still >= 5) done()
-    }, 1000)
-    // A browser may refuse sound that nobody tapped for (automatic reading). That is not a broken voice.
-    a.play().catch((e) => { if (!paused) done(e?.name === 'NotAllowedError' && !tapped) })
-  })
+function hand(part, rate) {
+  const b = ctx.createBuffer(1, part.length, rate); b.getChannelData(0).set(part)
+  const n = ctx.createBufferSource(); n.buffer = b; n.connect(vol)
+  if (at < ctx.currentTime + 0.02) at = ctx.currentTime + 0.06
+  n.start(at); at += b.duration
+  playing.push(n); n.onended = () => { playing = playing.filter(x => x !== n) }
 }
 
-// Fire every chunk request now (parallel); they play in order as they arrive.
-function enqueue(text, o) {
-  const jobs = splitChunks(text).map(c => getAudio(c, o))
-  jobs.forEach(j => { inUse.add(j.key); j.promise.catch(() => {}) })   // later chunks may never be awaited
-  queue.push(...jobs)
-  return jobs.length
+// Hand over the pieces as they come. true: all of it was handed over.
+async function play(job, my) {
+  now = job
+  let need = 0.25                                                           // seconds to have ready before she starts
+  for (let i = 0, going = false; ;) {
+    if (going && !job.done && ctx.currentTime > at - 0.03) { going = false; need = Math.min(3, need * 4) }      // the line is too slow: one longer wait is better than a stutter
+    if (!going) going = job.done || job.parts.slice(i).reduce((n, p) => n + p.length, 0) > job.rate * need
+    while (my === token && going && i < job.parts.length) { hand(job.parts[i], job.rate); i++ }
+    if (my !== token) return false
+    if (job.done && i >= job.parts.length) return !job.failed && job.parts.length > 0
+    await new Promise(r => { job.wake = r; setTimeout(r, 200) })
+  }
+}
+
+// Wait until the loudspeaker has said it all. A phone call can stop it without telling us: 5 s without progress is the end.
+async function silent(my) {
+  let last = -1, still = 0
+  while (my === token && ctx.currentTime < at) {
+    await rest(Math.min(120, Math.max(20, (at - ctx.currentTime) * 1000)))
+    if (paused || ctx.currentTime !== last) { last = ctx.currentTime; still = 0 }
+    else if (++still === 10) ctx.resume().catch(() => {})
+    else if (still > 40) { hush(); return }
+  }
+}
+const hush = () => {
+  if (vol && ctx) { try { vol.gain.setTargetAtTime(0, ctx.currentTime, 0.012) } catch { /* closed */ } }      // a short fade: cutting a voice dead makes a click
+  const old = playing; playing = []; at = 0
+  old.forEach(n => { n.onended = null; try { n.stop(ctx.currentTime + 0.06) } catch { /* not started */ } })
 }
 
 async function run(my) {
-  running = true
-  let result = 'done', missing = false       // missing: some of the words were never heard
+  let missing = false                       // some of the words were never heard
   try {
-    while (queue.length) {
-      const url = await queue.shift().promise
+    if (!out()) missing = true
+    else {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* not this browser */ }      // iPhones: also with the silent switch on
+      if (ctx.state !== 'running' && !paused) await Promise.race([ctx.resume().catch(() => {}), rest(800)])
       if (my !== token) return 'stopped'
-      while (paused && my === token) await new Promise(r => { goOn = r })
-      if (my !== token) return 'stopped'
-      if (!url || !(await playUntilEnd(url))) missing = true
-      if (my !== token) return 'stopped'
+      // A browser may refuse sound that nobody tapped for (automatic reading). That is not a broken voice.
+      if (ctx.state !== 'running' && !paused) { missing = tapped; queue.forEach(forget); queue = [] }
+      vol = ctx.createGain(); vol.connect(ctx.destination)
+      do {
+        while (queue.length) {
+          const job = queue.shift(), filler = state.id === 'ack' && !queue.length
+          if (!(await play(job, my)) && !filler) missing = true
+          if (my !== token) return 'stopped'
+        }
+        await silent(my)
+        if (my !== token) return 'stopped'
+      } while (queue.length)
     }
-  } catch {
-    result = 'error'
-    queue = []
-  } finally {
-    if (my === token) running = false
-  }
-  if (my === token) { inUse.clear(); setState({ speaking: false, id: null, ended: result === 'done', failed: missing || result === 'error' }) }   // ended: finished by itself, not stopped
-  return missing ? 'error' : result
+  } catch (e) { console.error(e); missing = true; queue = [] }
+  if (my !== token) return 'stopped'
+  now = null
+  setState({ speaking: false, id: null, ended: true, failed: missing })      // ended: finished by itself, not stopped
+  return missing ? 'error' : 'done'
 }
+let running = Promise.resolve('done')
 
 export const player = {
   get state() { return state },
@@ -189,45 +216,53 @@ export const player = {
 
   pause() {
     if (!state.speaking || paused) return
-    paused = true; audio?.pause()
+    paused = true; ctx?.suspend().catch(() => {})
     setState({ ...state, paused: true })
   },
   resume() {
     if (!paused) return
-    paused = false
+    paused = false; ctx?.resume().catch(() => {})
     setState({ ...state, paused: false })
-    if (wake && audio?.src) audio.play().catch(() => wake?.())
-    goOn?.()
   },
 
   stop() {
     token++
-    paused = false; goOn?.()
-    queue = []
-    running = false
-    inUse.clear()
-    if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load() }
-    wake?.()
+    if (paused) { paused = false; ctx?.resume().catch(() => {}) }
+    hush()
+    if (now) forget(now)
+    queue.forEach(forget)
+    queue = []; now = null
     if (state.speaking) setState({ speaking: false, id: null })
   },
 
+  // Fetch a short sound before it is needed
+  warm(text, { lang = 'en-IN', voice = 'roopa', speed = 1 } = {}) { if (!slowNet()) splitChunks(text).forEach(c => sound(c, { lang, voice, speed })) },
+
   // Start a new utterance. Resolves 'done' | 'stopped' | 'error'.
-  speak(text, { lang = 'en-IN', voice = 'shubh', speed = 1, id = null, onRequest } = {}) {
+  // After a filler ("let me see…", id 'ack') she goes on in the same breath instead of cutting herself off.
+  speak(text, { lang = 'en-IN', voice = 'roopa', speed = 1, id = null, onRequest } = {}) {
+    if (state.speaking && state.id === 'ack' && !paused && id !== 'ack') {
+      queue.push(...splitChunks(text).map(c => sound(c, { lang, voice, speed, onRequest })))
+      setState({ speaking: true, id })
+      return running
+    }
     this.stop()
-    const my = token
     tapped = !!navigator.userActivation?.isActive
-    if (!enqueue(text, { lang, voice, speed, onRequest })) return Promise.resolve('done')
+    queue = splitChunks(text).map(c => sound(c, { lang, voice, speed, onRequest }))
+    if (!queue.length) return Promise.resolve('done')
     setState({ speaking: true, id })
-    return run(my)
+    return (running = run(token))
   },
 
   // Continue the utterance `forToken` (e.g. steps after the quick announcement).
   // Ignored if the user stopped it or something else started speaking since.
-  append(text, forToken, { lang = 'en-IN', voice = 'shubh', speed = 1, id = null, onRequest } = {}) {
+  append(text, forToken, { lang = 'en-IN', voice = 'roopa', speed = 1, id = null, onRequest } = {}) {
     if (forToken !== token) return Promise.resolve('stopped')
-    if (!enqueue(text, { lang, voice, speed, onRequest })) return Promise.resolve('done')
-    if (running) return Promise.resolve('queued')
+    const more = splitChunks(text).map(c => sound(c, { lang, voice, speed, onRequest }))
+    if (!more.length) return Promise.resolve('done')
+    queue.push(...more)
+    if (state.speaking) return Promise.resolve('queued')
     setState({ speaking: true, id })
-    return run(token)
+    return (running = run(token))
   },
 }

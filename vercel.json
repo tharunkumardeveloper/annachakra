@@ -14,10 +14,12 @@
       "maxDuration": 30
     },
     "api/tts.py": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "regions": ["bom1"]
     },
     "api/stt.py": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "regions": ["bom1"]
     },
     "api/weather.py": {
       "maxDuration": 15

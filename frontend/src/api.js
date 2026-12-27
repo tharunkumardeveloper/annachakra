@@ -160,6 +160,27 @@ export const quota = async (fresh = false) => {
 export const tts = (text, languageCode, speaker, speed = 1) =>
   post('/api/tts', { text, language_code: languageCode, speaker, full: true, speed }, 0, 12000)
 
+// The same, live: raw sound that is played while it is still being made. false when nothing came or it broke off.
+export async function ttsStream(text, languageCode, speaker, speed, signal, onRate, onBytes) {
+  const ctl = new AbortController(), stop = () => ctl.abort()
+  signal.addEventListener('abort', stop)
+  let timer = setTimeout(stop, 8000)                       // no sound for this long: give up
+  try {
+    const r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+      body: JSON.stringify({ text, language_code: languageCode, speaker, speed, stream: true }) })
+    if (!r.ok || !/audio\/pcm/.test(r.headers.get('Content-Type') || '')) { stop(); return false }
+    onRate(+r.headers.get('X-Rate') || 22050)
+    const reader = r.body.getReader()
+    let any = false
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return any
+      any = true; onBytes(value)
+      clearTimeout(timer); timer = setTimeout(stop, 8000)
+    }
+  } finally { clearTimeout(timer); signal.removeEventListener('abort', stop) }
+}
+
 // Ask by voice: a short recorded clip -> text in the user's language (Sarvam speech-to-text)
 // auto: the farmer may have changed language; the answer says which one was heard
 export const stt = (audio, mime, lang) => post('/api/stt', { audio, mime, lang, auto: true }, 0, 12000)

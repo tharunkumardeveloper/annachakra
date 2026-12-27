@@ -574,7 +574,9 @@ export const EN = {
   // Chat
   chat_hint: 'Answers in your language', chat_empty: 'Ask anything about this result. You can type or tap the mic.',
   try_again: 'Try again', copy: 'Copy', send: 'Send',
-  cant_hear: 'Could not hear that. Try again or type.', voice_off: 'Voice is not working right now. You can type your question.', listen_off: 'Cannot read this aloud right now. The words are on the screen.', mic_blocked: 'Microphone blocked. Allow mic access, or type your question.',
+  cant_hear: 'Could not hear that. Try again or type.', voice_off: 'Voice is not working right now. You can type your question.', listen_off: 'Cannot read this aloud right now. The words are on the screen.',
+  // What Anna says aloud. The screen keeps the exact details; the voice talks like a person.
+  sp_best: 'For {d} in {m}, I’d go with {crop}. Even in a weak year, it leaves you the most money.', sp_risky: 'For {d} in {m}, every crop has some risk. {crop} is the safest of them.', sp_mix: 'In a good year, you could earn around {b} an acre. But be careful, a bad year could cost you about {a}.', sp_gain: 'You’d likely earn between {a} and {b} an acre.', sp_lose: 'Honestly, you may lose between {b} and {a} an acre.', sp_own: 'This comes from farms across your district, so your own field may be a little different.', sp_unsure: 'I’m not fully sure about this one, because the records here are thin.', sp_har: 'Your {crop} may give around {n} quintals an acre. In most years it’s between {a} and {b}.', sp_price: 'In {m}, {crop} may sell for {a} to {b} a quintal.', sp_now: 'Right now, it’s about {p}.', sp_ack1: 'Hmm, let me see…', sp_ack2: 'Okay, one moment.', sp_ack3: 'Alright, let me check.', mic_blocked: 'Microphone blocked. Allow mic access, or type your question.',
   step_photo: 'Checking the photo',
   step_two_ai: 'Two AIs looking at it',
   step_ai: 'AI looking at it',

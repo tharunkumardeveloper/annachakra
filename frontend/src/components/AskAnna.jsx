@@ -7,7 +7,7 @@ import { LS } from '../useStore.js'
 import { localDay } from '../day.js'
 import { activePlotId } from '../plots.js'
 import { missing, merge, sowingDay, plainKey } from '../askFlow.mjs'
-import { makePlan, predict, pricesToday, issueOf, FORECAST_CROPS, rs, num, monthText, dayText, profitText, lossText, planFacts, say } from '../forecast.js'
+import { makePlan, predict, pricesToday, issueOf, FORECAST_CROPS, rs, num, monthText, dayText, profitText, profitSaid, lossText, planFacts, say } from '../forecast.js'
 import Talk from './Talk.jsx'
 
 const ASK = { sow: 'as_sow', harvest: 'as_harvest', price: 'as_price' }
@@ -36,16 +36,20 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
   const note = useRef(''), sky = useRef(null), histRef = useRef([])
   histRef.current = hist
   const noPlace = useRef(0)
+  const toldOwn = useRef(false)      // "your own field may differ" is always on the screen; aloud, once a talk is enough
   const slots = useRef({}), asking = useRef(null), taps = useRef({}), near = useRef(null)
 
-  // A list is an answer in parts (place, answer, details…): shown line by line, spoken as one
-  const reply = (said, more = {}) => {
+  const own = () => { if (toldOwn.current) return ''; toldOwn.current = true; return t('sp_own') }
+
+  // A list is an answer in parts (place, answer, details…), shown line by line. more.voice: how she says it, when that differs
+  const reply = (said, { voice, ...more } = {}) => {
     const lines = Array.isArray(said) ? said.filter(Boolean) : null, pre = note.current
     note.current = ''
     if (pre && lines) lines[0] = `${pre} ${lines[0]}`
     const content = [!lines && pre, lines ? lines.join(' ') : said].filter(Boolean).join(' ')
-    setHist(h => [...h, { role: 'assistant', content, lines, ...more }])
-    if (autoRead && !more.quiet) say(content, L.current.lang)
+    const spoken = voice ? [pre, ...voice].filter(Boolean).join(' ') : content
+    setHist(h => [...h, { role: 'assistant', content, lines, spoken, ...more }])
+    if (autoRead && !more.quiet) say(spoken, L.current.lang)
   }
   // Tapping an answer fills it in directly: no AI, and it works when the AI is busy
   // The buttons, and the same words when spoken or typed. Every month counts as an answer, not only the four shown
@@ -126,7 +130,9 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
       profitText(t, name, c), `${lossText(t, c.loss_in_10)}.`,
       res.nearly_equal && t('pl_equal', { a: name, b: t(`cn_${b.crop}`) }),
       c.yield.sure === 'low' && `${t('pl_h_weak')}.`, c.price.weak && `${t('pl_weak')}.`, t('pl_say4')]
-    reply(text, { act: { label: t('as_open'), href: '/plan#last' }, facts: c.likely < 0 ? null : planFacts(name, c, res), next: chips(starters('sow')) })
+    const voice = [...(c.likely < 0 ? [t('pl_none')] : [t(c.poor < 0 ? 'sp_risky' : 'sp_best', { d: res.district.name, m: monthText(res.month, L.current.lang), crop: name })]), profitSaid(t, c),
+      (c.yield.sure === 'low' || c.price.weak) && t('sp_unsure'), own()]
+    reply(text, { voice, act: { label: t('as_open'), href: '/plan#last' }, facts: c.likely < 0 ? null : planFacts(name, c, res), next: chips(starters('sow')) })
   }
 
   const ask = (s) => {
@@ -142,7 +148,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
     if (!h.available) return fail(h.reason)
     slots.current = { ...slots.current, sown: body.sown }
     reply([`${s.district.name}, ${monthText(s.month, L.current.lang)}.`, t('hf_say1', { crop: t(`cn_${s.crop}`), n: num(h.likely), a: num(h.low), b: num(h.high) }), weakest(h),
-      mine && issueOf(activePlotId()) && t('hf_lower'), t('pl_say4')], { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('harvest')) })
+      mine && issueOf(activePlotId()) && t('hf_lower'), t('pl_say4')], { voice: [t('sp_har', { crop: t(`cn_${s.crop}`), n: num(h.likely), a: num(h.low), b: num(h.high) }), mine && issueOf(activePlotId()) && t('hf_lower'), h.sure === 'low' && t('sp_unsure'), own()], act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('harvest')) })
   }
 
   const price = async (s) => {
@@ -158,7 +164,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
     if (!p.available) return fail(p.reason)
     const day = p.now_date === 'today' ? dayText(days[s.crop], L.current.lang) : `${monthText(+p.now_date.slice(5), L.current.lang)} ${p.now_date.slice(0, 4)}`
     reply([`${t(`cn_${s.crop}`)}, ${s.district.state}.`, t('hf_price', { m: monthText(m, L.current.lang), a: rs(p.low), b: rs(p.high) }), p.weak && `${t('pl_weak')}.`,
-      `${t(p.now_scope === 'india' ? 'pl_now_ind' : 'pl_now_old', { p: rs(p.now), d: day })}.`, t('hf_msp', { p: rs(p.msp) })], { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('price')) })
+      `${t(p.now_scope === 'india' ? 'pl_now_ind' : 'pl_now_old', { p: rs(p.now), d: day })}.`, t('hf_msp', { p: rs(p.msp) })], { voice: [t('sp_price', { m: monthText(m, L.current.lang), crop: t(`cn_${s.crop}`), a: rs(p.low), b: rs(p.high) }), p.now_scope === 'india' ? `${t('pl_now_ind', { p: rs(p.now), d: day })}.` : p.now_date === 'today' ? t('sp_now', { p: rs(p.now) }) : `${t('pl_now_old', { p: rs(p.now), d: day })}.`, t('hf_msp', { p: rs(p.msp) }), p.weak && t('sp_unsure')], act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('price')) })
   }
 
   // Whether to spray is never left to the AI: this is the weather check of the home screen, in words
@@ -188,7 +194,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
       if (heard.kind === 'unsure' && ['month', 'sell'].includes(open)) heard.month = new Date().getMonth() + 1
       else if (heard.kind === 'unsure' && open === 'water') heard.water = 'rainfed'
       const about = ['crop', 'district', 'month', 'water'].some(k => heard[k]) || heard.choices?.length || heard.unknown_place
-      if (heard.kind === 'bye') { asking.current = null; return reply(t('as_bye'), { end: true, next: [] }) }
+      if (heard.kind === 'bye') { asking.current = null; return reply(heard.reply || t('as_bye'), { end: true, next: [] }) }
       if (heard.kind === 'cancel') { slots.current = {}; asking.current = null; return reply(t('as_okmore'), { next: chips(starters()) }) }
       if (heard.kind === 'spray') { heard.kind = 'chat'; heard.reply = await spray() }
       if (heard.kind === 'chat' && !(open && about)) {
@@ -225,6 +231,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
     reply(r.available ? r.text : msg.content, { next: msg.next, act: msg.act })
   }
 
+  // onStart: the weather is fetched while the farmer is still talking
   const first = hist.length ? [] : chips(starters())
-  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, L.current.lang)} onExplain={explain} plain />
+  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, L.current.lang)} onExplain={explain} onStart={facts} plain />
 }

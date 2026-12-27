@@ -24,10 +24,14 @@ export const monthText = (m, lang) => MONTHS[lang]?.[m - 1] || new Date(2026, m 
 
 export const lossText = (t, n) => (n < 1 ? t('pl_loss0') : t('pl_loss', { n }))
 export const profitText = (t, crop, c) => { const k = profitKey(c.low, c.high), x = k === 'pl_say1' ? 1 : -1; return t(k, { crop, a: rsRound(c.low * x), b: rsRound(k === 'as_loss2' ? -c.high : c.high) }) }
+// The same, the way she says it
+export const profitSaid = (t, c) => { const k = profitKey(c.low, c.high), x = k === 'pl_say1' ? 1 : -1; return t({ pl_say1: 'sp_gain', as_loss: 'sp_mix', as_loss2: 'sp_lose' }[k], { a: rsRound(c.low * x), b: rsRound(k === 'as_loss2' ? -c.high : c.high) }) }
 export const planFacts = (crop, c, res) => ({ crop, district: res.district.name, profit_per_acre_rs: { low: Math.round(c.low / 100) * 100, likely: Math.round(c.likely / 100) * 100, high: Math.round(c.high / 100) * 100 }, loses_money_in_years_of_10: c.loss_in_10,
   harvest_quintal_per_acre: { low: c.yield.low, likely: c.yield.likely, high: c.yield.high }, price_rs_per_quintal: { low: c.price.low, likely: c.price.likely, high: c.price.high }, cost_per_acre_rs: c.cost })
 
-export const say = (text, lang) => player.speak(text, { lang, voice: LS.get('voice', VOICE), speed: (TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || {}).pace ?? 1 })
+const voiceNow = (lang) => ({ lang, voice: LS.get('voice', VOICE), speed: (TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || {}).pace ?? 1 })
+export const say = (text, lang, more) => player.speak(text, { ...voiceNow(lang), ...more })
+export const warmSay = (text, lang) => player.warm(text, voiceNow(lang))
 
 // Always answers with an object: { available:false, reason } instead of throwing, so every screen has a next step
 export async function predict(body, ms = 15000) {

@@ -24,7 +24,7 @@ GEMINI_KEY    = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL  = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 SARVAM_KEY    = os.environ.get("SARVAM_API_KEY", "").strip()
 SARVAM_KEY_FB = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
-SARVAM_MODEL  = os.environ.get("SARVAM_MODEL", "bulbul:v3")
+SARVAM_MODEL  = "bulbul:v4-flash"
 UA = "Mozilla/5.0 (compatible; AnnaChakra/1.0)"
 
 _cache = {"at": 0.0, "counted": 0.0, "data": None}
@@ -130,8 +130,8 @@ def check_gemini():
 
 
 def _sarvam_key(key, label):
-    body = json.dumps({"text": "Hi", "target_language_code": "en-IN", "model": SARVAM_MODEL,
-                       "speaker": "shubh"}).encode()
+    body = json.dumps({"text": "Hi", "language_code": "en-IN", "model": SARVAM_MODEL,
+                       "speaker": "roopa_en_conversational"}).encode()
     req = urllib.request.Request("https://api.sarvam.ai/text-to-speech", data=body,
                                  headers={"api-subscription-key": key, "Content-Type": "application/json",
                                           "User-Agent": UA})

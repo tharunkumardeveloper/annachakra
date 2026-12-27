@@ -37,21 +37,40 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
   }, [meter])
   useEffect(() => () => hold(), [hold])
 
+  // They seem to have finished: have the words written down now, while we make sure. If they go on, this is thrown away.
+  const peek = (s, r) => {
+    if (s.peeks >= 4 || !/webm|ogg/.test(r.mr.mimeType || '')) return
+    s.peeks++
+    const p = s.early = { text: null, out: null }
+    p.out = (async () => {
+      const got = new Promise(res => { r.mr.addEventListener('dataavailable', () => res(), { once: true }); setTimeout(res, 300) })
+      r.mr.requestData(); await got
+      const blob = new Blob(r.chunks, { type: r.mr.mimeType })
+      if (blob.size < 800) return null
+      const out = await apiStt(await blobToB64(blob), blob.type, cb.current.lang).catch(() => null)
+      if (worked(out)) p.text = out.text
+      return out
+    })().catch(() => null)
+  }
+
   // The turn is over: send what was recorded and hand back the words
   const finish = useCallback(async () => {
     const s = S.current, r = s.recs[0]
     if (s.mode !== 'listen' || !r) return
-    const my = ++s.seq, { cut, auto } = s
+    const my = ++s.seq, { cut, auto, early } = s
     s.mode = ''; s.recs = []; setState('busy'); meter?.current?.style.setProperty('--lv', 0)
     // A call or an unplugged headset ends the recorder by itself, and then it never reports back: use what we have
-    const blob = await new Promise(res => {
+    const quick = early && await early.out                                     // written down already: do not wait for the recorder
+    const known = worked(quick) && !!quick.text
+    const blob = known ? (r.mr.state !== 'inactive' && r.mr.stop(), { size: 0 }) : await new Promise(res => {
       const have = () => res(new Blob(r.chunks, { type: r.mr.mimeType || 'audio/webm' }))
       r.done = res; setTimeout(have, 1500)
       try { if (r.mr.state === 'inactive') have(); else r.mr.stop() } catch { have() }
     })
     if (IOS && s.stream) { s.stream.getTracks().forEach(t => t.stop()); s.stream = null }      // an open microphone makes iPhones play quietly
     let out = { text: '' }
-    if (blob.size >= 800) {
+    if (known) out = quick
+    else if (blob.size >= 800) {
       const b64 = await blobToB64(blob), t0 = Date.now(), ask = () => apiStt(b64, blob.type, cb.current.lang).catch(() => null)
       out = await ask()
       if (my === s.seq && !worked(out) && navigator.onLine && Date.now() - t0 < 4000) out = await ask()      // a short hiccup: the same words once more
@@ -82,14 +101,16 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
       if (s.cuts.filter(Boolean).length < 5) return
       const [first, ...rest] = s.recs                                          // 0.3 s of voice within 0.6 s over Anna's: it is their turn ("okay, bye" has gaps)
       rest.forEach(end); s.recs = [first]
-      Object.assign(s, { mode: 'listen', heard: true, talked: 360, last: now, t0: now, cut: true, auto: true }); setState('rec'); cb.current.onCut?.()
+      Object.assign(s, { mode: 'listen', heard: true, talked: 360, last: now, t0: now, cut: true, auto: true, early: null, peeks: 0 }); setState('rec'); cb.current.onCut?.()
       return
     }
     meter?.current?.style.setProperty('--lv', Math.min(1, rms * 9).toFixed(2))
     if (voiced) s.talked += 60
-    if (s.run >= 3) { s.heard = true; s.last = now }
-    // People stop to think: after one or two words they get longer before Anna takes over
-    if ((s.heard && now - s.last > (s.talked < 700 ? 1700 : 1300)) || now - s.t0 > 25000) finish()
+    if (s.run >= 3) { s.heard = true; s.last = now; s.early = null }
+    else if (s.heard && !s.early && now - s.last > 400) peek(s, s.recs[0])
+    // A whole sentence is answered at once, like people do. One or two words, or none understood yet, get longer: they may be thinking.
+    const said = s.early?.text ? s.early.text.trim().split(/\s+/).length : 0
+    if ((s.heard && now - s.last > (said >= 4 ? 750 : said ? 1050 : s.talked < 700 ? 1700 : 1300)) || now - s.t0 > 25000) finish()
     else if (!s.heard && now - s.t0 > WAIT) {      // silence is never sent: the speech service makes up words for it
       if (!s.auto && s.talked >= 180) return finish()
       const tapped = !s.auto
@@ -104,6 +125,7 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     let ctx = null
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume?.() } catch {}      // opened inside the tap, or iPhones keep it asleep
     let stream
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record' } catch { /* not this browser */ }
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) }
     catch { ctx?.close?.(); if (!auto && my === s.seq) cb.current.onError('mic_blocked'); return false }
     if (my !== s.seq) { stream.getTracks().forEach(t => t.stop()); ctx?.close?.().catch(() => {}); return false }
@@ -122,7 +144,7 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     s.mode = ''; drop()
     if (!(await open(auto)) || my !== s.seq) return
     try { s.recs = [record()] } catch { hold(); return cb.current.onError('mic_blocked') }
-    Object.assign(s, { mode: 'listen', heard: false, talked: 0, run: 0, last: 0, t0: Date.now(), cut: false, auto }); setState('rec')
+    Object.assign(s, { mode: 'listen', heard: false, talked: 0, run: 0, last: 0, t0: Date.now(), cut: false, auto, early: null, peeks: 0 }); setState('rec')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const guard = useCallback(async () => {

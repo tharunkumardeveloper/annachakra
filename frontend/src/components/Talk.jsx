@@ -6,6 +6,8 @@ import Dots from './Dots.jsx'
 import { RemedyStrip } from './TreatPanel.jsx'
 import { player } from '../speech.js'
 import { useVoice } from '../useVoice.js'
+import { say, warmSay } from '../forecast.js'
+import { LS } from '../useStore.js'
 import { useT } from '../i18n.js'
 
 // Used only if the analysis didn't return its own follow-up questions
@@ -46,7 +48,7 @@ const isEcho = (heard, said) => {
 // Talking with Anna. On phones it opens over the whole screen; on a computer it sits in its card.
 // One tap starts a spoken talk that runs by itself: she hears when you stop, answers aloud, and listens again.
 // Talk over her and she stops for you. Pause holds everything; it goes on from the same word. Say goodbye, or tap End.
-export default function Talk({ history, loading, starters, lang = 'en-IN', onSend, onListen, onExplain, treat, onTreat, greet, plain }) {
+export default function Talk({ history, loading, starters, lang = 'en-IN', onSend, onListen, onExplain, treat, onTreat, greet, plain, onStart }) {
   const t = useT(), narrow = useNarrow()
   const [open, setOpen] = useState(false)
   const [typing, setTyping] = useState(false)
@@ -83,9 +85,9 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
       setErr('cant_hear'); l.voice.hold()
     },
   })
-  live.current = { active: !narrow || open, loading, typing, voice, byVoice, held, send, said: [...history].reverse().find(m => m.role === 'assistant')?.content, end: history[history.length - 1]?.end }
+  live.current = { active: !narrow || open, loading, typing, voice, byVoice, held, send, said: (m => m && (m.spoken || m.content))([...history].reverse().find(m => m.role === 'assistant')), end: history[history.length - 1]?.end }
 
-  const listen = () => { clearTimeout(bye.current); player.stop(); setErr(''); setTyping(false); setHeld(false); setByVoice(true); misses.current = echoes.current = 0; voice.listen() }
+  const listen = () => { onStart?.(); clearTimeout(bye.current); player.stop(); setErr(''); setTyping(false); setHeld(false); setByVoice(true); misses.current = echoes.current = 0; voice.listen() }
   const tapMic = () => (voice.recording ? voice.finish() : listen())
   const quiet = () => { setByVoice(false); setHeld(false); voice.hold() }
   const toggleHold = () => {
@@ -101,7 +103,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
       clearTimeout(wait)
       const l = live.current
       if (!l.byVoice || !l.active || l.typing) return
-      if (s.speaking && !s.paused) { if (echoes.current < 3) wait = setTimeout(() => player.state.speaking && !player.state.paused && live.current.voice.guard(), 300) }
+      if (s.speaking && !s.paused) { if (s.id !== 'ack' && echoes.current < 3) wait = setTimeout(() => player.state.speaking && !player.state.paused && live.current.voice.guard(), 300) }
       else if (!s.speaking && s.ended) wait = setTimeout(() => {
         const n = live.current
         if (n.active && n.byVoice && !n.held && !n.loading && !n.typing && !n.end && document.visibilityState === 'visible') { n.voice.hold(); n.voice.listen(true) }
@@ -111,6 +113,16 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
     document.addEventListener('visibilitychange', away)
     return () => { off(); clearTimeout(wait); document.removeEventListener('visibilitychange', away) }
   }, [])
+
+  // A person who has to look something up says so at once. She does too, instead of a silence, and goes straight on into the answer
+  const ack = useRef(0)
+  useEffect(() => {
+    if (!byVoice) return
+    const words = ['sp_ack1', 'sp_ack2', 'sp_ack3'].map(k => t(k))
+    if (!loading) return void (LS.get('autoRead', true) !== false && words.slice(0, 2).forEach(w => warmSay(w, lang)))
+    const id = setTimeout(() => { if (live.current.byVoice && !live.current.held && !player.state.speaking && LS.get('autoRead', true) !== false) say(words[ack.current++ % 3], lang, { id: 'ack' }) }, 700)
+    return () => clearTimeout(id)
+  }, [loading, byVoice, lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // They said goodbye: let her finish, then close
   useEffect(() => {
@@ -206,7 +218,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
                   <div className="tk-acts">
                     {m.failed ? <button onClick={() => send(m.retry, { retry: true })}><RotateCcw size={14} /> {t('try_again')}</button> : <>
                       {end && speaking ? <button onClick={() => { voice.hold(); player.stop() }}><Square size={14} /> {t('stop')}</button>
-                        : <button onClick={() => { quiet(); onListen(m.content) }}><Volume2 size={15} /> {t('listen')}</button>}
+                        : <button onClick={() => { quiet(); onListen(m.spoken || m.content) }}><Volume2 size={15} /> {t('listen')}</button>}
                       {m.facts && onExplain && <button disabled={loading} onClick={() => onExplain(m)}><MessageCircle size={14} /> {t('pl_explain')}</button>}
                       {(m.lines || !plain) && <button onClick={() => copy(m, i)} aria-label={t('copy')}>{copied === i ? <Check size={14} /> : <Copy size={14} />}</button>}
                     </>}
