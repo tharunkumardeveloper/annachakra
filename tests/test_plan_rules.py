@@ -122,3 +122,13 @@ def test_prices_of_another_state_are_not_called_yours():
     assert r["scope"] == "india" and r["state"] == ""                          # the planner does not use this as Haryana's price
     assert M.prices("wheat", "Odisha", fetch=lambda *a: [row("Orissa", 2500)])["scope"] == "state"
     assert M.prices("paddy", "Madhya Pradesh", fetch=lambda *a: [row("Madhya Pradesh", 4000, "Paddy(Dhan)(Basmati)"), row("Madhya Pradesh", 2400, "Paddy(Dhan)(Common)")])["median"] == 2400
+
+
+def test_feed_names_and_spellings():
+    row = lambda c, p, s="Chattisgarh": {"state": s, "district": "Raipur", "market": c, "commodity": c, "variety": "Common", "arrival_date": "27/12/2026", "min_price": p, "max_price": p, "modal_price": p}
+    r = M.prices("paddy", "Chhattisgarh", fetch=lambda *a: [row("Paddy(Common)", 2300), row("Paddy(Basmati)", 4000), row("Paddy(Fine/Superfine/Grade A)", 2900)])
+    assert r["scope"] == "state" and r["median"] == 2300 and r["count"] == 1
+    r = M.prices("tur", "Chhattisgarh", fetch=lambda *a: [row("Red gram/Arhar/Tur(whole)", 7600), row("Chili Red", 15000), row("Bengal Gram(Gram)(Whole)", 5500)])
+    assert r["median"] == 7600 and r["count"] == 1
+    q = M._plan("paddy", "Chhattisgarh", "Raipur")
+    assert q[0]["state"] == "Chattisgarh" and q[0]["k"] == M._qkey("Paddy(Dhan)(Common)", "Chhattisgarh", "Raipur")   # the phone asks in the feed's spelling, we look up in ours

@@ -64,7 +64,7 @@ Maize stays as a crop. Crop seasons below 75% in the table above are marked "Not
 The "if untreated" bar for rice blast uses the trial range (4.5-43%).
 
 ## Tests run
-80 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
+81 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
 Old prices: a live price over 7 days old is refused; one from an earlier day shows its own date, never "Today". Without a live price, plans use a February to May 2026 record with its month.
 Not re-tested: the public passport page, switching language inside the app.
 
@@ -83,7 +83,7 @@ Not tested there: passport, phone alerts, switching language, a real phone.
 4. Crops whose price range held under 75% (gram, tur, soybean, groundnut) say "Price: not sure" and are never "Safer choice"
 5. Rice blast bar marks the typical 7.7% and "worst in trials"
 6. Losses are red; warning and tick icons match the text
-7. Found on the way: the government feed matches states by any shared word, so Madhya Pradesh got Uttar and Andhra Pradesh prices as its own. Now exact
+7. Found on the way: the government price feed matches states and crops by any shared word (Madhya Pradesh got Uttar Pradesh prices, tur got gram and chilli), renamed paddy and tur, and spells Chhattisgarh differently. Now exact, with those names mapped
 
 `ml/check_plans.py` checks all districts and lists likely profits above Rs 75,000 per acre in `HIGH_PROFIT.md`. Most doubtful: Cuddalore groundnut, where the official records say 4 to 8 tonnes per hectare.
 

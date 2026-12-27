@@ -44,6 +44,7 @@ ALIASES = {
 _cache = {}
 _blocked_until = float("inf") if os.environ.get("PRICES_RELAY") == "1" else 0.0   # after a refused connection, go straight to the relay for a while (PRICES_RELAY=1 forces it, for testing)
 BEST_KM = 100
+FEED_STATE = {"Chhattisgarh": "Chattisgarh"}                 # the feed's own spelling
 FIELDS = ("state", "district", "market", "commodity", "variety", "arrival_date", "min_price", "max_price", "modal_price")
 
 
@@ -57,7 +58,7 @@ def _plan(item, state="", district=""):
     for name in _commodities(item):
         steps = ([(state, district)] if state and district else []) + ([(state, "")] if state else []) + [("", "")]
         for st, di in steps:
-            q = {"k": _qkey(name, st, di), "commodity": name, "state": st, "district": di}
+            q = {"k": _qkey(name, st, di), "commodity": name, "state": FEED_STATE.get(st, st), "district": di}
             if q not in out:
                 out.append(q)
     return out
@@ -80,7 +81,7 @@ def _commodities(item):
 def _fetch(commodity, state=None, district=None):
     q = {"api-key": KEY, "format": "json", "limit": "300", "filters[commodity]": commodity}
     if state:
-        q["filters[state]"] = state
+        q["filters[state]"] = FEED_STATE.get(state, state)
     if district:
         q["filters[district]"] = district
     key = json.dumps(q, sort_keys=True)
@@ -139,6 +140,8 @@ def _num(v):
         return None
 
 
+# Names the feed itself changed (seen on 27 December 2026). It answers the old name, with rows under the new one.
+ALSO = {"Paddy(Dhan)(Common)": "Paddy(Common)", "Arhar (Tur/Red Gram)(Whole)": "Red gram/Arhar/Tur(whole)"}
 SPELL = {"orissa": "odisha", "uttrakhand": "uttarakhand", "pondicherry": "puducherry", "chattisgarh": "chhattisgarh", "nctofdelhi": "delhi"}
 
 
@@ -150,9 +153,9 @@ def _same(a, b):
 def prices(item, state="", district="", lat=None, lon=None, fetch=None):
     ask = fetch or _fetch
     def _fetch_(name, st=None, di=None):
-        """The feed matches any word: "Madhya Pradesh" also brings Uttar and Andhra Pradesh. Keep only what was asked for."""
+        """The feed matches any word: "Madhya Pradesh" also brings Uttar and Andhra Pradesh, tur brings gram and chilli. Keep only what was asked for."""
         rows = ask(name, st, di) if di else ask(name, st)
-        return [r for r in rows if _same(r.get("commodity", name), name) and (not st or _same(r.get("state"), st)) and (not di or _same(r.get("district"), di))]
+        return [r for r in rows if (_same(r.get("commodity", name), name) or _same(r.get("commodity"), ALSO.get(name, name))) and (not st or _same(r.get("state"), st)) and (not di or _same(r.get("district"), di))]
     names = _commodities(item)
     if not names:
         return {"found": False, "item": item}
