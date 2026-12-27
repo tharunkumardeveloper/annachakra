@@ -1,0 +1,386 @@
+"""
+Crop prediction: what to sow, how much it may give, and what it may sell for.
+
+  POST /api/predict {"action": ...}
+    districts  {lat, lon}  -> the nearest districts with data;  {} -> all of them, for the picker
+    plan       {district, month, acres, water, last_crop, soil_low, prices}  -> ranked crops, and why others were left out
+    harvest    {district, crop, sown, last_yield, issue}  -> a harvest range, rain so far, a cited disease scenario
+    price      {crop, state, month, price}  -> a price range at harvest, with the support price
+    sowing     {district, crop}  -> the sowing-week table, or available: false
+    explain    {facts, lang}  -> three plain sentences by the AI, only if every number in them is in the facts
+
+Every figure comes from the files in _model/predict (built by ml/export.py from government records). The AI never
+makes or changes one. District statistics are not one farmer's field: answers carry basis: "district".
+"""
+from http.server import BaseHTTPRequestHandler
+import datetime as dt, json, math, os, sys, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import limit, loss, store   # noqa: E402
+from _lib import predict_core as core   # noqa: E402
+from _lib.agri import canon_issue   # noqa: E402
+
+DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_model", "predict")
+UA = "AnnaChakra/1.0"
+MAX_BODY, MIN_HA, IRRIGATED, SOME = 20_000, 500, 0.6, 0.3
+SRC_YIELD = {"name": "DES and UPAg, Ministry of Agriculture (district yields)", "url": "https://ckandev.indiadataportal.com/dataset/area-production-yield-apy"}
+SRC_PRICE = {"name": "Agmarknet mandi prices, 2021 to 2026", "url": "https://ckandev.indiadataportal.com/dataset/agriculture-marketing"}
+SRC_COST = {"name": "Cost of Cultivation survey, DES", "url": "https://ckandev.indiadataportal.com/dataset/cost-of-cultivation"}
+SRC_RAIN = {"name": "NASA POWER", "url": "https://power.larc.nasa.gov/"}
+LANGS = {"en-IN": "simple Indian English", "hi-IN": "Hindi", "ta-IN": "Tamil", "te-IN": "Telugu", "kn-IN": "Kannada", "ml-IN": "Malayalam",
+         "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "pa-IN": "Punjabi", "od-IN": "Odia"}
+_files = {}
+
+
+class Bad(ValueError):
+    """The request is wrong: answered with 400 and this text."""
+
+
+def data(name):
+    if name not in _files:
+        with open(os.path.join(DIR, name + ".json"), encoding="utf-8") as f:
+            _files[name] = json.load(f)
+    return _files[name]
+
+
+def today():
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).date()
+
+
+# ── Reading the request ──────────────────────────────────────────────────────
+def number(b, key, lo, hi, default=None):
+    v = b.get(key, default)
+    if v is None or v == "":
+        return default
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        raise Bad(f"{key} must be a number")
+    try:
+        v = float(v)
+    except ValueError:
+        raise Bad(f"{key} must be a number")
+    if not math.isfinite(v) or not lo <= v <= hi:
+        raise Bad(f"{key} must be between {lo:g} and {hi:g}")
+    return v
+
+
+def district(b):
+    v = number(b, "district", 0, 1e6)
+    d = next((x for x in data("districts") if x["id"] == v), None)
+    if not d:
+        raise Bad("unknown district")
+    return d
+
+
+def crop_of(b):
+    c = b.get("crop")
+    if not isinstance(c, str) or not c:
+        raise Bad("crop is required")
+    return c.lower()[:30]
+
+
+# ── Pieces of a forecast ─────────────────────────────────────────────────────
+def yield_quantiles(dist_id, crop, season, year):
+    """-> (19 quantiles in quintals per acre, details) or (None, reason)."""
+    Y, key = data("yields"), f"{crop}|{season}"
+    m, s = Y["crops"].get(key), Y["series"].get(str(dist_id), {}).get(key)
+    if not m:
+        return None, "crop_not_covered"
+    if not s:
+        return None, "no_history"
+    hist = list(zip(s["y"], s["q"]))
+    likely, sig = core.BASELINES[m["baseline"]](hist, year), core.spread(hist)
+    qs = [max(0.0, likely * (1 + z * sig)) for z in m["z"]]
+    sure = "low" if sig > 0.30 or len(hist) < 10 or s["y"][-1] < Y["data_to"] - 3 else "high" if sig < 0.14 and len(hist) >= 12 else "medium"
+    return qs, {"spread": sig, "years": len(hist), "last_year": s["y"][-1], "ha": s["ha"], "sure": sure, "method": m["method"], "baseline": m["baseline"], "mae": m["mae"]}
+
+
+def pick(qs, unit, nd=1, **more):
+    """19 quantiles (5 % to 95 %) -> the usual forecast shape: 10 %, middle, 90 %."""
+    lo, mid, hi = core.ordered(core.quantile(qs, 0.0556), core.quantile(qs, 0.5), core.quantile(qs, 0.9444), nd)
+    return {"available": True, "low": lo, "likely": mid, "high": hi, "unit": unit, **more}
+
+
+def price_now(crop, state, given):
+    """The phone's own mandi price if it is believable, else the last month on record with its date."""
+    last = data("prices")["crops"][crop]["last"]
+    saved, month = last.get(state) or last["India"]
+    if given and saved / 3 <= given <= saved * 3:
+        return float(given), "today"
+    return float(saved), month
+
+
+def price_quantiles(crop, state, given, months):
+    c = data("prices")["crops"][crop]
+    now, when = price_now(crop, state, given)
+    h = min(max(int(months), 1), 8)
+    return [now * r for r in c["ratio"][str(h)]], {"now": round(now), "now_date": when, "months": int(months), "method": c["method"],
+                                                   "sure": "low" if months > 8 or when != "today" else "medium" if h > 2 else "high"}
+
+
+def harvest_date(crop, season, sown):
+    return sown + dt.timedelta(days=core.SEASONS[(crop, season)][2])
+
+
+def months_between(a, b):
+    return max(0, (b.year - a.year) * 12 + b.month - a.month)
+
+
+def crop_year(d):
+    """Records count a crop year from July: a crop sown in January 2027 belongs to 2026-27."""
+    return d.year - (d.month <= 3)
+
+
+# ── plan ─────────────────────────────────────────────────────────────────────
+def plan(b, now=None):
+    now = now or today()
+    d = district(b)
+    month = int(number(b, "month", 1, 12, now.month))
+    acres = number(b, "acres", 0.05, 1000, 1.0)
+    water = b.get("water") or "irrigated"
+    if water not in ("irrigated", "rainfed"):
+        raise Bad("water must be irrigated or rainfed")
+    prices = b.get("prices") if isinstance(b.get("prices"), dict) else {}
+    lows = [str(x)[:4] for x in b.get("soil_low") or []][:12] if isinstance(b.get("soil_low"), list) else []
+    last_crop = str(b.get("last_crop") or "")[:30]
+    sow = dt.date(now.year + (month < now.month), month, now.day if month == now.month and now.day <= 28 else 15)
+    Y, C, out, left = data("yields"), data("costs"), [], []
+    irr = Y["irrigated"].get(str(d["id"]), {})
+    for crop in core.CROPS:
+        season = core.season_for(crop, month)
+        if not season:
+            left.append({"crop": crop, "reason": "not_season"}); continue
+        qs, info = yield_quantiles(d["id"], crop, season, crop_year(sow))
+        if qs is None:
+            left.append({"crop": crop, "reason": info}); continue
+        if info["ha"] < MIN_HA:
+            left.append({"crop": crop, "reason": "rare_here", "ha": info["ha"]}); continue
+        share = irr.get(crop)
+        if water == "rainfed" and (season == "zaid" or (share or 0) >= IRRIGATED):
+            left.append({"crop": crop, "reason": "needs_water", "irrigated_pct": round((share or 0) * 100) or None}); continue
+        reap = harvest_date(crop, season, sow)
+        given = number(prices, crop, 0, 1e6)
+        pq, pinfo = price_quantiles(crop, d["state"], given, months_between(now, reap))
+        cost = C[crop]["states"].get(d["state"])
+        cost_from = "state" if cost else "india"
+        cost = cost or C[crop]["india"]
+        rev = core.simulate(qs, pq, 0, link=data("prices")["link"])
+        s = core.summary([r - cost for r in rev])
+        why = [{"k": "loss", "n": s["loss_in_10"]}, {"k": "steady" if info["spread"] < 0.18 else "jumpy", "pct": round(info["spread"] * 100)}]
+        warn = []
+        if pinfo["now"] >= C[crop]["msp"]:
+            why.append({"k": "above_msp", "msp": C[crop]["msp"]})
+        else:
+            warn.append({"k": "below_msp", "msp": C[crop]["msp"], "now": pinfo["now"]})
+        if water == "rainfed" and (share or 0) >= SOME:
+            warn.append({"k": "part_irrigated", "pct": round(share * 100)})
+        if last_crop == crop:
+            warn.append({"k": "same_crop"})
+        out.append({"crop": crop, "season": season, "sow": sow.isoformat(), "harvest_on": reap.isoformat(), **s, "cost": cost, "cost_from": cost_from,
+                    "revenue": [round(core.quantile(rev, i / 40)) for i in range(41)],
+                    "yield": pick(qs, "quintal_per_acre", basis="district", method=info["method"], sure=info["sure"], data_to=info["last_year"], sources=[SRC_YIELD]),
+                    "price": pick(pq, "rs_per_quintal", 0, basis="state", method=pinfo["method"], sure=pinfo["sure"], now=pinfo["now"], now_date=pinfo["now_date"],
+                                  msp=C[crop]["msp"], msp_season=C[crop]["season"], sources=[SRC_PRICE, {"name": f"MSP and cost, {C[crop]['season']} (PIB)", "url": C[crop]["url"]}]),
+                    "why": why, "warn": warn, "area_ha": info["ha"]})
+    out.sort(key=lambda c: -c["poor"])
+    near = len(out) > 1 and out[0]["poor"] - out[1]["poor"] < max(500, 0.03 * out[0]["revenue"][20])
+    top = max(out, key=lambda c: c["likely"])["crop"] if out else None
+    return {"available": bool(out), **({} if out else {"reason": "nothing_fits"}), "district": d, "month": month, "season": core.season_of(month), "acres": acres,
+            "water": water, "crops": out, "left_out": left, "nearly_equal": near, "highest_likely": top, "soil_low": lows, "made": now.isoformat(),
+            "basis": "district", "data_to": Y["data_to"], "sources": [SRC_YIELD, SRC_PRICE, SRC_COST]}
+
+
+# ── harvest ──────────────────────────────────────────────────────────────────
+def rain_so_far(lat, lon, sown, now):
+    """Rain since sowing against the usual for the same dates (1997 on). None when the weather service does not answer."""
+    if not 5 <= (now - sown).days <= 330:
+        return None
+    lat, lon = round(round(lat / 0.5) * 0.5, 3), round(round(lon / 0.625) * 0.625, 3)
+    key, days = f"rain:{lat}:{lon}", None
+    hit = store.cmd("GET", key)
+    if hit:
+        try:
+            days = json.loads(hit)
+        except Exception:
+            days = None
+    if not days:
+        url = (f"https://power.larc.nasa.gov/api/temporal/daily/point?parameters=PRECTOTCORR&community=AG&latitude={lat}&longitude={lon}"
+               f"&start=19970101&end={now:%Y%m%d}&format=JSON")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=8) as r:
+                v = json.loads(r.read())["properties"]["parameter"]["PRECTOTCORR"]
+            days = [round(x, 1) if x > -900 else None for x in v.values()]      # one value a day from 1 January 1997
+            store.cmd("SET", key, json.dumps(days, separators=(",", ":")), "EX", 72000)
+        except Exception as e:
+            print(f"[predict] weather {type(e).__name__}", file=sys.stderr)
+            return None
+    base = dt.date(1997, 1, 1)
+    while days and days[-1] is None:                                             # the last few days are not in yet
+        days = days[:-1]
+    a, end = (sown - base).days, len(days)
+    if end - a < 5:
+        return None
+    total = lambda i: sum(x or 0 for x in days[i:i + end - a])
+    past = []
+    for back in range(1, now.year - 1996):
+        try:
+            i = (sown.replace(year=sown.year - back) - base).days
+        except ValueError:                                                       # 29 February
+            i = (sown.replace(year=sown.year - back, day=28) - base).days
+        if i >= 0:
+            past.append(total(i))
+    usual = core.quantile(past, 0.5)
+    got = total(a)
+    lo, hi = core.quantile(past, 0.25), core.quantile(past, 0.75)
+    return {"mm": round(got), "usual_mm": round(usual), "to": (base + dt.timedelta(days=end - 1)).isoformat(),
+            "level": "usual" if abs(got - usual) < 15 or lo <= got <= hi else "less" if got < lo else "more", "years": len(past), "source": SRC_RAIN}
+
+
+def harvest(b, now=None):
+    now = now or today()
+    d, crop = district(b), crop_of(b)
+    try:
+        sown = dt.date.fromisoformat(str(b.get("sown"))[:10])
+    except ValueError:
+        raise Bad("sown must be a date like 2026-11-20")
+    if not -400 <= (sown - now).days <= 370:
+        raise Bad("sown must be within a year of today")
+    if crop not in core.CROPS:
+        return {"available": False, "reason": "crop_not_covered"}
+    season = core.season_for(crop, sown.month)
+    if not season:
+        return {"available": False, "reason": "not_season"}
+    qs, info = yield_quantiles(d["id"], crop, season, crop_year(sown))
+    if qs is None:
+        return {"available": False, "reason": info}
+    out = pick(qs, "quintal_per_acre", basis="district", method=info["method"], sure=info["sure"], data_to=info["last_year"], sources=[SRC_YIELD],
+               years=info["years"], baseline=info["baseline"], typical_error=info["mae"])
+    rng = (out["low"], out["likely"], out["high"])
+    last = number(b, "last_yield", 0.05, 400)
+    if last:
+        if last > 4 * out["likely"]:
+            raise Bad("last_yield is far above any harvest in this district: enter quintals per acre")
+        rng, f = core.personal(rng, last)
+        out["district_range"] = [out["low"], out["likely"], out["high"]]
+        out["low"], out["likely"], out["high"] = rng
+        out["personal"] = {"last_yield": last, "factor": f}
+    out.update(crop=crop, season=season, district=d, harvest_on=harvest_date(crop, season, sown).isoformat(), made=now.isoformat())
+    out["rain"] = rain_so_far(d["lat"], d["lon"], sown, now) if sown < now and out["harvest_on"] >= now.isoformat() else None
+    i = b.get("issue")
+    if isinstance(i, dict) and serious(i):
+        text = f"{str(i.get('text') or '')[:120]}"
+        e = loss.lookup(crop, canon_issue(text, crop), text)
+        out["scenario"] = {"issue": text, "known": bool(e), **(loss.scenario(rng, e) if e else {})}
+    return out
+
+
+def serious(i):
+    """Only a confident, agreed diagnosis of moderate or severe disease may touch a forecast."""
+    try:
+        sure = float(i.get("confidence") or 0) >= 0.6
+    except (TypeError, ValueError):
+        sure = False
+    return i.get("severity") in ("moderate", "severe") and sure and i.get("agree") is True
+
+
+# ── price ────────────────────────────────────────────────────────────────────
+def price(b, now=None):
+    now = now or today()
+    crop = crop_of(b)
+    if crop not in core.CROPS:
+        return {"available": False, "reason": "crop_not_covered"}
+    month = int(number(b, "month", 1, 12, now.month))
+    pq, info = price_quantiles(crop, str(b.get("state") or "")[:40], number(b, "price", 0, 1e6), (month - now.month) % 12)
+    c = data("costs")[crop]
+    return pick(pq, "rs_per_quintal", 0, basis="state", method=info["method"], sure=info["sure"], now=info["now"], now_date=info["now_date"], months=info["months"],
+                data_to=data("prices")["data_to"], msp=c["msp"], msp_season=c["season"], sources=[SRC_PRICE, {"name": f"MSP, {c['season']} (PIB)", "url": c["url"]}])
+
+
+# ── districts, sowing, explain ───────────────────────────────────────────────
+def km(a, b):
+    la, lo, lb, lp = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((lb - la) / 2) ** 2 + math.cos(la) * math.cos(lb) * math.sin((lp - lo) / 2) ** 2
+    return 12742 * math.asin(math.sqrt(h))
+
+
+def districts(b):
+    if b.get("lat") is None:
+        return {"available": True, "districts": [{k: d[k] for k in ("id", "name", "state")} for d in data("districts")]}
+    p = number(b, "lat", -90, 90), number(b, "lon", -180, 180)
+    if p[1] is None:
+        raise Bad("lon is required")
+    near = sorted(({**d, "km": round(km(p, (d["lat"], d["lon"])))} for d in data("districts")), key=lambda d: d["km"])[:6]
+    return {"available": True, "districts": near} if near[0]["km"] <= 250 else {"available": False, "reason": "outside_india", "districts": []}
+
+
+def sowing(b):
+    d, crop, water = district(b), crop_of(b), b.get("water") or "irrigated"
+    if not os.path.exists(os.path.join(DIR, "sowing.json")):
+        return {"available": False, "reason": "not_built"}
+    t = data("sowing")
+    s = t["tables"].get(f"{d['id']}|{crop}|{water}")
+    return {"available": True, "weeks": s, "crop": crop, "district": d, **t["about"]} if s else {"available": False, "reason": "district_not_covered"}
+
+
+def explain(b):
+    """The AI may put a forecast into words. It gets the numbers, and any sentence with a new number is thrown away."""
+    facts, lang = b.get("facts"), LANGS.get(b.get("lang"), LANGS["en-IN"])
+    if not isinstance(facts, dict) or len(json.dumps(facts)) > 3000:
+        raise Bad("facts are required")
+    import chat
+    sys_text = (f"Explain this farm forecast to a small farmer in {lang}, in at most three short sentences. Use only the numbers given, written as digits, "
+                "exactly as given. Never calculate, add, round or convert a number. Never promise a profit: say 'likely' and 'in most years'. "
+                "Say it is based on farms in the district, not on this field. No lists, no markdown.")
+    try:
+        text, _ = chat._llm(sys_text, [{"role": "user", "content": json.dumps(facts, ensure_ascii=False)}], max_tokens=500, temp=0.2, timeout=8)
+    except Exception as e:
+        print(f"[predict] explain {type(e).__name__}", file=sys.stderr)
+        return {"available": False, "reason": "busy"}
+    text = str(text).strip()
+    if not text or not core.only_known_numbers(text, facts):
+        print("[predict] explain: a number that is not in the forecast, rejected", file=sys.stderr)
+        return {"available": False, "reason": "unknown_number"}
+    return {"available": True, "text": text[:700]}
+
+
+ACTIONS = {"districts": districts, "plan": plan, "harvest": harvest, "price": price, "sowing": sowing, "explain": explain}
+
+
+class handler(BaseHTTPRequestHandler):
+    def _send(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_GET(self):
+        self._send(200, {"ok": True, "actions": sorted(ACTIONS)})
+
+    def do_POST(self):
+        if not limit.allow(self, "predict", 40):
+            return self._send(429, {"error": limit.MESSAGE})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if not 0 < n <= MAX_BODY:
+            return self._send(413 if n > MAX_BODY else 400, {"error": "The request is empty or too large."})
+        try:
+            b = json.loads(self.rfile.read(n))
+            fn = ACTIONS.get(b.get("action")) if isinstance(b, dict) else None
+            if not fn:
+                return self._send(400, {"error": "Unknown action."})
+            self._send(200, fn(b))
+        except Bad as e:
+            self._send(400, {"error": str(e)})
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._send(400, {"error": "The request is not valid JSON."})
+        except Exception as e:
+            print(f"[predict] {type(e).__name__}: {e}", file=sys.stderr)
+            self._send(500, {"error": "Could not make a forecast right now."})
+
+    def log_message(self, *_):
+        pass

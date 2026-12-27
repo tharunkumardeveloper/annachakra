@@ -39,6 +39,10 @@
     },
     "api/backup.py": {
       "maxDuration": 10
+    },
+    "api/predict.py": {
+      "maxDuration": 20,
+      "includeFiles": "api/_model/predict/**"
     }
   },
   "headers": [

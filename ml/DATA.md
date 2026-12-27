@@ -1,0 +1,20 @@
+# Data
+
+| What | Source | Licence | Years |
+|---|---|---|---|
+| District area, production, yield by season | DES and UPAg, Ministry of Agriculture, [India Data Portal](https://ckandev.indiadataportal.com/dataset/area-production-yield-apy) | ODC-BY | 1997-98 to 2024-25 |
+| Irrigated share by crop | [Land use statistics, India Data Portal](https://ckandev.indiadataportal.com/dataset/land-use-statistics) | ODC-BY | latest per district |
+| Mandi prices | [Agmarknet, India Data Portal](https://ckandev.indiadataportal.com/dataset/agriculture-marketing) | ODC-BY | January 2021 to May 2026 |
+| Cost of cultivation by state | [DES, India Data Portal](https://ckandev.indiadataportal.com/dataset/cost-of-cultivation) | ODC-BY | 2019-20 to 2021-22 used |
+| MSP and cost, Kharif 2026-27 | [PIB 2260617](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2260617) | Government release | |
+| MSP and cost, Rabi 2027-28 | [PIB 2316941](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2316941) | Government release | |
+| Daily weather | [NASA POWER](https://power.larc.nasa.gov/), 0.5 x 0.625 degree cells | open | 1997 on |
+
+## Known problems, and what we did
+- **Rice** is recorded as milled rice. Farmers sell paddy, so yields are divided by 0.67 ([norm quoted by CAG, 2015](https://saiindia.gov.in/uploads/download_audit_report/2015/Union_Performance_Procurement_Milling_of_Paddy_Central_Pool_31_2015_chap_5.pdf)).
+- **Cotton** is recorded as lint. Farmers sell seed cotton, so yields are divided by 0.36 ([ITMF, 2013](https://itmf.org/images/dl/reports/sc-travel-reports/SpinCom-Report-India-2013.pdf)). The cost survey suggests about 0.31, so our cotton yields are on the careful side.
+- **Cotton units**: one file labels cotton as tonnes but holds bales of 170 kg. Comparing it with the other file over 2,437 district-years gives exactly 0.170, so it is corrected.
+- **Rice after 2022** is only added where the two files agree on area within 5%: in some states one of them leaves out autumn and winter rice.
+- **Costs**: states the survey does not visit get the all-India figure, and the app says so. The survey reports crops, not farms.
+- **Coverage**: 655 districts with coordinates, 4,082 district and crop series. New districts have short records and get "less sure" or no forecast.
+- ICRISAT's district database (named in the brief) ends in 2017, so the newer government series is used instead.

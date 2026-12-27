@@ -13,6 +13,7 @@ CROPS = {
     "onion": ["onion"], "cabbage": ["cabbage"], "cauliflower": ["cauliflower"], "banana": ["banana"],
     "mango": ["mango"], "cucurbit": ["squash", "pumpkin", "cucumber", "gourd", "melon", "zucchini"],
     "citrus": ["citrus", "orange", "lemon", "lime"], "sugarcane": ["sugarcane"], "tea": ["tea"],
+    "gram": ["chickpea", "bengal gram", "chana", "channa"], "mustard": ["mustard", "rapeseed", "sarson"], "tur": ["tur", "arhar", "pigeonpea", "pigeon pea", "red gram"],
 }
 
 # Canonical problem → words that identify it. Order matters: specific before generic.
