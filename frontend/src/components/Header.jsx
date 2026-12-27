@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Settings } from 'lucide-react'
 import LanguagePicker from './LanguagePicker.jsx'
 import { motion } from 'framer-motion'
@@ -7,6 +7,9 @@ import { useT } from '../i18n.js'
 
 export default function Header({ lang, onLangChange, onSettingsOpen, logoReady = true }) {
   const t = useT()
+  // After the intro the logo is a plain picture: a shared layout id makes the animation library measure the page on every change
+  const [settled, setSettled] = useState(logoReady)
+  useEffect(() => { if (!logoReady || settled) return; const id = setTimeout(() => setSettled(true), 2000); return () => clearTimeout(id) }, [logoReady, settled])
   return (
     <header className="app-hdr" style={{
       position: 'sticky', top: 0, zIndex: 40,
@@ -19,7 +22,7 @@ export default function Header({ lang, onLangChange, onSettingsOpen, logoReady =
       <a href="/" aria-label="AnnaChakra home" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: 'inherit', minWidth: 0 }}>
         {/* Receives the logo from the intro animation (shared layoutId) */}
         <span style={{ width: 36, height: 36, flex: 'none', display: 'inline-flex' }}>
-          {logoReady && (
+          {settled ? <Logo size="100%" /> : logoReady && (
             <motion.span layoutId="brand-logo" transition={{ type: 'spring', damping: 26, stiffness: 220 }}
               style={{ width: 36, height: 36, display: 'inline-flex' }}>
               <Logo size="100%" />

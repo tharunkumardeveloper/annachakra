@@ -1,5 +1,4 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 import { MODES } from '../constants.js'
 import { useT } from '../i18n.js'
 import { LENS_ICON, Tile } from '../icons.jsx'
@@ -18,7 +17,7 @@ export default function ModeTabs({ mode, onChange, disabled }) {
             className={`mode-tab${on ? ' on' : ''}`}
             style={{ '--mc': m.color }}
           >
-            {on && <motion.span layoutId="mode-pill" className="mode-pill" transition={{ type: 'spring', damping: 26, stiffness: 320 }} />}
+            {on && <span className="mode-pill" />}
             <Tile className="mode-emoji" icon={LENS_ICON[m.id]} color={m.color} size={28} solid={on} />
             <span className="mode-text">
               <span className="mode-name">{t(m.id)}</span>

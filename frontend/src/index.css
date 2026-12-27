@@ -638,6 +638,10 @@ html[lang]:not([lang="en"]) .action-bar .btn { font-size: 15px; }
 .pager-pill { position: absolute; inset: 0; border-radius: 12px; background: var(--s3); border: 1px solid var(--ln2); }
 .pager-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
 .pager-body::-webkit-scrollbar { display: none; }
+.pager-body { animation: pgIn .18s ease-out; } .pager-pill { animation: pgPill .2s ease-out; } .pager-tab { transition: flex .22s ease-out; }
+.mode-pill { animation: pgPill .2s ease-out; }
+@keyframes pgIn { from { opacity: 0; } } @keyframes pgPill { from { opacity: 0; transform: scaleX(.8); } }
+@media (prefers-reduced-motion: reduce) { .pager-body, .pager-pill, .mode-pill { animation: none; } .pager-tab { transition: none; } }
 .pager-stack { display: flex; flex-direction: column; gap: 10px; }
 @media (min-width: 600px) { .pager-tab { flex-direction: row; gap: 6px; font-size: 13px; } }
 @media (min-width: 1280px) {

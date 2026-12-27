@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useState, useEffect, lazy, Suspense } from 'react'
+import React, { useRef, useCallback, useState, useEffect, lazy, startTransition, Suspense } from 'react'
 import { CloudOff } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { STATUS, MODE, LANGUAGES } from './constants.js'
@@ -322,12 +322,14 @@ function App() {
     store.stopSpeaking()
     if (smp.mode !== store.mode) store.setMode(smp.mode)
     store.setError(''); store.setHistory([])
-    store.setImg64(smp.img)
+    // The photo answers the tap at once; the result comes in the next step, so a slow phone never freezes on both
+    store.setImg64(smp.img); store.setClsData(null); store.setAnaData(null); store.setPhase('opening')
+    await new Promise(r => { const t = setTimeout(r, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r() }, 0)) })
     const lang = store.lang.code
     const cls = sampleIn({ ...smp.cls, sample: true, _en: pickLocal(smp.cls), _local: smp.local }, lang)
-    store.setClsData(cls)
+    const show = (ana) => startTransition(() => { store.setClsData(cls); store.setAnaData(ana); store.setPhase('result') })
     if (cls.mode === 'crop') noteScan(cls, cropKey)
-    if (lang === 'en-IN' || !smp.ana) { store.setAnaData(smp.ana); store.setPhase('result'); return }
+    if (lang === 'en-IN' || !smp.ana) return show(smp.ana)
     // Other languages: the advice is stored in every app language too, so it opens instantly and offline
     const loc = smp.ana_local?.[lang]
     if (loc) {
@@ -336,11 +338,10 @@ function App() {
       // which steps the remedy cards already cover (word matching is unreliable in Indian scripts)
       const en = (smp.ana.treat || []).slice(0, 3), st = rest.steps || []
       const today_steps = st.length === (smp.ana.steps || []).length ? st.filter((_, i) => !en.some(it => covers(it.name, smp.ana.steps[i]))) : undefined
-      store.setAnaData({ ...smp.ana, ...rest, today_steps, chemical: smp.ana.chemical ? { ...smp.ana.chemical, note: chemical_note || '' } : smp.ana.chemical })
-      store.setPhase('result'); return
+      return show({ ...smp.ana, ...rest, today_steps, chemical: smp.ana.chemical ? { ...smp.ana.chemical, note: chemical_note || '' } : smp.ana.chemical })
     }
     // No stored copy: rewrite the saved advice in the farmer's language; keep the English if that fails
-    store.setAnaData(null); store.setPhase('analysing')
+    store.setClsData(cls); store.setPhase('analysing')
     try {
       const a = await apiAnalyze(smp.mode, cls, lang, placeName)
       store.bumpUsage('chat')
@@ -489,7 +490,7 @@ function App() {
 
       <Header logoReady={!showIntro} lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
 
-      <main className={`app-main${['classifying', 'analysing', 'result'].includes(store.phase) ? ' has-result' : ''}${notTarget && store.phase === 'result' ? ' is-nt' : ''}`}>
+      <main className={`app-main${['opening', 'classifying', 'analysing', 'result'].includes(store.phase) ? ' has-result' : ''}${notTarget && store.phase === 'result' ? ' is-nt' : ''}`}>
         <section className="col-capture" aria-label="Photo">
           <ModeTabs mode={store.mode} onChange={switchMode} disabled={busy} />
           <ImpactBar impact={store.impact} />

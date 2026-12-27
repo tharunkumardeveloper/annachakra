@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   Volume2, Square, UserRound, ExternalLink, Info, ListChecks, AlertTriangle, BadgeCheck, Stethoscope, FlaskConical, ShieldCheck, Phone, Sprout,
   Timer, Route, Lightbulb, QrCode, Utensils, Recycle, CheckCircle2, Leaf, Share2, MessageCircle, CloudSun, Thermometer, Snowflake, Store,
@@ -343,10 +343,48 @@ function useWide() {
   return wide
 }
 
+// Swipe left or right between the panels. Plain pointer events: the animation library's drag and layout features
+// measured the whole page each time a result opened, which froze slow phones.
+function useSwipe(go) {
+  const s = React.useRef(null), moved = React.useRef(false)
+  const end = (e) => {
+    const p = s.current
+    s.current = null
+    if (!p?.on) return
+    const dx = e.type === 'pointerup' ? e.clientX - p.x : 0
+    p.el.style.transition = 'transform .18s'; p.el.style.transform = ''
+    setTimeout(() => { p.el.style.transition = ''; moved.current = false }, 200)
+    if (dx < -70) go(1); else if (dx > 70) go(-1)
+  }
+  return {
+    onPointerDown: (e) => {
+      moved.current = false
+      if (!e.isPrimary || e.button || e.target.closest('input, select, textarea')) return
+      for (let n = e.target; n !== e.currentTarget && n; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return      // a row that scrolls sideways itself
+      s.current = { x: e.clientX, y: e.clientY, el: e.currentTarget }
+    },
+    onPointerMove: (e) => {
+      const p = s.current
+      if (!p) return
+      const dx = e.clientX - p.x, dy = e.clientY - p.y
+      if (!p.on) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s.current = null; return }
+        if (Math.abs(dx) < 10) return
+        p.on = moved.current = true
+        try { p.el.setPointerCapture(e.pointerId) } catch { /* the finger is already up */ }
+      }
+      p.el.style.transform = `translateX(${dx * 0.18}px)`
+    },
+    onPointerUp: end, onPointerCancel: end,
+    onClickCapture: (e) => { if (moved.current) { moved.current = false; e.preventDefault(); e.stopPropagation() } },      // the end of a swipe is not a tap
+  }
+}
+
 export function Pager({ panels, tab, setTab, kcc }) {
   const t = useT()
   const idx = Math.max(0, panels.findIndex(p => p.id === tab))
   const go = (d) => { const n = panels[idx + d]; if (n) { haptic(8); setTab(n.id) } }
+  const swipe = useSwipe(go)
   // On a narrow phone only the open tab shows its name: a long press shows any tab's name
   const [peek, setPeek] = useState('')
   const timer = React.useRef(null)
@@ -358,27 +396,36 @@ export function Pager({ panels, tab, setTab, kcc }) {
       <div className="pager-head">
         <div className="pager-tabs" role="tablist">
           {panels.map(p => (
-            <motion.button layout transition={{ type: 'spring', damping: 30, stiffness: 360 }} key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => { if (longed.current) { longed.current = false; return } setTab(p.id) }}
+            <button key={p.id} title={p.label} aria-label={p.label} role="tab" aria-selected={p.id === panels[idx].id} className={`pager-tab${p.id === panels[idx].id ? ' on' : ''}`} onClick={() => { if (longed.current) { longed.current = false; return } setTab(p.id) }}
               onPointerDown={() => press(p.id)} onPointerUp={release} onPointerLeave={release} onContextMenu={e => e.preventDefault()}>
               {peek === p.id && <span className="pager-peek" role="tooltip">{p.label}</span>}
-              {p.id === panels[idx].id && <motion.span layoutId="pager-pill" className="pager-pill" transition={{ type: 'spring', damping: 28, stiffness: 340 }} />}
+              {p.id === panels[idx].id && <span className="pager-pill" />}
               <span className="pager-ic">{p.icon}</span><span className="pager-l">{p.label}</span>
-            </motion.button>
+            </button>
           ))}
         </div>
         {/* The free Kisan Call Centre stays one tap away on every tab */}
         {kcc && <a className="pager-kcc" href={KCC} title="Kisan Call Centre 1800-180-1551"><Phone size={16} /><span>{t('kcc_short')}</span></a>}
       </div>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={panels[idx].id} className="pager-body"
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
-          drag="x" dragDirectionLock dragSnapToOrigin dragConstraints={{ left: 0, right: 0 }} dragElastic={0.18}
-          onDragEnd={(_, info) => { if (info.offset.x < -70) go(1); else if (info.offset.x > 70) go(-1) }}>
-          <PanelBoundary key={panels[idx].id} message={t('card_failed')}>{panels[idx].body}</PanelBoundary>
-        </motion.div>
-      </AnimatePresence>
+      <div key={panels[idx].id} className="pager-body" {...swipe}>
+        <PanelBoundary message={t('card_failed')}>{panels[idx].body}</PanelBoundary>
+      </div>
     </div>
   )
+}
+
+// The result fills in from the top, one part per frame, so a slow phone answers a tap in between instead of freezing
+function useParts(n, key) {
+  const [part, setPart] = useState({ key, at: 1 })
+  const at = part.key === key ? part.at : 1
+  useEffect(() => {
+    if (at >= n) return
+    let id = 0
+    const raf = requestAnimationFrame(() => { id = setTimeout(() => setPart({ key, at: at + 1 }), 0) })
+    const slow = setTimeout(() => setPart({ key, at: at + 1 }), 250)      // no frames are drawn in a hidden tab
+    return () => { cancelAnimationFrame(raf); clearTimeout(id); clearTimeout(slow) }
+  }, [n, key, at])
+  return at
 }
 
 export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake, harvest }) {
@@ -390,6 +437,7 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
   const ana = noChem && rawAna ? { ...rawAna, chemical: null, chemical_gap: false } : rawAna
   const [tab, setTab] = useState('today')
   useEffect(() => { setTab(wide ? '' : 'today') }, [img64, wide])      // not on new advice text: a language change must not close the talk
+  const part = useParts(4, img64)
   if (!ana || !cls) return null
   const mode  = cls.mode
   const st    = STATUS[cls.status?.type] || STATUS.watch
@@ -413,26 +461,26 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
       </div>
       {mode === 'produce' && <div style={{ padding: '8px 14px 0' }}><ShelfRow cls={cls} /></div>}
       {mode === 'produce' && <div style={{ padding: '8px 14px 0' }}><LotGrade cls={cls} /></div>}
-      {mode === 'crop' && (
+      {part > 1 && mode === 'crop' && (
         <div className="today-crop">
           {cls.verify && !cls.verify.agree && cls.verify.other && <LookAlike cls={cls} onConfirm={onConfirm} onRetake={onRetake} />}
           {ana.check_first && <div className="check-first"><Eye size={15} /><span><b>{t('check_first_l')}</b> {ana.check_first}</span></div>}
-          {strip.length > 0 && <RemedyStrip items={strip} title={t('rem_title')} onOpen={() => setTab('treat')} />}
-          {cls.severity !== 'none' && !cls.unconfirmed && (
+          {part > 1 && strip.length > 0 && <RemedyStrip items={strip} title={t('rem_title')} onOpen={() => setTab('treat')} />}
+          {part > 2 && cls.severity !== 'none' && !cls.unconfirmed && (
             <FieldWalk crop={cls.crop} issue={cls.issue} advice={ana.act_or_watch} hasSpray={!!ana.chemical} onTreat={() => setTab(wide ? 'treat' : 'treat')} />
           )}
         </div>
       )}
-      {harvest}
+      {part > 2 && harvest}
       {awaitingFood && <FoodCheck onAnswer={onFoodAnswer} />}
       {mode === 'food' && cls.answers && (
         <p className="src-line" style={{ margin: '8px 14px 0' }}>
           {t(`fc_${cls.answers.when}`)} · {t(`fc_${cls.answers.kept}`)} · <button className="linkish" onClick={() => onFoodAnswer && onFoodAnswer('', '')}>{t('fc_change')}</button> · <a href={FSSAI_URL} target="_blank" rel="noreferrer">FSSAI</a>
         </p>
       )}
-      {steps.length > 0 && <div style={{ padding: '10px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>}
+      {part > 2 && steps.length > 0 && <div style={{ padding: '10px 14px 6px' }}><span className="eyebrow">{stepsTitle}</span></div>}
       <div style={{ padding: '0 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {steps.map((s, i) => (
+        {part > 2 && steps.map((s, i) => (
           <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <div className="step-n" style={{ '--sc': st.color }}>{i + 1}</div>
             <div style={{ fontSize: 14, color: 'var(--tx)', lineHeight: 1.42, paddingTop: 1 }}>{String(s).replace(/^step\s*\d+[:.)\-\s]*/i, '')}</div>
@@ -442,7 +490,7 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
       {ana.hazard_note && mode !== 'crop' && (
         <div className="hazard"><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} /><div>{ana.hazard_note}</div></div>
       )}
-      <div style={{ padding: 14, display: 'flex', gap: 8 }}>
+      {part > 3 && <div style={{ padding: 14, display: 'flex', gap: 8 }}>
         <span className="desktop-only" style={{ flex: 1, display: 'flex' }}>
           {!speaking ? (
             <button onClick={() => { haptic(10); onReadAloud() }} className="btn btn-ghost btn-sm" style={{ flex: 1, color: st.color }}>
@@ -458,8 +506,8 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
            href={`https://wa.me/?text=${encodeURIComponent(waText({ cls, ana, lang, t, place }))}`}>
           <Share2 size={15} /> {t('share_whatsapp')}
         </a>
-      </div>
-      {cls.mode !== 'food' && cls.is_target && <ExpertSend text={waText({ cls, ana, lang, t, place })} img64={img64} />}
+      </div>}
+      {part > 3 && cls.mode !== 'food' && cls.is_target && <ExpertSend text={waText({ cls, ana, lang, t, place })} img64={img64} />}
     </div>
   )
 
