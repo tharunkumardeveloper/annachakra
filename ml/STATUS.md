@@ -66,7 +66,8 @@ The "if untreated" bar for rice blast uses the trial range (4.5-43%).
 ## Tests run
 83 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
 Old prices: a live price over 7 days old is refused; one from an earlier day shows its own date, never "Today". Without a live price, plans use a February to May 2026 record with its month.
-Not re-tested: the public passport page, switching language inside the app.
+Language switch inside My farm (English, Hindi, Tamil, English) works at 360 px, in headless Chrome on the local server; the preview's API was checked for Cuddalore and Dakshin Dinajpur.
+Not re-tested: the public passport page.
 
 ## Vercel preview, 27 December 2026
 The build accepted all 12 functions. Tested in a real browser at 360 px, sharing off, no console errors:
@@ -74,7 +75,7 @@ The build accepted all 12 functions. Tested in a real browser at 360 px, sharing
 - two real rice photos: on one both AIs agreed (Rice Blast) and the 1988 figures appeared; on the other they disagreed, so nothing was stored
 - wheat brown rust, gram wilt, groundnut and maize leaf blight give no number; summer maize is "low" (Not sure)
 - with no live price the forecast says May 2026, not today
-Not tested there: passport, phone alerts, switching language, a real phone.
+Not tested there: passport, phone alerts, a real phone.
 
 ## Planner review of 27 December 2026: fixed, each with a test in `tests/test_plan_rules.py`
 1. A cost edit ranks the crops again, with badges, "nearly equal" and "highest likely"
