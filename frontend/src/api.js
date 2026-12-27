@@ -108,7 +108,7 @@ const relayPrices = async (p, relay) => {
   const got = await Promise.all((relay.queries || []).map(async (q) => {
     const u = new URL(relay.url)
     u.search = new URLSearchParams({
-      'api-key': relay.key, format: 'json', limit: '100', 'filters[commodity]': q.commodity,
+      'api-key': relay.key, format: 'json', limit: '300', 'filters[commodity]': q.commodity,
       ...(q.state ? { 'filters[state]': q.state } : {}), ...(q.district ? { 'filters[district]': q.district } : {}),
     }).toString()
     try {

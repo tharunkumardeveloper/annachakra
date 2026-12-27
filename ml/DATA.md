@@ -18,3 +18,15 @@
 - **Costs**: states the survey does not visit get the all-India figure, and the app says so. The survey reports crops, not farms.
 - **Coverage**: 655 districts with coordinates, 4,082 district and crop series. New districts have short records and get "less sure" or no forecast.
 - ICRISAT's district database (named in the brief) ends in 2017, so the newer government series is used instead.
+- **Cuddalore (Tamil Nadu) rabi groundnut is hidden** in the planner and My farm (owner's decision, 27 December 2026): the official records say 4 to 8 tonnes per hectare, about 2.7 times the national middle value. The app says "The official record for this crop looks wrong, so we don't show it". The data file is unchanged; the rule is `WRONG` in `api/predict.py`.
+- **21 more records are far above the rest**: the middle harvest of their last five years on record is over 2.5 times the national middle value for that crop season (22 of 3,582 records with 500 ha or more, Cuddalore included). They may be real or mistakes, so the numbers stay, the app says "Harvest: not sure" and never "Safer choice". Smaller areas, which only My farm shows, follow the same rule.
+  - Kharif maize: Tiruppur, Erode, Perambalur, Salem, Krishnagiri, Viluppuram, Tiruvannamalai, Theni, Thanjavur, Pudukkottai, Namakkal, Dindigul, Coimbatore, Dharmapuri, Tiruchirappalli (Tamil Nadu), Jagitial (Telangana)
+  - Summer maize: Dakshin Dinajpur, Cooch Behar, Malda (West Bengal). Groundnut: Purba Medinipur, summer (West Bengal); Nellore, kharif (Andhra Pradesh)
+  - Eight of the Tamil Nadu maize districts (Viluppuram, Tiruvannamalai, Theni, Thanjavur, Pudukkottai, Namakkal, Dindigul, Coimbatore) carry the very same figures for the last two years. That looks like one figure filled in for many districts, not eight separate measurements.
+
+## Proof of the ODC-BY licence
+Checked on 27 December 2026. The India Data Portal names "Open Data Commons Attribution License" as the licence of all four datasets above: on each dataset page beside "License" (for yields: https://ckandev.indiadataportal.com/dataset/area-production-yield-apy) and in the portal's own record, field `license_title` (https://ckandev.indiadataportal.com/api/3/action/package_show?id=area-production-yield-apy).
+This is the portal's statement. The ministries' own terms were not checked separately.
+
+## Watering
+Crop water use, stage lengths, root depths and soil water: [FAO Irrigation and Drainage Paper 56](https://www.fao.org/4/x0490e/x0490e00.htm), tables 11, 12, 19 and 22. Mustard has no stage lengths there, so those of safflower are used. First wheat watering at crown root stage: [Department of Agriculture, Himachal Pradesh](https://agriculture.hp.gov.in/?p=16855). Daily water demand and rain: Open-Meteo.

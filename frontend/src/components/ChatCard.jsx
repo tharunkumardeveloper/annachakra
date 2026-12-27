@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowUp, Volume2, RotateCcw, Mic, Square, Sprout, Copy, Check } from 'lucide-react'
+import { ArrowUp, ArrowRight, MessageCircle, Volume2, RotateCcw, Mic, Square, Sprout, Copy, Check } from 'lucide-react'
 import { PROV_LABEL } from '../constants.js'
 import Dots from './Dots.jsx'
 import { RemedyStrip } from './TreatPanel.jsx'
@@ -35,7 +35,7 @@ function useVoice(lang, onText, onError) {
         const r = await apiStt(await blobToB64(blob), blob.type, lang).catch(() => null)
         setBusy(false)
         if (r?.text) onText(r.text)
-        else onError('cant_hear')
+        else onError(navigator.onLine ? 'cant_hear' : 'pl_e_offline')
       }
       mr.start()
       setRec(mr)
@@ -57,7 +57,7 @@ function Chips({ items, onPick, disabled }) {
   )
 }
 
-function Bubble({ msg, onListen, onRetry, treat, onTreat }) {
+function Bubble({ msg, onListen, onRetry, onExplain, treat, onTreat }) {
   const t = useT()
   const me = msg.role === 'user'
   const [copied, setCopied] = useState(false)
@@ -71,6 +71,7 @@ function Bubble({ msg, onListen, onRetry, treat, onTreat }) {
         {!me && msg.uses?.length > 0 && treat?.length > 0 && (
           <RemedyStrip small items={msg.uses.map(id => treat.find(x => x.id === id)).filter(Boolean)} onOpen={onTreat} />
         )}
+        {msg.act && <a className="btn btn-primary btn-sm chat-go" href={msg.act.href}>{msg.act.label} <ArrowRight size={14} /></a>}
         {!me && (
           <div className="chat-meta">
             {msg.failed ? (
@@ -78,6 +79,7 @@ function Bubble({ msg, onListen, onRetry, treat, onTreat }) {
             ) : (<>
               <button onClick={() => onListen(msg.content)} className="chat-act" aria-label={t('listen')}><Volume2 size={13} /></button>
               <button onClick={copy} className="chat-act" aria-label={t('copy')}>{copied ? <Check size={13} /> : <Copy size={13} />}</button>
+              {msg.facts && onExplain && <button onClick={() => onExplain(msg)} className="chat-act"><MessageCircle size={13} /> {t('pl_explain')}</button>}
             </>)}
             {msg.provider && PROV_LABEL[msg.provider] && <span className="chat-prov">{PROV_LABEL[msg.provider]}</span>}
           </div>
@@ -89,7 +91,7 @@ function Bubble({ msg, onListen, onRetry, treat, onTreat }) {
 
 // Follow-up chat about the scanned item. Answers know the steps already shown,
 // arrive in the chosen language, are read aloud, and suggest what to ask next.
-export default function ChatCard({ history, loading, starters, lang = 'en-IN', onSend, onListen, treat, onTreat }) {
+export default function ChatCard({ history, loading, starters, lang = 'en-IN', onSend, onListen, onExplain, treat, onTreat, title, hint, plain }) {
   const [input, setInput] = useState('')
   const [voiceErr, setVoiceErr] = useState('')
   const endRef = useRef(null)
@@ -112,21 +114,21 @@ export default function ChatCard({ history, loading, starters, lang = 'en-IN', o
   const opening = (starters?.length ? starters : STARTERS[lang] || STARTERS['en-IN']).filter(q => !asked.has(q))
   const chips = history.length === 0
     ? opening
-    : (!loading && last?.role === 'assistant' && !last.failed ? (last.next?.length ? last.next : opening) : null)
+    : (!loading && last?.role === 'assistant' && !last.failed ? (last.next?.length ? last.next : plain ? null : opening) : null)
 
   return (
     <div className="chat card">
       <div className="chat-head">
         <span className="chat-av big" aria-hidden><Sprout size={15} /></span>
-        <span className="chat-title"><b>{t('ask_followup')}</b><small><i className="live-dot" /> {t('chat_hint')}</small></span>
+        <span className="chat-title"><b>{title || t('ask_followup')}</b><small>{hint || <><i className="live-dot" /> {t('chat_hint')}</>}</small></span>
       </div>
 
-      {history.length === 0 && !loading && <p className="chat-empty">{t('chat_empty')}</p>}
+      {history.length === 0 && !loading && !plain && <p className="chat-empty">{t('chat_empty')}</p>}
       {(history.length > 0 || loading) && (
         <div className="chat-thread">
           <AnimatePresence initial={false}>
             {history.map((m, i) => (
-              <Bubble key={i} msg={m} onListen={onListen} onRetry={(q) => send(q, { retry: true })} treat={treat} onTreat={onTreat} />
+              <Bubble key={i} msg={m} onListen={onListen} onRetry={(q) => send(q, { retry: true })} onExplain={onExplain} treat={treat} onTreat={onTreat} />
             ))}
           </AnimatePresence>
           {loading && (
@@ -154,7 +156,7 @@ export default function ChatCard({ history, loading, starters, lang = 'en-IN', o
           onChange={e => setInput(e.target.value)}
           enterKeyHint="send"
           maxLength={300}
-          aria-label={t('ask_followup')}
+          aria-label={title || t('ask_followup')}
           placeholder={voice.recording ? t('listening') : t('ask_placeholder')}
           autoComplete="off"
         />

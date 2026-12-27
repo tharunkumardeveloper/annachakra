@@ -30,6 +30,7 @@ import InstallCard       from './components/InstallCard.jsx'
 import Samples           from './components/Samples.jsx'
 import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
 // Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
+import AskAnna from './components/AskAnna.jsx'
 import FarmBrief, { HarvestEffect } from './components/FarmBrief.jsx'
 import WasteLog from './components/WasteLog.jsx'
 import { locate } from './components/WeatherCard.jsx'
@@ -552,6 +553,7 @@ function App() {
                   {online && <button className="btn btn-primary btn-sm" onClick={checkQueued}>{tr('queued_check')}</button>}
                 </div>
               )}
+              {idle && store.mode === 'crop' && <AskAnna key={store.lang.code} place={store.place} autoRead={store.autoRead} />}
               {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && store.mode === 'food' && <WasteLog />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}

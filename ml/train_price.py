@@ -13,7 +13,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT.parent / "api")]
-from _lib import predict_core as core   # noqa: E402
+from _lib import paddy, predict_core as core   # noqa: E402
 CACHE = ROOT / "data" / "cache"
 RAW = ROOT / "data" / "raw" / "prices"
 NAMES = {"Paddy(Dhan)(Common)": "rice", "Paddy(Common)": "rice", "Wheat": "wheat", "Maize": "maize", "Cotton": "cotton", "Groundnut": "groundnut",
@@ -27,7 +27,7 @@ def monthly():
     f = CACHE / "prices_month.pkl"
     if f.exists():
         return pd.read_pickle(f)
-    use = ["date", "state", "mc", "commodity", "modal", "unit"]
+    use = ["date", "state", "mc", "commodity", "variety", "modal", "unit"]
     p = pd.concat([pd.read_csv(x, names=OLD if x.name.startswith("old") else NEW, usecols=use, dtype=str) for x in sorted(RAW.glob("*.csv"))])
     p = p[p.commodity.isin(NAMES) & p.unit.str.contains("uintal", na=False)]
     p["crop"], p["modal"], p["ym"] = p.commodity.map(NAMES), pd.to_numeric(p.modal, errors="coerce"), p.date.str[:7]
@@ -36,6 +36,15 @@ def monthly():
     n = len(p)
     p = p[(p.modal / mid).between(0.25, 4)]                       # Rs per kg typed as Rs per quintal, and the like
     print(f"dropped {n - len(p)} of {n} price rows as typing errors")
+    # Common paddy only (see api/_lib/paddy.py): named premium types go, then every state-month that is still too dear
+    rice = p.crop == "rice"
+    bad = rice & p.variety.map({v: paddy.premium(v) for v in p.variety.unique()}).astype(bool)
+    print(f"paddy: dropped {bad.sum()} of {rice.sum()} rows as premium varieties")
+    p = p[~bad]
+    r = p[p.crop == "rice"].groupby(["state", "ym", "mc"]).modal.median().groupby(["state", "ym"]).median()
+    dear = {k for k, v in r.items() if not paddy.believable(v, k[1])}
+    print(f"paddy: {len(dear)} of {len(r)} state-months are not clean:", pd.Series([k[0] for k in dear]).value_counts().to_dict())
+    p = p[(p.crop != "rice") | ~pd.Series(list(zip(p.state, p.ym)), index=p.index).isin(dear)]
     # one vote per market, so a mandi that reports every day does not outweigh the rest
     m = p.groupby(["crop", "state", "ym", "mc"]).modal.median().groupby(["crop", "state", "ym"]).agg(["median", "size"]).reset_index()
     ind = p.groupby(["crop", "ym", "mc"]).modal.median().groupby(["crop", "ym"]).agg(["median", "size"]).reset_index()
