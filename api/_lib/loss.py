@@ -33,5 +33,6 @@ def lookup(crop, issue_key, issue_text=""):
 
 def scenario(rng, entry):
     """The forecast range if the loss the studies saw also happened here: worst with worst, best with best."""
-    return {"low": round(rng[0] * (1 - entry["high"] / 100), 1), "high": round(rng[2] * (1 - entry["low"] / 100), 1),
+    typical = {"typical": round(rng[1] * (1 - entry["field"] / 100), 1)} if "field" in entry else {}
+    return {**typical, "low": round(rng[0] * (1 - entry["high"] / 100), 1), "high": round(rng[2] * (1 - entry["low"] / 100), 1),
             "loss_low": entry["low"], "loss_high": entry["high"], **{k: entry[k] for k in ("field", "year", "on") if k in entry}, "quote": entry["quote"], "source": {"name": entry["source"], "url": entry["url"]}}

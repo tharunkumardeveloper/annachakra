@@ -287,17 +287,17 @@
  "prices": [
   {
    "crop": "rice",
-   "states": 19,
-   "n_test": 1946,
+   "states": 18,
+   "n_test": 1658,
    "test_from": "2025-01",
    "test_to": "2026-05",
-   "naive_mae": 116,
-   "model_mae": 136,
-   "gain_pct": -16.9,
+   "naive_mae": 81,
+   "model_mae": 103,
+   "gain_pct": -26.3,
    "ships": false,
-   "mae": 116,
-   "mae_pct": 4.9,
-   "coverage": 85.8
+   "mae": 81,
+   "mae_pct": 3.6,
+   "coverage": 84.6
   },
   {
    "crop": "cotton",
@@ -414,7 +414,7 @@
  ],
  "price_models_shipped": 0,
  "n_yield_tests": 19115,
- "n_price_tests": 11061,
+ "n_price_tests": 10773,
  "sources": [
   {
    "name": "District yields: DES and UPAg, Ministry of Agriculture, via India Data Portal",

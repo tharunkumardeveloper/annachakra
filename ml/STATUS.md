@@ -35,10 +35,10 @@ No weather or learning model beat the best simple method by the 5% fixed beforeh
 With maize: 15 seasons, 19,115 tests, 18.3% average error, 85.6% inside the range.
 Without maize: 12 seasons, 15,368 tests, 17.7% average error, 85.7% inside the range. Do not re-run the test years.
 
-## Price tests (January 2025 to May 2026, 11,061 forecasts; 9,628 without maize)
+## Price tests (January 2025 to May 2026, 10,773 forecasts)
 | Crop | Average error | Real price inside our range |
 |---|---|---|
-| rice | 4.9% | 86% |
+| rice | 3.6% | 85% |
 | cotton | 5.2% | 95% |
 | wheat | 5.7% | 79% |
 | mustard | 6.9% | 82% |
@@ -64,7 +64,7 @@ Maize stays as a crop. Crop seasons below 75% in the table above are marked "Not
 The "if untreated" bar for rice blast uses the trial range (4.5-43%).
 
 ## Tests run
-54 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
+80 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
 Old prices: a live price over 7 days old is refused; one from an earlier day shows its own date, never "Today". Without a live price, plans use a February to May 2026 record with its month.
 Not re-tested: the public passport page, switching language inside the app.
 
@@ -75,6 +75,17 @@ The build accepted all 12 functions. Tested in a real browser at 360 px, sharing
 - wheat brown rust, gram wilt, groundnut and maize leaf blight give no number; summer maize is "low" (Not sure)
 - with no live price the forecast says May 2026, not today
 Not tested there: passport, phone alerts, switching language, a real phone.
+
+## Planner review of 27 December 2026: fixed, each with a test in `tests/test_plan_rules.py`
+1. A cost edit ranks the crops again, with badges, "nearly equal" and "highest likely"
+2. Paddy prices without basmati and other premium types, saved and live. Haryana, Rajasthan, Delhi and Manipur have no clean recent price and use the all-India one, said on screen
+3. When every crop will likely lose money the planner says so: no badge, plain "Grow this" button
+4. Crops whose price range held under 75% (gram, tur, soybean, groundnut) say "Price: not sure" and are never "Safer choice"
+5. Rice blast bar marks the typical 7.7% and "worst in trials"
+6. Losses are red; warning and tick icons match the text
+7. Found on the way: the government feed matches states by any shared word, so Madhya Pradesh got Uttar and Andhra Pradesh prices as its own. Now exact
+
+`ml/check_plans.py` checks all districts and lists likely profits above Rs 75,000 per acre in `HIGH_PROFIT.md`. Most doubtful: Cuddalore groundnut, where the official records say 4 to 8 tonnes per hectare.
 
 ## Weak spots
 - Ranges too narrow: summer maize 67%, rabi rice 75%, summer groundnut 78%; prices of groundnut, gram, tur, soybean and maize

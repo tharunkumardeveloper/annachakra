@@ -11,7 +11,8 @@ export function RangeBar({ low, likely, high, min, max, fmt, label, zero, tone =
     <div className={`rb ${tone}`} role="img" aria-label={`${label}: ${fmt(low)}, ${fmt(likely)}, ${fmt(high)}`}>
       <div className="rb-track">
         {zero && a < 0 && b > 0 && <i className="rb-zero" style={{ left: at(0) }} />}
-        <i className="rb-span" style={{ left: at(low), right: `calc(100% - ${at(high)})` }} />
+        {low < 0 && <i className="rb-span loss" style={{ left: at(low), right: `calc(100% - ${at(Math.min(high, 0))})` }} />}
+        {high > 0 && <i className="rb-span" style={{ left: at(low < 0 ? 0 : low), right: `calc(100% - ${at(high)})` }} />}
         <i className="rb-mark" style={{ left: at(likely) }} />
       </div>
     </div>

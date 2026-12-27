@@ -105,7 +105,7 @@ def test_three_districts_differ():
     tops = []
     for d, m, w in ((RAJKOT, 6, "rainfed"), (LUDHIANA, 11, "irrigated"), (NAGPUR, 6, "rainfed")):
         r = P.plan({"district": d, "month": m, "water": w}, NOW)
-        assert r["available"] and [c["poor"] for c in r["crops"]] == sorted((c["poor"] for c in r["crops"]), reverse=True)
+        assert r["available"] and [(c["likely"] < 0, -c["poor"]) for c in r["crops"]] == sorted((c["likely"] < 0, -c["poor"]) for c in r["crops"])
         tops.append(r["crops"][0]["crop"])
     assert len(set(tops)) == 3
 

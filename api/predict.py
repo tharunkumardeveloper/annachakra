@@ -15,7 +15,7 @@ makes or changes one. District statistics are not one farmer's field: answers ca
 from http.server import BaseHTTPRequestHandler
 import datetime as dt, json, math, os, sys, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import limit, loss, store   # noqa: E402
+from _lib import limit, loss, paddy, store   # noqa: E402
 from _lib import predict_core as core   # noqa: E402
 from _lib.agri import canon_issue   # noqa: E402
 
@@ -103,25 +103,28 @@ def pick(qs, unit, nd=1, **more):
     return {"available": True, "low": lo, "likely": mid, "high": hi, "unit": unit, **more}
 
 
-def price_now(crop, state, given):
-    """The phone's own mandi price if it is believable, else the last month on record with its date (all India when the state's is stale)."""
+def price_now(crop, state, given, now=None):
+    """-> (price, "today" or its month, "state" or "india"). The phone's own mandi price if it is believable, else the last month on record
+    (all India when the state has none, or none in the last 3 months of the records). Rice far above the support price is basmati, not common paddy."""
     last, end = data("prices")["crops"][crop]["last"], data("prices")["data_to"]
     saved, month = last.get(state) or last["India"]
+    scope = "state" if state in last else "india"
     if month < f"{int(end[:4]) - (int(end[5:]) <= 3)}-{(int(end[5:]) - 4) % 12 + 1:02d}":              # over 3 months behind the newest record
-        saved, month = last["India"]
-    if given and saved / 3 <= given <= saved * 3:
-        return float(given), "today"
-    return float(saved), month
+        (saved, month), scope = last["India"], "india"
+    if given and saved / 3 <= given <= saved * 3 and (crop != "rice" or paddy.believable(given, f"{now or today():%Y-%m}")):
+        return float(given), "today", "state"
+    return float(saved), month, scope
 
 
 def price_quantiles(crop, state, given, now, reap):
     c = data("prices")["crops"][crop]
-    rs, when = price_now(crop, state, given)
+    rs, when, scope = price_now(crop, state, given, now)
+    weak = c["coverage"] < MIN_COVERAGE                                          # its range held too few real prices in the test
     # The range must cover the whole time since that price was true, not only the time from today
     months = months_between(now if when == "today" else dt.date(int(when[:4]), int(when[5:]), 1), reap)
     h = min(max(months, 1), 8)
-    return [rs * r for r in c["ratio"][str(h)]], {"now": round(rs), "now_date": when, "months": months, "method": c["method"],
-                                                   "sure": "low" if months > 8 or when != "today" else "medium" if h > 2 else "high"}
+    return [rs * r for r in c["ratio"][str(h)]], {"now": round(rs), "now_date": when, "now_scope": scope, "months": months, "method": c["method"], "weak": weak, "coverage": c["coverage"],
+                                                   "sure": "low" if weak or months > 8 or when != "today" else "medium" if h > 2 else "high"}
 
 
 def harvest_date(crop, season, sown):
@@ -135,6 +138,13 @@ def months_between(a, b):
 def crop_year(d):
     """Records count a crop year from July: a crop sown in January 2027 belongs to 2026-27."""
     return d.year - (d.month <= 3)
+
+
+def rank_crops(out):
+    """Same rules as frontend/src/planRank.mjs: a likely loss never stands above a likely profit, then most left in a poor year."""
+    out = sorted(out, key=lambda c: (c["likely"] < 0, -c["poor"]))
+    near = len(out) > 1 and out[1]["likely"] >= 0 and out[0]["poor"] - out[1]["poor"] < max(500, 0.03 * out[0]["revenue"][20])
+    return out, near, max(out, key=lambda c: c["likely"])["crop"] if out else None
 
 
 # ── plan ─────────────────────────────────────────────────────────────────────
@@ -180,6 +190,8 @@ def plan(b, now=None):
             why.append({"k": "above_msp", "msp": C[crop]["msp"]})
         else:
             warn.append({"k": "below_msp", "msp": C[crop]["msp"], "now": pinfo["now"]})
+        if pinfo["weak"]:
+            warn.append({"k": "weak_price", "pct": round(pinfo["coverage"])})
         if water == "rainfed" and (share or 0) >= SOME:
             warn.append({"k": "part_irrigated", "pct": round(share * 100)})
         if last_crop == crop:
@@ -187,12 +199,10 @@ def plan(b, now=None):
         out.append({"crop": crop, "season": season, "sow": sow.isoformat(), "harvest_on": reap.isoformat(), **s, "cost": cost, "cost_from": cost_from,
                     "revenue": [round(core.quantile(rev, i / 40)) for i in range(41)],
                     "yield": pick(qs, "quintal_per_acre", basis="district", method=info["method"], sure=info["sure"], data_to=info["last_year"], sources=[SRC_YIELD]),
-                    "price": pick(pq, "rs_per_quintal", 0, basis="state", method=pinfo["method"], sure=pinfo["sure"], now=pinfo["now"], now_date=pinfo["now_date"],
+                    "price": pick(pq, "rs_per_quintal", 0, basis="state", method=pinfo["method"], sure=pinfo["sure"], now=pinfo["now"], now_date=pinfo["now_date"], now_scope=pinfo["now_scope"], weak=pinfo["weak"],
                                   msp=C[crop]["msp"], msp_season=C[crop]["season"], sources=[SRC_PRICE, {"name": f"MSP and cost, {C[crop]['season']} (PIB)", "url": C[crop]["url"]}]),
                     "why": why, "warn": warn, "area_ha": info["ha"]})
-    out.sort(key=lambda c: -c["poor"])
-    near = len(out) > 1 and out[0]["poor"] - out[1]["poor"] < max(500, 0.03 * out[0]["revenue"][20])
-    top = max(out, key=lambda c: c["likely"])["crop"] if out else None
+    out, near, top = rank_crops(out)
     return {"available": bool(out), **({} if out else {"reason": "nothing_fits"}), "district": d, "month": month, "season": core.season_of(month), "acres": acres,
             "water": water, "crops": out, "left_out": left, "nearly_equal": near, "highest_likely": top, "soil_low": lows, "made": now.isoformat(),
             "basis": "district", "data_to": Y["data_to"], "sources": [SRC_YIELD, SRC_PRICE, SRC_COST]}
@@ -300,7 +310,7 @@ def price(b, now=None):
     month = int(number(b, "month", 1, 12, now.month))
     pq, info = price_quantiles(crop, str(b.get("state") or "")[:40], number(b, "price", 0, 1e6), now, dt.date(now.year + (month < now.month), month, 15))
     c = data("costs")[crop]
-    return pick(pq, "rs_per_quintal", 0, basis="state", method=info["method"], sure=info["sure"], now=info["now"], now_date=info["now_date"], months=info["months"],
+    return pick(pq, "rs_per_quintal", 0, basis="state", method=info["method"], sure=info["sure"], now=info["now"], now_date=info["now_date"], now_scope=info["now_scope"], weak=info["weak"], months=info["months"],
                 data_to=data("prices")["data_to"], msp=c["msp"], msp_season=c["season"], sources=[SRC_PRICE, {"name": f"MSP, {c['season']} (PIB)", "url": c["url"]}])
 
 

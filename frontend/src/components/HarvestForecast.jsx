@@ -104,7 +104,8 @@ export default function HarvestForecast({ farm, place, hv }) {
             <small className="hf-bar-l">{t('hf_healthy')}</small>
             <RangeBar low={h.low} likely={h.likely} high={h.high} min={min} max={max} fmt={num} label={t('hf_healthy')} />
             <small className="hf-bar-l">{t('hf_untreated')}</small>
-            <RangeBar low={s.low} likely={(s.low + s.high) / 2} high={s.high} min={min} max={max} fmt={num} label={t('hf_untreated')} tone="bad nomark" />
+            <RangeBar low={s.low} likely={s.typical || (s.low + s.high) / 2} high={s.high} min={min} max={max} fmt={num} label={t('hf_untreated')} tone={s.typical ? 'bad' : 'bad nomark'} />
+            {s.typical && <div className="hf-ends"><span><b>{num(s.low)}</b> {t('hf_worst')}</span><span><b>{num(s.typical)}</b> {t('hf_typical', { f: num(s.field) })}</span></div>}
             <p className="hf-range"><b>{t('hf_if', { a: num(s.low), b: num(s.high) })}</b></p>
             <p className="src-line">{t('hf_scen')} <a href={s.source.url} target="_blank" rel="noreferrer">{s.source.name}</a></p>
           </> : <p>{t('hf_lower')}</p>}
@@ -112,7 +113,7 @@ export default function HarvestForecast({ farm, place, hv }) {
         </div>
       )}
 
-      {p && <p className="hf-line"><IndianRupee size={15} /><span><b>{t('hf_price', { a: rs(p.low), b: rs(p.high), m: monthText(+h.harvest_on.slice(5, 7), lang) })}</b> {t('hf_msp', { p: rs(p.msp) })}</span></p>}
+      {p && <p className="hf-line"><IndianRupee size={15} /><span><b>{t('hf_price', { a: rs(p.low), b: rs(p.high), m: monthText(+h.harvest_on.slice(5, 7), lang) })}</b> {t('hf_msp', { p: rs(p.msp) })}{p.weak && <b> {t('pl_weak')}.</b>}{p.now_scope === 'india' && <> {t('pl_now_ind', { p: rs(p.now), d: monthText(+p.now_date.slice(5), lang) + ' ' + p.now_date.slice(0, 4) })}</>}</span></p>}
       <button className="brief-more" onClick={() => setOpen(!open)} aria-expanded={open}>{t(open ? 'less' : 'hf_more')} <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : 'none' }} /></button>
       {open && (
         <div className="hf-det">

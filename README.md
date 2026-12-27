@@ -52,7 +52,7 @@ Tested on **19,115 harvests from 2019 to 2024** in up to 569 districts, years th
 | Soybean, kharif | 1.01 | 1.06 | 1.01 (24 %) | 81 % |
 | Tur, kharif | 0.96 | 1.03 | 0.96 (25 %) | 91 % |
 
-**No model won, so none ships.** A model had to beat the best simple method by 5 %. The best managed 3.7 %, even though the test gave it the season's real weather. The app therefore uses the district's own past harvests, and says so. Prices ended the same way: over 11,061 tests (January 2025 to May 2026) our price model did not beat "the price stays as it is today" by 5 % for any crop.
+**No model won, so none ships.** A model had to beat the best simple method by 5 %. The best managed 3.7 %, even though the test gave it the season's real weather. The app therefore uses the district's own past harvests, and says so. Prices ended the same way: over 10,773 tests (January 2025 to May 2026) our price model did not beat "the price stays as it is today" by 5 % for any crop.
 
 ### What it cannot do
 - It describes **farms in your district**, not your field. Records arrive about two years late.

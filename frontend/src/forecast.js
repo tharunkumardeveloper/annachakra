@@ -36,7 +36,7 @@ export async function pricesToday(crops, state, days = {}) {
     try {
       const d = await getPrices(c === 'rice' ? 'paddy' : c, state)
       const day = String(d?.date || '').split('/').reverse().join('-')            // 27/12/2026 -> 2026-12-27
-      if (!d?.found || d.scope !== 'state' || !(d.median > 0) || !/^\d{4}-\d\d-\d\d$/.test(day) || daysSince(day) > 7) return null
+      if (!d?.found || d.clean === false || d.scope !== 'state' || !(d.median > 0) || !/^\d{4}-\d\d-\d\d$/.test(day) || daysSince(day) > 7) return null
       days[c] = day
       return [c, Math.round(d.median)]
     } catch { return null }
@@ -52,13 +52,6 @@ export async function makePlan(input) {
   const best = Object.keys(prices).length ? await predict({ action: 'plan', ...input, prices }) : first
   for (const c of best.crops || []) if (c.price.now_date === 'today') c.price.now_day = days[c.crop]
   return best.available ? best : first
-}
-
-// The farmer's own cost: sales stay as forecast, only the cost line changes (41 sales points, worst to best)
-export function withCost(c, cost) {
-  const p = c.revenue.map(r => r - cost)
-  return { ...c, cost, own: cost !== c.cost || c.own, low: p[4], poor: p[10], likely: p[20], high: p[36],
-    loss_in_10: Math.round(10 * p.filter(v => v < 0).length / p.length) }
 }
 
 // ── What this phone remembers ──

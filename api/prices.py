@@ -20,7 +20,7 @@ import json, math, os, re, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import limit   # noqa: E402
+from _lib import limit, paddy   # noqa: E402
 
 KEY = os.environ.get("DATA_GOV_API_KEY", "").strip() or "579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b"
 URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
@@ -78,7 +78,7 @@ def _commodities(item):
 
 
 def _fetch(commodity, state=None, district=None):
-    q = {"api-key": KEY, "format": "json", "limit": "100", "filters[commodity]": commodity}
+    q = {"api-key": KEY, "format": "json", "limit": "300", "filters[commodity]": commodity}
     if state:
         q["filters[state]"] = state
     if district:
@@ -139,8 +139,20 @@ def _num(v):
         return None
 
 
+SPELL = {"orissa": "odisha", "uttrakhand": "uttarakhand", "pondicherry": "puducherry", "chattisgarh": "chhattisgarh", "nctofdelhi": "delhi"}
+
+
+def _same(a, b):
+    a, b = (re.sub(r"[^a-z]", "", str(x or "").lower().replace("&", "and")) for x in (a, b))
+    return SPELL.get(a, a) == SPELL.get(b, b)
+
+
 def prices(item, state="", district="", lat=None, lon=None, fetch=None):
-    _fetch_ = fetch or _fetch
+    ask = fetch or _fetch
+    def _fetch_(name, st=None, di=None):
+        """The feed matches any word: "Madhya Pradesh" also brings Uttar and Andhra Pradesh. Keep only what was asked for."""
+        rows = ask(name, st, di) if di else ask(name, st)
+        return [r for r in rows if _same(r.get("commodity", name), name) and (not st or _same(r.get("state"), st)) and (not di or _same(r.get("district"), di))]
     names = _commodities(item)
     if not names:
         return {"found": False, "item": item}
@@ -174,6 +186,9 @@ def prices(item, state="", district="", lat=None, lon=None, fetch=None):
     if not rows:
         return {"found": False, "item": item, "commodity": names[0]}
 
+    is_paddy = used.startswith("Paddy")
+    if is_paddy:                                     # basmati is filed under common paddy too: a common grower cannot get that price
+        rows = [r for r in rows if not paddy.premium(r.get("variety"))] or rows
     d = str(district or "").lower()
     out = []
     for r in rows:
@@ -197,6 +212,8 @@ def prices(item, state="", district="", lat=None, lon=None, fetch=None):
     modals = sorted(x["modal"] for x in fresh)
     median = modals[len(modals) // 2]
     near = next((x for x in fresh if x["near"]), None)
+    # Premium lots filed as plain "Paddy" or "Other" cannot be told apart by name, only by a median far above the support price
+    clean = not is_paddy or (latest != datetime.min and paddy.believable(median, f"{latest:%Y-%m}"))
     # Distance from the farm to each mandi, so "best price" can mean best after transport
     if lat is not None and lon is not None:
         pairs = list({(x["district"], x["state"]) for x in fresh})[:24]
@@ -214,7 +231,7 @@ def prices(item, state="", district="", lat=None, lon=None, fetch=None):
     mins = sorted(x["min"] for x in fresh if x.get("min"))
     floor = mins[len(mins) // 2] if mins else None
     return {
-        "found": True, "item": item, "commodity": used, "scope": scope,
+        "found": True, "item": item, "commodity": used, "scope": scope, "clean": clean,
         "state": fresh[0]["state"] if scope == "state" else "", "date": fresh[0]["date"],
         "unit": "Rs/quintal", "markets": fresh[:6], "count": len(fresh),
         "median": median, "median_per_kg": round(median / 100, 1),
@@ -269,7 +286,7 @@ class handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "item is required"})
             f = lambda k: float(body[k]) if isinstance(body.get(k), (int, float, str)) and re.fullmatch(r"-?\d+(\.\d+)?", str(body[k])) else None
             got, allowed = body.get("records") or {}, {q["k"] for q in _plan(g("item"), g("state"), g("district"))}
-            table = {k: [{f_: str(r.get(f_, ""))[:80] for f_ in FIELDS} for r in v[:100] if isinstance(r, dict)]
+            table = {k: [{f_: str(r.get(f_, ""))[:80] for f_ in FIELDS} for r in v[:300] if isinstance(r, dict)]
                      for k, v in (got.items() if isinstance(got, dict) else []) if k in allowed and isinstance(v, list)}
 
             def lookup(commodity, state=None, district=None):

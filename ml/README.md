@@ -30,10 +30,12 @@ Current numbers: `frontend/public/prediction_accuracy.json`. Ranges aim to hold 
 2. Added two crop seasons that have too few rows for a model (baseline only), nothing else changed.
 3. Moved the range so its middle is the tested rule itself. Average errors did not change; coverage changed by a few points, down for summer maize (81.5 to 67.0), up for most prices.
 
-No model, input or threshold was changed after seeing test results.
+4. Rice prices only, once, on 27 December 2026. Why: a review found Haryana's saved paddy price was Rs 4,387 against a support price of Rs 2,441, because mandis file basmati under common paddy. The input was wrong, not the score. The two cleaning rules (`api/_lib/paddy.py`: named premium types out; a state-month more than 15% above that season's support price is not clean) were written down before this run. Average error 4.9% to 3.6%, inside the range 85.8% to 84.6%, 1,946 to 1,658 tests; the seasonal model still loses (-26%). All other crops gave the same numbers as before. Caution: rule 2 also removes months with a real price jump from the test, so part of the lower error comes from an easier test.
+
+No model or threshold was changed after seeing test results. Run 4 changed one input, for the reason above.
 
 ## Money
-Profit = yield x price - cost, drawn 2,000 times from the two ranges. Yield and price are drawn independently: the measured link was r = 0.04 over 420 state-seasons, not distinguishable from zero. Crops are ranked by the profit reached in 3 of 4 draws, not by the best case.
+Profit = yield x price - cost, drawn 2,000 times from the two ranges. Yield and price are drawn independently: the measured link was r = 0.04 over 420 state-seasons, not distinguishable from zero. Crops are ranked by the profit reached in 3 of 4 draws, not by the best case, and a crop that will likely lose money never stands above one that will likely earn.
 Cost is A2+FL (paid costs plus family labour) from the government survey, per state, brought to today's level with the cost the government publishes beside the MSP. It does not fall when the harvest falls.
 
 ## Which week to sow (optional, separate)
