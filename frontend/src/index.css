@@ -1642,3 +1642,5 @@ html[data-ts="l"] .plan-page .card, html[data-ts="l"] .plan-page .pl-res-h { zoo
 .say-off svg { flex: none; } .say-off button { flex: none; width: 40px; height: 40px; display: grid; place-items: center; color: inherit; }
 @media (min-width: 960px) { .say-off { bottom: 24px; } }
 :root[data-theme="sun"] .say-off > div { background: #fffbeb; color: #713f12; }
+
+a.pl-row { text-decoration: none; color: inherit; }

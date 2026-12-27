@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Sprout, Droplets, CloudRain, ShieldCheck, TrendingUp, Volume2, Pencil, ChevronDown, TriangleAlert, Check, FlaskRound, History, WifiOff, Scale, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Sprout, Droplets, CloudRain, ShieldCheck, TrendingUp, Volume2, Pencil, ChevronDown, TriangleAlert, Check, FlaskRound, History, WifiOff, Scale, MessageCircle, CalendarDays } from 'lucide-react'
 import Logo from './Logo.jsx'
 import Dots from './Dots.jsx'
 import SoilCard from './SoilCard.jsx'
@@ -129,6 +129,7 @@ export default function PlanPage() {
   const card = LS.get('soilCard', null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [later, setLater] = useState([])       // no crop in this month: the next months that do have some
   const [saved, setSaved] = useState(() => LS.get('lastPlan', null))
   const [plan, setPlan] = useState(() => (location.hash === '#last' ? saved : null))      // { at, res, demo }; #last comes from Ask Anna
   const [open, setOpen] = useState(() => plan?.res.crops[0].crop || '')                // the open crop, so it stays open when a new cost moves it
@@ -139,9 +140,10 @@ export default function PlanPage() {
 
   const go = async () => {
     if (!district || !okAcres) return
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setLater([])
     const res = await makePlan({ district: district.id, month, acres: +acres, water, last_crop: last, soil_low: card?.low || [] })
     setBusy(false)
+    if (res.later?.length) { setLater(res.later); return }
     if (!res.available) { setErr(res.reason === 'nothing_fits' ? 'pl_e_none' : res.reason === 'offline' ? 'pl_e_offline' : 'pl_e_busy'); return }
     const p = { at: localDay(), res }
     LS.set('lastPlan', p); setSaved(p); setPlan(p); setOpen(p.res.crops[0].crop); setMore(false)
@@ -197,6 +199,9 @@ export default function PlanPage() {
               <select value={last} onChange={e => setLast(e.target.value)}><option value="">{t('pl_choose')}</option>{FORECAST_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}</select></label>
             {soil ? <SoilCard onClose={() => setSoil(false)} /> : <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSoil(true)}><FlaskRound size={15} /> {card ? t('sc_open_saved', { d: card.at }) : t('sc_btn')}</button>}
           </details>
+          {later.length > 0 && <div className="pl-f" role="status"><span>{t('pl_later')}</span>
+            {later.map(x => <button key={x.month} type="button" className="pl-row" onClick={() => { setMonth(x.month); setLater([]) }}><CalendarDays size={16} /><span><b>{monthText(x.month, lang)}</b><small>{x.crops.map(c => t(`cn_${c}`)).join(', ')}</small></span></button>)}
+            <a className="pl-row" href="/?nointro"><MessageCircle size={16} /><span><b>{t('as_title')}</b><small>{t('as_other')}</small></span></a></div>}
           {err && <p className="err" role="alert">{t(err)}</p>}
           <button className="btn btn-primary pl-go" disabled={busy || !district || !okAcres} onClick={go}>{busy ? <><Dots color="currentColor" /> {t('pl_working')}</> : <><Sprout size={17} /> {t('pl_go')}</>}</button>
           {!district && !busy && <p className="fine">{t('pl_need_d')}</p>}

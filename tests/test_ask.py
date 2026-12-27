@@ -229,3 +229,72 @@ def test_a_sick_cow_is_never_sent_to_the_ambulance(monkeypatch):
     out = iter(['{"intent": "chat", "reply": "Call 108 now."}', '{"intent": "chat", "reply": "Call a vet or 1962 now."}'])
     monkeypatch.setattr(chat, "_llm", lambda *a, **k: (next(out), "groq"))
     assert "1962" in P.understand({"text": "నా ఆవుకు జ్వరం", "lang": "te-IN"})["reply"]
+
+
+# ── No dead ends: free talk where there is no forecast ──────────────────────
+def test_a_month_without_records_names_the_months_that_have_them():
+    r = P.plan({"district": VID["id"], "month": 4, "water": "rainfed"})
+    assert r["available"] is False and r["reason"] == "nothing_fits" and r["later"]
+    for x in r["later"]:
+        again = P.plan({"district": VID["id"], "month": x["month"], "water": "rainfed"})
+        assert {c["crop"] for c in again["crops"]} == set(x["crops"])             # a month she offers is never another no
+
+
+def test_every_district_and_month_leads_somewhere():
+    empty = [d["name"] for d in P.data("districts") if not P.later(d, 1)]
+    assert len(empty) < 0.02 * len(P.data("districts")), empty                   # a few (apple country) have no field crop at all: there she only talks
+
+
+def test_general_farming_numbers_are_allowed_but_money_harvest_and_doses_are_not():
+    f = lambda x: P.only_checked_numbers(x, [P.HELPLINES])
+    for ok in ("Water it every 7 days.", "Keep plants 30 cm apart.", "हर 7 दिन में पानी दें।", "7 நாளுக்கு ஒரு முறை தண்ணீர் விடுங்க."):
+        assert f(ok) == ok
+    for no in ("Groundnut is ready in 45 days.", "You will get ₹2,500.", "It gives 20 quintals.", "20 क्विंटल मिलेगा।", "ஏக்கருக்கு 20 குவிண்டால் கிடைக்கும்.", "Use 40 kg of urea.", "Mix 2 ml in water.", "Call 98765 43210.", "Spray mancozeb.", "Rain chance is 60 percent."):
+        assert f(no) == "", no
+
+
+def test_advice_comes_from_the_ai_and_its_invented_price_is_cut(monkeypatch):
+    seen = []
+    monkeypatch.setattr(chat, "_llm", lambda s, *a, **k: (seen.append(s) or json.dumps({"reply": "Many farmers sow okra in April. You will earn ₹90,000. Water it every 7 days."}), "test"))
+    r = P.advise({"why": "nothing_fits", "text": "what to sow", "district": VID["id"], "month": 4, "water": "irrigated", "lang": "en-IN"})
+    assert r == {"available": True, "reply": "Many farmers sow okra in April. Water it every 7 days."}
+    assert "Vidisha" in seen[0] and "June" in seen[0] and "April" in seen[0]
+    with pytest.raises(P.Bad):
+        P.advise({"why": "anything"})
+    monkeypatch.setattr(chat, "_llm", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    assert P.advise({"why": "other_crop", "crop": "onion"}) == {"available": False, "reason": "busy"}
+
+
+def test_the_guide_speaks_for_all_of_india():
+    g = P.guide
+    assert all(g.region(d["state"]) for d in P.data("districts")) and all(r["url"].startswith("http") for r in g.rows())
+    for state in ("Punjab", "Maharashtra", "Madhya Pradesh", "Odisha", "Tamil Nadu", "Assam", "Himachal Pradesh"):
+        assert any(g.sown_in(m, state) for m in range(1, 13)), state
+    assert "sesame" not in g.sown_in(9, "Tamil Nadu")                            # its twelve months are many districts put together
+    assert "sown here in Feb, Mar, Jun, Jul" in g.about("how do I grow okra?", "Punjab")["okra"] and "okra" in g.about("bhindi kab boye", "Bihar")
+    assert g.sown_in(3, "Punjab", dry=True) == {} and "okra" in g.sown_in(3, "Punjab")
+    assert "not free" in g.SCHEMES["PMFBY crop insurance"]
+
+
+def test_crops_are_called_what_farmers_call_them():
+    g = P.guide
+    assert all(len(r["names"]) == 10 for r in g.rows())
+    for said, crop in (("நிலக்கடலையை எப்போ அறுவடை செய்யலாம்?", "groundnut"), ("भिंडी कैसे उगाऊँ?", "okra"), ("గోధుమకు ఎంత నీరు?", "wheat"), ("ਪਿਆਜ਼ ਕਦੋਂ ਲਾਈਏ", "onion")):
+        assert crop in g.about(said), said
+    assert g.names("ta-IN", ["cotton"]) == {"cotton": "பருத்தி"}
+    assert "mustard" in g.not_now(4) and "okra" not in g.not_now(3)
+
+
+def test_a_dry_month_without_water_is_not_given_a_crop(monkeypatch):
+    seen = []
+    monkeypatch.setattr(chat, "_llm", lambda s, *a, **k: (seen.append(s) or json.dumps({"reply": "Get the field ready."}), "test"))
+    P.advise({"why": "nothing_fits", "text": "x", "district": VID["id"], "month": 3, "water": "rainfed"})
+    P.advise({"why": "nothing_fits", "text": "x", "district": VID["id"], "month": 3, "water": "irrigated"})
+    assert "summer ploughing" in seen[0] and "summer ploughing" not in seen[1]
+
+
+def test_how_many_days_is_answered_and_not_turned_into_a_form(monkeypatch):
+    monkeypatch.setattr(chat, "_llm", lambda *a, **k: (json.dumps({"intent": "harvest", "crop": "groundnut"}), "test"))
+    r = P.understand({"text": "நிலக்கடலை எத்தனை நாளில் அறுவடை?", "lang": "ta-IN"})
+    assert r["kind"] == "chat" and r["intent"] is None
+    assert P.understand({"text": "How much groundnut will I harvest?"})["intent"] == "harvest"

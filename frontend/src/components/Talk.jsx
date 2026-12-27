@@ -33,7 +33,7 @@ function blocksOf(history) {
 
 // What Anna says. lines: [where and when, the answer, the details…]; a plain reply is one paragraph.
 function Said({ m }) {
-  if (!m.lines) return <p className="tk-p">{m.content}</p>
+  if (!m.lines) return <><p className="tk-p">{m.content}</p>{m.note && <p className="tk-ctx">{m.note}</p>}</>
   const [ctx, head, ...rest] = m.lines
   return <>{ctx && <p className="tk-ctx">{ctx}</p>}<p className="tk-head">{head}</p>{rest.map((x, i) => <p key={i} className="tk-more">{x}</p>)}</>
 }
