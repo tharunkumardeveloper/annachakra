@@ -48,7 +48,7 @@ def voice_for(name: str, lang: str):
 
 
 def connect(text, lang, model, speaker, speed, key, stream):
-    body = {"text": text, "language_code": lang, "model": model, "speaker": speaker, "pace": round(max(0.6, min(1.5, speed)), 2),
+    body = {"text": text, "language_code": lang, "model": model, "speaker": speaker, "pace": round(max(0.6, min(1.5, speed * (0.94 if model == V4 else 1))), 2),
             "temperature": 0.75, "enable_preprocessing": True,                   # lively, and "₹43,400" is read as money
             "speech_sample_rate": RATE, "output_audio_codec": "linear16" if stream else "mp3"}
     req = urllib.request.Request(URL + ("/stream" if stream else ""), data=json.dumps(body, ensure_ascii=False).encode(),

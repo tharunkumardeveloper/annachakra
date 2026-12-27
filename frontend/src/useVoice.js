@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { stt as apiStt } from './api.js'
+import { player } from './speech.js'
 
 const blobToB64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob) })
 const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
@@ -30,6 +31,7 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
 
   const hold = useCallback(() => {
     const s = S.current
+    if (s.duck) { s.duck = false; player.duck(false) }
     s.seq++; s.mode = ''; drop(); clearInterval(s.tick); s.tick = 0
     s.stream?.getTracks().forEach(t => t.stop()); s.ctx?.close?.().catch(() => {})
     s.stream = s.ctx = s.an = null
@@ -93,24 +95,42 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     let sum = 0; for (const v of s.buf) sum += v * v
     const rms = Math.sqrt(sum / s.buf.length)
     // The floor follows the background (a pump, wind), so only a voice above it counts
-    s.floor = rms < s.floor ? Math.max(0.002, rms) : s.floor + (rms - s.floor) * (s.mode === 'guard' ? 0.03 : 0.01)
-    const voiced = rms > (s.mode === 'guard' ? Math.max(0.025, s.floor * 3.5) : Math.max(0.008, s.floor * 2.4))
+    // It hardly rises while somebody talks, and a voice may get softer towards the end: long sentences are heard to their last word
+    const on = s.mode === 'listen' && s.heard
+    let limit = Math.max(on ? 0.007 : 0.008, s.floor * (on ? 2 : 2.4))
+    if (s.mode === 'guard') {
+      s.outs = [...(s.outs || []).slice(-5), player.level()]                    // her echo arrives a moment later
+      const loud = Math.max(...s.outs)
+      if (loud > 0.02) {                                                        // how much of her own voice this phone hears
+        const now_ = rms / loud, learning = ++s.learn < 10
+        if (learning || !s.duck) s.echo = Math.max((s.echo || 0) * 0.985, learning ? now_ : Math.min(now_, (s.echo || 0) * 1.1))
+        if (learning) { s.floor = Math.min(s.floor, rms); return }
+      }
+      limit = Math.max(0.025, s.floor * 3.5, (s.echo || 0) * loud * 1.8)
+    }
+    const voiced = rms > limit
+    s.floor = rms < s.floor ? Math.max(0.002, rms) : s.floor + (rms - s.floor) * (s.mode === 'guard' ? 0.03 : voiced ? 0.004 : 0.01)
     s.run = voiced ? s.run + 1 : Math.max(0, s.run - 2)
     if (s.mode === 'guard') {
-      s.cuts = [...s.cuts.slice(-9), voiced]
-      if (s.cuts.filter(Boolean).length < 5) return
-      const [first, ...rest] = s.recs                                          // 0.3 s of voice within 0.6 s over Anna's: it is their turn ("okay, bye" has gaps)
+      // Somebody may be talking: she lowers her voice. If it goes on, it is their turn; a cough, a door or her own echo does not cut her off
+      s.cuts = [...s.cuts.slice(-13), voiced]
+      const n = s.cuts.slice(-10).filter(Boolean).length
+      if (n >= 5 && !s.duck) { s.duck = true; player.duck(true) }
+      else if (n < 2 && s.duck) { s.duck = false; player.duck(false) }
+      if (s.cuts.filter(Boolean).length < 9) return
+      s.duck = false
+      const [first, ...rest] = s.recs                                          // half a second of voice over Anna's ("okay, bye" has gaps)
       rest.forEach(end); s.recs = [first]
-      Object.assign(s, { mode: 'listen', heard: true, talked: 360, last: now, t0: now, cut: true, auto: true, early: null, peeks: 0 }); setState('rec'); cb.current.onCut?.()
+      Object.assign(s, { mode: 'listen', heard: true, talked: 360, last: now, t0: now, cut: true, auto: true, early: null, peeks: 0 }); setState('rec'); cb.current.onCut?.(); player.duck(false)
       return
     }
     meter?.current?.style.setProperty('--lv', Math.min(1, rms * 9).toFixed(2))
-    if (voiced) s.talked += 60
-    if (s.run >= 3) { s.heard = true; s.last = now; s.early = null }
-    else if (s.heard && !s.early && now - s.last > 400) peek(s, s.recs[0])
-    // A whole sentence is answered at once, like people do. One or two words, or none understood yet, get longer: they may be thinking.
+    if (voiced) { s.talked += 60; s.early = null }                            // more words came: what was written down is not all
+    if (s.run >= 3) { s.heard = true; s.last = now }
+    else if (s.heard && !s.early && now - s.last > 500) peek(s, s.recs[0])
+    // People breathe and think in the middle of a sentence. After a few words, or none understood yet, they get longer still.
     const said = s.early?.text ? s.early.text.trim().split(/\s+/).length : 0
-    if ((s.heard && now - s.last > (said >= 4 ? 750 : said ? 1050 : s.talked < 700 ? 1700 : 1300)) || now - s.t0 > 25000) finish()
+    if ((s.heard && now - s.last > (said >= 4 ? 1150 : said ? 1500 : 1900)) || now - s.t0 > 25000) finish()
     else if (!s.heard && now - s.t0 > WAIT) {      // silence is never sent: the speech service makes up words for it
       if (!s.auto && s.talked >= 180) return finish()
       const tapped = !s.auto
@@ -153,7 +173,7 @@ export function useVoice({ lang, onHeard, onError, onCut, meter }) {
     const my = ++s.seq
     if (!(await open(true)) || my !== s.seq || !s.an) return
     try { s.recs = [record()] } catch { return hold() }
-    Object.assign(s, { mode: 'guard', run: 0, cuts: [] })
+    Object.assign(s, { mode: 'guard', run: 0, cuts: [], outs: [], learn: 0, duck: false })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { recording: state === 'rec', busy: state === 'busy', supported, listen, guard, finish, hold, canCut: !IOS }

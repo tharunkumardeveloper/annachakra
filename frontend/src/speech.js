@@ -133,6 +133,7 @@ let queue   = []                 // sounds still to be played for the current ut
 let now     = null               // the sound being played
 let playing = []                 // pieces already handed to the loudspeaker
 let vol     = null
+let meter   = null               // how loud she is right now, so the microphone can tell her echo from a person
 let at      = 0                  // loudspeaker time at which everything handed over is finished
 let paused  = false
 let tapped  = false              // this utterance was asked for by a tap just now
@@ -144,7 +145,7 @@ const rest = (ms) => new Promise(r => setTimeout(r, ms))
 function hand(part, rate) {
   const b = ctx.createBuffer(1, part.length, rate); b.getChannelData(0).set(part)
   const n = ctx.createBufferSource(); n.buffer = b; n.connect(vol)
-  if (at < ctx.currentTime + 0.02) at = ctx.currentTime + 0.06
+  if (at < ctx.currentTime + 0.02) at = ctx.currentTime + (playing.length ? 0.06 : 0.15)      // a sleeping loudspeaker swallows the first moment
   n.start(at); at += b.duration
   playing.push(n); n.onended = () => { playing = playing.filter(x => x !== n) }
 }
@@ -172,6 +173,8 @@ async function silent(my) {
     else if (++still === 10) ctx.resume().catch(() => {})
     else if (still > 40) { hush(); return }
   }
+  // Handed over is not yet heard: phones and Bluetooth play it a little later. Opening the microphone now would cut her last syllable
+  if (my === token) await rest(Math.min(500, (ctx.outputLatency || ctx.baseLatency || 0.05) * 1000 + 180))
 }
 const hush = () => {
   if (vol && ctx) { try { vol.gain.setTargetAtTime(0, ctx.currentTime, 0.012) } catch { /* closed */ } }      // a short fade: cutting a voice dead makes a click
@@ -189,7 +192,8 @@ async function run(my) {
       if (my !== token) return 'stopped'
       // A browser may refuse sound that nobody tapped for (automatic reading). That is not a broken voice.
       if (ctx.state !== 'running' && !paused) { missing = tapped; queue.forEach(forget); queue = [] }
-      vol = ctx.createGain(); vol.connect(ctx.destination)
+      if (!meter) { meter = ctx.createAnalyser(); meter.fftSize = 2048; meter.connect(ctx.destination) }
+      vol = ctx.createGain(); vol.connect(meter)
       do {
         while (queue.length) {
           const job = queue.shift(), filler = state.id === 'ack' && !queue.length
@@ -234,6 +238,15 @@ export const player = {
     queue = []; now = null
     if (state.speaking) setState({ speaking: false, id: null })
   },
+
+  // How loud she is at this moment (0 when silent), and lowering her voice when somebody may be talking to her
+  level() {
+    if (!meter || !state.speaking || paused) return 0
+    const b = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(b)
+    let sum = 0; for (const v of b) sum += v * v
+    return Math.sqrt(sum / b.length)
+  },
+  duck(on) { if (vol && ctx) vol.gain.setTargetAtTime(on ? 0.3 : 1, ctx.currentTime, on ? 0.05 : 0.15) },
 
   // Fetch a short sound before it is needed
   warm(text, { lang = 'en-IN', voice = 'roopa', speed = 1 } = {}) { if (!slowNet()) splitChunks(text).forEach(c => sound(c, { lang, voice, speed })) },
