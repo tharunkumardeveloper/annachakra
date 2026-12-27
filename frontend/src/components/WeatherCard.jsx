@@ -12,7 +12,7 @@ const dayOf = (d, t, lang) => d.toDateString() === new Date().toDateString() ? t
   : d.toLocaleDateString(loc(lang), { weekday: 'long' })
 const hr = (d, lang) => d.toLocaleTimeString(loc(lang), { hour: 'numeric', hour12: true }).replace(' ', '\u00a0')
 // "tomorrow 6 am – 6 pm" or "today 4 pm – tomorrow 9 am"
-const span = (a, b, t, lang) => {
+export const span = (a, b, t, lang) => {
   const s = new Date(a), e = new Date(b), ds = dayOf(s, t, lang), de = dayOf(e, t, lang)
   return ds === de ? `${ds} ${hr(s, lang)} – ${hr(e, lang)}` : `${ds} ${hr(s, lang)} – ${de} ${hr(e, lang)}`
 }

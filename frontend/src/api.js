@@ -156,7 +156,8 @@ export const tts = (text, languageCode, speaker, speed = 1) =>
   post('/api/tts', { text, language_code: languageCode, speaker, full: true, speed })
 
 // Ask by voice: a short recorded clip -> text in the user's language (Sarvam speech-to-text)
-export const stt = (audio, mime, lang) => post('/api/stt', { audio, mime, lang })
+// auto: the farmer may have changed language; the answer says which one was heard
+export const stt = (audio, mime, lang) => post('/api/stt', { audio, mime, lang, auto: true })
 
 // When the two AIs disagree: yes/no questions the farmer answers by looking at the plant
 export const tellApart = (scanResult, options, lang) =>

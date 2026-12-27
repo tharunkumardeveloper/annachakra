@@ -16,7 +16,7 @@ export function merge(s, heard, asking, farm) {
     next.intent = heard.intent
     delete next.sell
     if (heard.intent === 'sow') { delete next.crop; delete next.month; delete next.sown }
-  } else if (heard.intent && !asking) { delete next.sell; if (heard.intent === 'sow') delete next.month }
+  } else if (heard.intent && !asking && !heard.crop && !heard.district && !heard.water) { delete next.sell; if (heard.intent === 'sow') delete next.month }      // "and for mustard?" keeps the month; the bare question starts afresh
   if (!next.intent) return next
   if (heard.crop) { if (heard.crop !== next.crop) { delete next.month; delete next.sown } next.crop = heard.crop }
   if (heard.district) next.district = heard.district
@@ -42,3 +42,15 @@ export function sowingDay(month, today) {
 
 // A profit range in words. A minus sign is easily lost when read aloud, so a loss is always called a loss.
 export function profitKey(low, high) { return low >= 0 ? 'pl_say1' : high > 0 ? 'as_loss' : 'as_loss2' }
+
+// The language of a message: its script decides; Latin letters only count when the voice service heard a whole sentence of it
+const SCRIPTS = { 'ta-IN': /[\u0b80-\u0bff]/g, 'te-IN': /[\u0c00-\u0c7f]/g, 'kn-IN': /[\u0c80-\u0cff]/g, 'ml-IN': /[\u0d00-\u0d7f]/g, 'gu-IN': /[\u0a80-\u0aff]/g, 'bn-IN': /[\u0980-\u09ff]/g, 'pa-IN': /[\u0a00-\u0a7f]/g, 'od-IN': /[\u0b00-\u0b7f]/g, 'hi-IN': /[\u0900-\u097f]/g }
+const ENGLISH = new Set('what how should the can when why which will does are this it my have spread leaves today i'.split(' '))
+export function langOf(text, heard, now) {
+  const [top, n] = Object.entries(SCRIPTS).map(([k, r]) => [k, (text.match(r) || []).length]).sort((a, b) => b[1] - a[1])[0]
+  if (n >= 2) return top === 'hi-IN' ? (['hi-IN', 'mr-IN'].includes(heard) ? heard : ['hi-IN', 'mr-IN'].includes(now) ? now : 'hi-IN') : top
+  const w = text.toLowerCase().match(/[a-z']+/g) || []
+  // Typed: "what should I do" is English, "kya karna chahiye" is Hindi in English letters and changes nothing
+  const english = heard === 'en-IN' || w.filter(x => ENGLISH.has(x)).length >= 2
+  return english && w.length >= 3 ? 'en-IN' : now
+}

@@ -123,6 +123,7 @@ let token   = 0
 let wake    = null               // resolves the current "wait for end" promise
 let queue   = []                 // chunk jobs still to play for the current utterance
 let running = false
+let paused  = false, goOn = null     // held by the listener; goes on from the same word
 let state   = { speaking: false, id: null }
 const listeners = new Set()
 
@@ -137,7 +138,7 @@ function playUntilEnd(url) {
     a.onended = done
     a.onerror = done
     a.src = url
-    a.play().catch(done)
+    a.play().catch(() => { if (!paused) done() })
   })
 }
 
@@ -155,6 +156,8 @@ async function run(my) {
   try {
     while (queue.length) {
       const url = await queue.shift().promise
+      if (my !== token) return 'stopped'
+      while (paused && my === token) await new Promise(r => { goOn = r })
       if (my !== token) return 'stopped'
       if (url) await playUntilEnd(url)
       if (my !== token) return 'stopped'
@@ -175,8 +178,22 @@ export const player = {
 
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
 
+  pause() {
+    if (!state.speaking || paused) return
+    paused = true; audio?.pause()
+    setState({ ...state, paused: true })
+  },
+  resume() {
+    if (!paused) return
+    paused = false
+    setState({ ...state, paused: false })
+    if (wake && audio?.src) audio.play().catch(() => wake?.())
+    goOn?.()
+  },
+
   stop() {
     token++
+    paused = false; goOn?.()
     queue = []
     running = false
     inUse.clear()

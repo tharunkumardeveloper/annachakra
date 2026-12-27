@@ -2,74 +2,122 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { stt as apiStt } from './api.js'
 
 const blobToB64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob) })
-const QUIET = 1400        // ms of silence that means "I have finished speaking"
+const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
 const WAIT = 7000         // ms to wait for the first word
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
-// Listens like a person: starts on a tap, stops by itself when the speaker stops, then returns the words.
-// auto: Anna asked something and is waiting for the reply; if nobody speaks it ends quietly and nothing is sent.
-export function useVoice({ lang, onText, onError, meter }) {
+// The ears of a spoken conversation. One microphone stays open for the whole talk:
+//   listen(auto)  hears one turn and stops by itself when the speaker stops
+//   guard()       while Anna speaks: if the farmer starts talking, onCut fires and that turn is heard from its first word
+//   hold()        lets go of the microphone
+// onHeard({ text, lang, cut, auto }): the words and their language; text is '' when nothing was understood.
+export function useVoice({ lang, onHeard, onError, onCut, meter }) {
   const [state, setState] = useState('')      // '' | 'rec' | 'busy'
-  const cur = useRef(null), seq = useRef(0), cb = useRef({})
-  cb.current = { onText, onError, lang }
+  const cb = useRef({}), S = useRef({ seq: 0, mode: '', recs: [] })
+  cb.current = { onHeard, onError, onCut, lang }
   const supported = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 
-  const end = (send) => { const c = cur.current; if (!c) return; c.send = send; if (c.mr.state === 'recording') c.mr.stop() }
-  const cancel = useCallback(() => { seq.current++; end(false); setState('') }, [])
-  useEffect(() => () => { seq.current++; end(false) }, [])
+  const record = () => {
+    const type = TYPES.find(t => window.MediaRecorder?.isTypeSupported?.(t)) || ''
+    const mr = new MediaRecorder(S.current.stream, type ? { mimeType: type } : undefined), r = { mr, at: Date.now(), chunks: [], done: null }
+    mr.ondataavailable = (e) => e.data.size && r.chunks.push(e.data)
+    mr.onstop = () => r.done?.(new Blob(r.chunks, { type: mr.mimeType || 'audio/webm' }))
+    mr.start(); return r
+  }
+  const drop = () => { S.current.recs.forEach(r => { r.done = null; if (r.mr.state === 'recording') r.mr.stop() }); S.current.recs = [] }
 
-  const start = useCallback(async (auto = false) => {
-    if (cur.current) return
-    const my = ++seq.current
-    let stream, ctx
-    try {
-      // Opened inside the tap, or iPhones keep it asleep
-      try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume?.() } catch { ctx = null }
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
-    } catch { ctx?.close?.(); if (!auto && my === seq.current) cb.current.onError('mic_blocked'); return }
-    const hush = () => { stream.getTracks().forEach(t => t.stop()); ctx?.close?.().catch(() => {}) }
-    if (my !== seq.current) return hush()
-    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || ''
-    const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
-    const c = cur.current = { mr, send: true }, chunks = []
-    let tick, cap
-    mr.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-    mr.onstop = async () => {
-      clearInterval(tick); clearTimeout(cap); hush(); cur.current = null
-      meter?.current?.style.setProperty('--lv', 0)
-      const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' })
-      if (my !== seq.current) return
-      if (!c.send || blob.size < 800) return setState('')
-      setState('busy')
-      const r = await apiStt(await blobToB64(blob), blob.type, cb.current.lang).catch(() => null)
-      if (my !== seq.current) return
-      setState('')
-      if (r?.text) cb.current.onText(r.text)
-      else cb.current.onError(navigator.onLine ? 'cant_hear' : 'pl_e_offline')
-    }
-    mr.start(); setState('rec')
-    cap = setTimeout(() => end(true), 25000)
+  const hold = useCallback(() => {
+    const s = S.current
+    s.seq++; s.mode = ''; drop(); clearInterval(s.tick); s.tick = 0
+    s.stream?.getTracks().forEach(t => t.stop()); s.ctx?.close?.().catch(() => {})
+    s.stream = s.ctx = s.an = null
+    meter?.current?.style.setProperty('--lv', 0); setState('')
+  }, [meter])
+  useEffect(() => () => hold(), [hold])
 
-    if (ctx) {
-      const an = ctx.createAnalyser(); an.fftSize = 1024
-      ctx.createMediaStreamSource(stream).connect(an)
-      const buf = new Float32Array(an.fftSize), t0 = Date.now()
-      let floor = 0.01, run = 0, heard = false, last = 0
-      tick = setInterval(() => {
-        if (ctx.state !== 'running') { if (auto && Date.now() - t0 > 1500) end(false); return }   // cannot hear silence: the tap still stops it
-        an.getFloatTimeDomainData(buf)
-        let s = 0; for (const v of buf) s += v * v
-        const rms = Math.sqrt(s / buf.length), now = Date.now()
-        // The floor follows the background (a pump, wind), so only a voice above it counts
-        floor = rms < floor ? Math.max(0.002, rms) : floor + (rms - floor) * 0.01
-        const voiced = rms > Math.max(0.008, floor * 2.4)
-        run = voiced ? run + 1 : 0
-        if (run >= 3) { heard = true; last = now }
-        meter?.current?.style.setProperty('--lv', Math.min(1, rms * 9).toFixed(2))
-        if (heard && now - last > QUIET) end(true)
-        else if (!heard && now - t0 > WAIT) end(!auto)      // after a tap, a very soft voice still gets its chance
-      }, 60)
-    } else if (auto) end(false)
+  // The turn is over: send what was recorded and hand back the words
+  const finish = useCallback(async () => {
+    const s = S.current, r = s.recs[0]
+    if (s.mode !== 'listen' || !r) return
+    const my = ++s.seq, { cut, auto } = s
+    s.mode = ''; s.recs = []; setState('busy'); meter?.current?.style.setProperty('--lv', 0)
+    const blob = await new Promise(res => { r.done = res; r.mr.stop() })
+    if (IOS && s.stream) { s.stream.getTracks().forEach(t => t.stop()); s.stream = null }      // an open microphone makes iPhones play quietly
+    const out = blob.size < 800 ? { text: '' } : await apiStt(await blobToB64(blob), blob.type, cb.current.lang).catch(() => null)
+    if (my !== s.seq) return
+    setState('')
+    if (!out && !navigator.onLine) return cb.current.onError('pl_e_offline')
+    cb.current.onHeard({ text: out?.text || '', lang: out?.lang, cut, auto })
   }, [meter])
 
-  return { recording: state === 'rec', busy: state === 'busy', supported, start, stop: () => end(true), cancel }
+  const tick = () => {
+    const s = S.current, now = Date.now()
+    if (!s.an || !s.mode) return
+    if (s.mode === 'guard' && now - s.recs[s.recs.length - 1].at > 1200) {      // two overlapping recordings: the first word is never lost
+      s.recs.push(record())
+      if (s.recs.length > 2) { const [old] = s.recs.splice(0, 1); old.done = null; old.mr.stop() }
+    }
+    if (s.ctx.state !== 'running') { if (s.mode === 'listen' && s.auto && now - s.t0 > 1500) hold(); return }   // cannot hear silence: a tap still ends the turn
+    s.an.getFloatTimeDomainData(s.buf)
+    let sum = 0; for (const v of s.buf) sum += v * v
+    const rms = Math.sqrt(sum / s.buf.length)
+    // The floor follows the background (a pump, wind), so only a voice above it counts
+    s.floor = rms < s.floor ? Math.max(0.002, rms) : s.floor + (rms - s.floor) * (s.mode === 'guard' ? 0.03 : 0.01)
+    const voiced = rms > (s.mode === 'guard' ? Math.max(0.025, s.floor * 3.5) : Math.max(0.008, s.floor * 2.4))
+    s.run = voiced ? s.run + 1 : Math.max(0, s.run - 2)
+    if (s.mode === 'guard') {
+      s.cuts = [...s.cuts.slice(-9), voiced]
+      if (s.cuts.filter(Boolean).length < 5) return
+      const [first, ...rest] = s.recs                                          // 0.3 s of voice within 0.6 s over Anna's: it is their turn ("okay, bye" has gaps)
+      rest.forEach(r => { r.done = null; r.mr.stop() }); s.recs = [first]
+      Object.assign(s, { mode: 'listen', heard: true, talked: 360, last: now, t0: now, cut: true, auto: true }); setState('rec'); cb.current.onCut?.()
+      return
+    }
+    meter?.current?.style.setProperty('--lv', Math.min(1, rms * 9).toFixed(2))
+    if (voiced) s.talked += 60
+    if (s.run >= 3) { s.heard = true; s.last = now }
+    // People stop to think: after one or two words they get longer before Anna takes over
+    if ((s.heard && now - s.last > (s.talked < 700 ? 1700 : 1300)) || now - s.t0 > 25000) finish()
+    else if (!s.heard && now - s.t0 > WAIT) {      // silence is never sent: the speech service makes up words for it
+      if (!s.auto && s.talked >= 180) return finish()
+      const tapped = !s.auto
+      hold(); if (tapped) cb.current.onError('cant_hear')
+    }
+  }
+
+  const open = async (auto) => {
+    const s = S.current, my = s.seq
+    if (s.stream) return true
+    let ctx = null
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume?.() } catch {}      // opened inside the tap, or iPhones keep it asleep
+    let stream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) }
+    catch { ctx?.close?.(); if (!auto && my === s.seq) cb.current.onError('mic_blocked'); return false }
+    if (my !== s.seq) { stream.getTracks().forEach(t => t.stop()); ctx?.close?.().catch(() => {}); return false }
+    s.ctx?.close?.().catch(() => {})
+    Object.assign(s, { stream, ctx, floor: 0.01 })
+    if (ctx) { s.an = ctx.createAnalyser(); s.an.fftSize = 2048; s.buf = new Float32Array(2048); ctx.createMediaStreamSource(stream).connect(s.an) }
+    clearInterval(s.tick); s.tick = setInterval(tick, 60)
+    return true
+  }
+
+  const listen = useCallback(async (auto = false) => {
+    const s = S.current
+    if (s.mode === 'listen') return
+    const my = ++s.seq
+    s.mode = ''; drop()
+    if (!(await open(auto)) || my !== s.seq) return
+    s.recs = [record()]
+    Object.assign(s, { mode: 'listen', heard: false, talked: 0, run: 0, last: 0, t0: Date.now(), cut: false, auto }); setState('rec')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const guard = useCallback(async () => {
+    const s = S.current
+    if (IOS || s.mode) return
+    const my = ++s.seq
+    if (!(await open(true)) || my !== s.seq || !s.an) return
+    s.recs = [record()]; Object.assign(s, { mode: 'guard', run: 0, cuts: [] })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { recording: state === 'rec', busy: state === 'busy', supported, listen, guard, finish, hold, canCut: !IOS }
 }

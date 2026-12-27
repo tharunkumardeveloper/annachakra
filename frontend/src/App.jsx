@@ -1,7 +1,8 @@
 import React, { useRef, useCallback, useState, useEffect, lazy, Suspense } from 'react'
 import { CloudOff } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { STATUS, MODE } from './constants.js'
+import { STATUS, MODE, LANGUAGES } from './constants.js'
+import { langOf } from './askFlow.mjs'
 import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
 import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp, priceFacts } from './api.js'
 import { player, buildScript, stepsScript } from './speech.js'
@@ -394,19 +395,21 @@ function App() {
   }, [store, triggerTTS, placeName, tr])
 
   // ── Language change — rewrite the advice + chat in the new language ──
-  const handleLangChange = useCallback(async (newLang) => {
-    store.stopSpeaking()
+  // quiet: the farmer spoke another language to Anna; the screen follows without interrupting the talk
+  const handleLangChange = useCallback(async (newLang, quiet = false) => {
+    if (!quiet) store.stopSpeaking()
     store.setLang(newLang)
     const seq = ++langSeq.current
     if (store.clsData?.sample) store.setClsData(sampleIn(store.clsData, newLang.code))
     if (!(store.clsData?.is_target && store.anaData)) return
     const cls = store.clsData?.sample ? sampleIn(store.clsData, newLang.code) : store.clsData
-    store.setAnaData(null)
+    if (!quiet) store.setAnaData(null)
     try {
       const a = await apiAnalyze(cls.mode, cls, newLang.code, placeName)
       store.bumpUsage('chat')
       if (seq !== langSeq.current || a.error) return
       store.setAnaData(a)
+      if (quiet) return
       triggerTTS(buildScript(a, cls, newLang.code), newLang.code)
       if (store.history.length > 0) {
         const newHistory = await Promise.all(store.history.map(async (msg) => {
@@ -427,6 +430,8 @@ function App() {
   const handleChatSend = useCallback(async (text, opts) => {
     if (!store.clsData || chatLoading) return
     haptic(8)
+    const lang = langOf(text, opts?.lang, store.lang.code)          // answer in the language they just used
+    if (lang !== store.lang.code) handleLangChange(LANGUAGES.find(l => l.code === lang), true)
     const userMsg = { role: 'user', content: text }
     const base = opts?.retry ? store.history.slice(0, -2) : store.history
     store.setHistory([...base, userMsg])
@@ -435,16 +440,16 @@ function App() {
       const a = store.anaData || {}
       const prices = store.clsData?.mode !== 'food' ? await priceFacts(store.clsData?.item || store.clsData?.crop || '', placeName) : ''
       const context = [prices, a.summary, ...(Array.isArray(a.steps) ? a.steps : []), a.chemical?.name, a.route_reason].filter(Boolean).join(' ')
-      const r = await apiChat(store.clsData.mode, store.clsData, store.lang.code,
+      const r = await apiChat(store.clsData.mode, store.clsData, lang,
         [...base, userMsg].filter(m => !m.failed).map(({ role, content }) => ({ role, content })), context, placeName)
       store.bumpUsage('chat')
       if (r.error || !r.text) throw new Error('no text')
-      store.setHistory(h => [...h, { role: 'assistant', content: r.text, provider: r.provider, next: r.next || [], uses: r.uses || [] }])
-      triggerTTS(r.text)
+      store.setHistory(h => [...h, { role: 'assistant', content: r.text, provider: r.provider, next: r.next || [], uses: r.uses || [], end: !!r.end }])
+      triggerTTS(r.text, lang)
     } catch {
       store.setHistory(h => [...h, { role: 'assistant', content: tr('err_chat'), provider: null, failed: true, retry: text }])
     } finally { setChatLoading(false) }
-  }, [store, triggerTTS, chatLoading, placeName, tr])
+  }, [store, triggerTTS, chatLoading, placeName, tr, handleLangChange])
 
   const handleReadAloud = useCallback(() => {
     if (!store.anaData || !store.clsData) return
@@ -555,7 +560,7 @@ function App() {
                   {online && <button className="btn btn-primary btn-sm" onClick={checkQueued}>{tr('queued_check')}</button>}
                 </div>
               )}
-              {idle && store.mode === 'crop' && <AskAnna key={store.lang.code} place={store.place} autoRead={store.autoRead} />}
+              {idle && store.mode === 'crop' && <AskAnna place={store.place} onPlace={store.setPlace} onLang={store.setLang} autoRead={store.autoRead} />}
               {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && store.mode === 'food' && <WasteLog />}
               {idle && <Samples mode={store.mode} onPick={handleSample} />}

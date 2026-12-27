@@ -92,3 +92,51 @@ def test_labels_carry_every_blank():
         assert not [k for k, v in en.items() if k in labels and blanks(v) != blanks(labels[k])], f.name
         assert all(k in labels for k in en if k.startswith(("as_", "wa_", "ah_"))), f.name
     assert len(list((ROOT / "api").glob("*.py"))) == 12                          # no new API file: the Vercel limit
+
+
+# ── Places, language and what Anna may say in her own words ─────────────────
+def test_places_farmers_say_are_found_without_the_map(monkeypatch):
+    monkeypatch.setattr(P.places.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    P.places._seen.clear()
+    want = {"Bengaluru": "Bengaluru Urban", "Bangalore": "Bengaluru Urban", "Mysore": "Mysuru", "Trichy": "Tiruchirappalli", "Kovai": "Coimbatore", "Vizag": "Visakhapatnam",
+            "Goa": "South Goa", "Cuttack": "Kataka", "Allahabad": "Prayagraj", "Gurgaon": "Gurugram", "Karnal": "Karnal"}
+    for said, name in want.items():
+        hits, nearest = P.place(said)
+        assert [h["name"] for h in hits] == [name] and not nearest, said
+    for city in ("Mumbai", "Delhi", "Chennai", "Hyderabad", "Kolkata", "Vijayawada", "Noida"):
+        hits, nearest = P.place(city)
+        assert len(hits) == 1 and nearest, city
+    assert P.place("Atlantis") == ([], False)
+
+
+def test_every_alias_points_to_a_district_on_the_list():
+    have = {(d["name"], d["state"]) for d in P.data("districts")}
+    assert [v for v in P.places.ALIAS.values() if tuple(v) not in have] == []
+
+
+def test_language_follows_the_speaker_but_not_one_word():
+    f = P.spoken_lang
+    assert f("இந்த மாதம் என்ன விதைக்கலாம்?", None, "hi-IN") == "ta-IN"
+    assert f("What should I sow now?", "en-IN", "ta-IN") == "en-IN"
+    assert f("March", "en-IN", "ta-IN") == "ta-IN"
+    assert f("kya bou is mahine", "hi-IN", "en-IN") == "hi-IN"
+    assert f("या महिन्यात काय पेरावे", "mr-IN", "en-IN") == "mr-IN"
+
+
+def test_a_number_the_ai_made_up_is_not_spoken():
+    f = P.only_checked_numbers
+    assert f("Compost helps. Use 40 kg of urea per acre.", ["how do I feed wheat", {}]) == "Compost helps."
+    assert f("It is 17 degrees now.", [{"weather_now": "17 degrees C"}]) == "It is 17 degrees now."
+    assert "1800-180-1551" in f("Call 1800-180-1551.", [P.HELPLINES])
+
+
+def test_the_scan_talk_follows_the_language_too():
+    js = "[['what should I do first today?','','hi-IN'],['kya karna chahiye mujhe','','hi-IN'],['இது பரவுமா?','','en-IN'],['हे पसरेल का','mr-IN','en-IN'],['March','en-IN','ta-IN']].map(x => langOf(...x))"
+    r = subprocess.run(["node", "--input-type=module", "-e", "import {langOf} from './frontend/src/askFlow.mjs'; console.log(JSON.stringify(" + js + "))"], capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
+    assert json.loads(r.stdout) == ["en-IN", "hi-IN", "ta-IN", "mr-IN", "ta-IN"]
+
+
+def test_a_word_in_another_script_is_noticed():
+    assert chat.mixed_script("இலைகளை மাটিতে புதைக்கவும்", "ta-IN")
+    assert not chat.mixed_script("இலைகளை மண்ணில் புதைக்கவும் 18:00", "ta-IN")
+    assert not chat.mixed_script("ਠੀਕ ਹੈ।", "pa-IN") and not chat.mixed_script("Hello", "en-IN")

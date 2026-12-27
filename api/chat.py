@@ -356,7 +356,8 @@ def _sys_chat(mode, scan, lang_code, context="", place="", farm=None):
         "- Plain text that sounds good read aloud: no markdown, no lists, no emojis.\n"
         f"LANGUAGE: {style_note}\n"
         + _uses_note(mode, scan) +
-        'Reply ONLY with JSON: {"answer":"...","next":["...","..."],"uses":["..."]} where next is 2 short follow-up '
+        'Reply ONLY with JSON: {"answer":"...","next":["...","..."],"uses":["..."],"end":false} where end is true only when they say goodbye or that they need nothing more (then answer with one short, warm goodbye and no question),'
+        ' next is 2 short follow-up '
         "questions (max 6 words each) the user might ask next, in the same language, and uses lists the ids of "
         "the remedies (from the REMEDY IDS list, if any) that your answer tells them to use or do, else []."
     )
@@ -468,6 +469,8 @@ def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=
             except urllib.error.HTTPError as e:
                 wait = _retry_after(e)
                 print(f"[chat] groq HTTP {e.code} retry-after={wait}", file=sys.stderr)
+                if e.code == 400 and json_mode and attempt == 0:      # now and then its JSON comes out broken: asking again takes half a second, Gemini five
+                    continue
                 if e.code == 429 and attempt == 0 and wait is not None and wait <= 4:
                     time.sleep(wait + 0.1)
                     continue
@@ -637,6 +640,16 @@ def do_tellapart(scan, options, lang):
     return {"questions": qs, "options": opts, "provider": prov}
 
 
+BLOCK = {"hi-IN": 0x900, "mr-IN": 0x900, "bn-IN": 0x980, "pa-IN": 0xA00, "gu-IN": 0xA80, "od-IN": 0xB00, "ta-IN": 0xB80, "te-IN": 0xC00, "kn-IN": 0xC80, "ml-IN": 0xD00}
+
+
+def mixed_script(text, lang):
+    """True when a word from another Indian script slipped in (the model once put a Bengali word into Tamil).
+    The danda (U+0964/5) is shared by many scripts."""
+    own = BLOCK.get(lang)
+    return any(0x900 <= ord(c) <= 0xD7F and ord(c) not in (0x964, 0x965) and not (own is not None and own <= ord(c) < own + 0x80) for c in text)
+
+
 def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
     sys_text = _sys_chat(mode, scan, lang, str(context)[:900], str(place)[:60], farm)
     history  = [{"role": m["role"], "content": str(m["content"])[:500]}
@@ -645,20 +658,23 @@ def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
     if not history:
         history = [{"role": "user", "content": "Quick summary please."}]
     raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.4, json_mode=True, timeout=12)
+    if mixed_script(raw, lang):
+        raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.2, json_mode=True, timeout=12)
     try:
         d      = json.loads(raw)
         answer = _no_greeting(d.get("answer"))
         nxt    = [str(q).strip() for q in (d.get("next") or []) if str(q).strip()][:2]
         ids    = d.get("uses") if isinstance(d.get("uses"), list) else []
+        end    = d.get("end") is True
     except (json.JSONDecodeError, AttributeError):
-        answer, nxt, ids = raw.strip().strip("{}").strip(), [], []
+        answer, nxt, ids, end = raw.strip().strip("{}").strip(), [], [], False
     if not answer:
         raise ValueError("empty answer")
     try:
         uses = _uses(mode, scan or {}, lang, answer, ids)
     except Exception:
         uses = []
-    return {"type": "chat", "text": answer, "next": nxt, "uses": uses, "lang": lang, "provider": prov}
+    return {"type": "chat", "text": answer, "next": nxt, "uses": uses, "end": end, "lang": lang, "provider": prov}
 
 
 class handler(BaseHTTPRequestHandler):

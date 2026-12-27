@@ -1,5 +1,8 @@
 import React, { useContext, useRef, useState } from 'react'
-import { useT, LangCtx } from '../i18n.js'
+import { useT, LangCtx, makeT, loadLang } from '../i18n.js'
+import { LANGUAGES } from '../constants.js'
+import { weather, whereAmI } from '../api.js'
+import { locate, span } from './WeatherCard.jsx'
 import { LS } from '../useStore.js'
 import { localDay } from '../day.js'
 import { activePlotId } from '../plots.js'
@@ -13,36 +16,84 @@ const NO = { no_history: 'hf_no_hist', not_season: 'hf_no_season', wrong_record:
 
 // "Anna, what should I sow?" by voice, typing or tapping. The AI only works out what was asked; every answer is one
 // of our own sentences, filled in from the forecast, so it cannot contain a number of its own.
-export default function AskAnna({ place, autoRead }) {
-  const t = useT(), lang = useContext(LangCtx)
+export default function AskAnna({ place, onPlace, onLang, autoRead }) {
+  const appT = useT(), appLang = useContext(LangCtx)
+  // The talk's language: the app's, until the farmer speaks another one; then the app follows
+  const L = useRef({}), was = useRef('')
+  if (was.current !== appLang) { was.current = appLang; L.current = { t: appT, lang: appLang } }
+  const t = (...a) => L.current.t(...a), lang = L.current.lang
+  const follow = async (code) => {
+    const to = code !== L.current.lang && LANGUAGES.find(l => l.code === code)
+    if (!to) return
+    await loadLang(code)
+    L.current = { t: makeT(code), lang: code }
+    onLang?.(to)
+  }
   const [hist, setHist] = useState([])
   const [busy, setBusy] = useState(false)
+  const note = useRef(''), sky = useRef(null), histRef = useRef([])
+  histRef.current = hist
   const slots = useRef({}), asking = useRef(null), taps = useRef({}), near = useRef(null)
 
   // A list is an answer in parts (place, answer, details…): shown line by line, spoken as one
   const reply = (said, more = {}) => {
-    const lines = Array.isArray(said) ? said.filter(Boolean) : null, content = lines ? lines.join(' ') : said
+    const lines = Array.isArray(said) ? said.filter(Boolean) : null, pre = note.current
+    note.current = ''
+    if (pre && lines) lines[0] = `${pre} ${lines[0]}`
+    const content = [!lines && pre, lines ? lines.join(' ') : said].filter(Boolean).join(' ')
     setHist(h => [...h, { role: 'assistant', content, lines, ...more }])
-    if (autoRead && !more.quiet) say(content, lang)
+    if (autoRead && !more.quiet) say(content, L.current.lang)
   }
   // Tapping an answer fills it in directly: no AI, and it works when the AI is busy
   const chips = (pairs) => { taps.current = Object.fromEntries(pairs); return pairs.map(p => p[0]) }
   const starters = (not) => Object.entries(ASK).filter(([k]) => k !== not).map(([k, l]) => [t(l), { intent: k }])
 
+  // Where the farm is, without asking: GPS when it is allowed, otherwise the network's city. The nearest districts on our list.
+  const here = async () => {
+    if (near.current) return near.current
+    let p = place
+    if (!p || p.approx) {
+      const gps = await Promise.race([locate().catch(() => null), new Promise(r => setTimeout(r, 6000, null))])
+      if (gps) { p = gps; onPlace?.(gps) }
+    }
+    p ||= await whereAmI().catch(() => null)
+    if (p?.lat == null) return null
+    const r = await predict({ action: 'districts', lat: p.lat, lon: p.lon })
+    return (near.current = r.available && r.districts.length ? r.districts.map(d => ({ id: d.id, name: d.name, state: d.state })) : null)
+  }
+
+  // The answers to an open question that can be tapped
+  const options = async (k) => {
+    const now = new Date().getMonth(), else_ = slots.current.auto && k !== 'district' ? [[t('as_else'), { other_place: true }]] : []
+    if (k === 'crop') return [...FORECAST_CROPS.map(x => [t(`cn_${x}`), { crop: x }]), ...else_]
+    if (k === 'water') return [...['irrigated', 'rainfed'].map(x => [t(`fw_${x}`), { water: x }]), ...else_]
+    if (k === 'district') return ((await here()) || []).slice(0, 4).map(d => [`${d.name}, ${d.state}`, { district: d }])
+    return [...(k === 'month' && slots.current.intent === 'harvest' ? [0, 11, 10, 9, 8] : [0, 1, 2, 3]).map(i => { const m = (now + i) % 12 + 1; return [monthText(m, L.current.lang), { month: m }] }), ...else_]
+  }
+  const words = (k) => t(k === 'month' ? (slots.current.intent === 'sow' ? 'as_m' : 'as_m2') : Q[k])
   // got: what she just understood, said back first ("Okay, Latur."), so a wrong word is noticed at once
   const question = async (k, got = '') => {
-    const now = new Date().getMonth()
     asking.current = k
-    let c = []
-    if (k === 'crop') c = FORECAST_CROPS.map(x => [t(`cn_${x}`), { crop: x }])
-    if (k === 'water') c = ['irrigated', 'rainfed'].map(x => [t(`fw_${x}`), { water: x }])
-    if (k === 'month' || k === 'sell') c = [0, 1, 2, 3].map(i => { const m = (now + i) % 12 + 1; return [monthText(m, lang), { month: m }] })
-    if (k === 'district' && place?.lat != null) {
-      near.current ||= await predict({ action: 'districts', lat: place.lat, lon: place.lon })
-      c = (near.current.districts || []).slice(0, 3).map(d => [`${d.name}, ${d.state}`, { district: { id: d.id, name: d.name, state: d.state } }])
-      if (!near.current.available) near.current = null
+    const c = await options(k)
+    reply([got && t('as_got', { x: got }), words(k)].filter(Boolean).join(' '), { next: chips(c) })
+  }
+
+  // Today's facts she may use in general talk. Nothing else may put a number in her mouth (the server checks).
+  const facts = async () => {
+    const p = place, farm = LS.get('farm', null), f = { today: new Date().toDateString() }
+    if (p?.name) f.near = p.name
+    if (farm && !farm.demo) f.my_farm = [farm.crop, farm.sown && `${farm.planned ? 'to be sown' : 'sown'} ${farm.sown}`, farm.water, farm.type].filter(Boolean).join(', ')
+    if (p?.lat != null) {
+      sky.current ||= weather(p.lat, p.lon).catch(() => { sky.current = null })
+      const w = await Promise.race([sky.current, new Promise(r => setTimeout(r, 1500, null))])
+      if (w?.now) {
+        f.weather_now = `${Math.round(w.now.temp)} degrees C, humidity ${w.now.humidity} percent, wind ${Math.round(w.now.wind)} km per hour`
+        f.rain_next_24_hours = `${Math.round(w.rain_24h_mm || 0)} mm, chance ${w.max_rain_chance_24h} percent`
+        const s = w.spray, at = (x) => new Date(x).toLocaleString('en-IN', { weekday: 'long', hour: 'numeric' })
+        f.spraying = s.ok_now ? 'good time to spray now' : `do not spray now: ${s.reason}${s.window ? `; next good time ${at(s.window.start)} to ${at(s.window.end)}` : ''}`
+      }
     }
-    reply([got && t('as_got', { x: got }), t(k === 'month' ? (slots.current.intent === 'sow' ? 'as_m' : 'as_m2') : Q[k])].filter(Boolean).join(' '), { next: chips(c) })
+    return f
   }
 
   const fail = (reason) => {
@@ -53,11 +104,14 @@ export default function AskAnna({ place, autoRead }) {
   const sow = async (s) => {
     const card = LS.get('soilCard', null)
     const res = await makePlan({ district: s.district.id, month: s.month, acres: 1, water: s.water, last_crop: '', soil_low: card?.low || [] })
-    if (!res.available) return res.reason === 'nothing_fits' ? reply(t('pl_e_none'), { next: chips(starters()) }) : fail(res.reason)
+    if (!res.available) {
+      if (res.reason !== 'nothing_fits') return fail(res.reason)
+      return reply(t('pl_e_none'), { next: chips([...(s.water === 'rainfed' ? [[t('fw_irrigated'), { water: 'irrigated' }]] : []), ...[0, 1, 2].map(i => { const m = (s.month + i) % 12 + 1; return [monthText(m, L.current.lang), { month: m }] })]) })
+    }
     LS.set('lastPlan', { at: localDay(), res })
     const [c, b] = res.crops, name = t(`cn_${c.crop}`)
     slots.current = { ...slots.current, crop: c.crop, month: s.month, sown: c.sow }
-    const text = [`${res.district.name}, ${monthText(res.month, lang)}, ${t(`fw_${res.water}`)}.`,
+    const text = [`${res.district.name}, ${monthText(res.month, L.current.lang)}, ${t(`fw_${res.water}`)}.`,
       c.likely < 0 ? t('pl_none') : c.poor < 0 ? t('pl_all_risky') : t('as_best', { crop: name }),
       profitText(t, name, c), `${lossText(t, c.loss_in_10)}.`,
       res.nearly_equal && t('pl_equal', { a: name, b: t(`cn_${b.crop}`) }),
@@ -77,7 +131,7 @@ export default function AskAnna({ place, autoRead }) {
     const h = await predict(body)
     if (!h.available) return fail(h.reason)
     slots.current = { ...slots.current, sown: body.sown }
-    reply([`${s.district.name}, ${monthText(s.month, lang)}.`, t('hf_say1', { crop: t(`cn_${s.crop}`), n: num(h.likely), a: num(h.low), b: num(h.high) }), weakest(h),
+    reply([`${s.district.name}, ${monthText(s.month, L.current.lang)}.`, t('hf_say1', { crop: t(`cn_${s.crop}`), n: num(h.likely), a: num(h.low), b: num(h.high) }), weakest(h),
       mine && issueOf(activePlotId()) && t('hf_lower'), t('pl_say4')], { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('harvest')) })
   }
 
@@ -92,40 +146,67 @@ export default function AskAnna({ place, autoRead }) {
     const days = {}, india = {}, now = await pricesToday([s.crop], s.district.state, days, india)
     const p = await predict({ action: 'price', crop: s.crop, state: s.district.state, month: m, price: now[s.crop] || null, price_india: india[s.crop] || null })
     if (!p.available) return fail(p.reason)
-    const day = p.now_date === 'today' ? dayText(days[s.crop], lang) : `${monthText(+p.now_date.slice(5), lang)} ${p.now_date.slice(0, 4)}`
-    reply([`${t(`cn_${s.crop}`)}, ${s.district.state}.`, t('hf_price', { m: monthText(m, lang), a: rs(p.low), b: rs(p.high) }), p.weak && `${t('pl_weak')}.`,
+    const day = p.now_date === 'today' ? dayText(days[s.crop], L.current.lang) : `${monthText(+p.now_date.slice(5), L.current.lang)} ${p.now_date.slice(0, 4)}`
+    reply([`${t(`cn_${s.crop}`)}, ${s.district.state}.`, t('hf_price', { m: monthText(m, L.current.lang), a: rs(p.low), b: rs(p.high) }), p.weak && `${t('pl_weak')}.`,
       `${t(p.now_scope === 'india' ? 'pl_now_ind' : 'pl_now_old', { p: rs(p.now), d: day })}.`, t('hf_msp', { p: rs(p.msp) })], { act: { label: t('pl_go'), href: '/plan' }, next: chips(starters('price')) })
   }
 
+  // Whether to spray is never left to the AI: this is the weather check of the home screen, in words
+  const spray = async () => {
+    const p = place || await whereAmI().catch(() => null)
+    const w = p?.lat != null && (await sky.current || await weather(p.lat, p.lon).catch(() => null))
+    if (!w?.spray) return t(p ? 'wx_err' : 'wx_ask')
+    const s = w.spray
+    if (s.ok_now) return `${t('spray_ok')}. ${t('wx_go')}`
+    return `${t('spray_wait')}. ${t('wx_because')} ${s.reason_id ? t(`wr_${s.reason_id}`) : s.reason}. ${s.window ? `${t('next_window')}: ${span(s.window.start, s.window.end, t, L.current.lang)}.` : t('wx_no_window')}`
+  }
+
   const send = async (text, opts) => {
-    const tapped = taps.current[text]
+    const tapped = taps.current[text], talk = histRef.current.filter(m => !m.failed).slice(-6).map(({ role, content }) => ({ role, content }))
     setHist(h => [...(opts?.retry ? h.slice(0, -2) : h), { role: 'user', content: text }])
     if (!navigator.onLine) return fail('offline')
-    setBusy(true)
+    setBusy(true); note.current = ''
     try {
-      const heard = tapped || await predict({ action: 'understand', text, asking: asking.current, month_now: new Date().getMonth() + 1 })
-      if (heard.available === false) { setHist(h => [...h, { role: 'assistant', content: t('pl_e_busy'), failed: true, retry: text, next: [] }]); return }
-      const was = asking.current
-      const s = slots.current = merge(slots.current, heard, was, LS.get('farm', null))
-      if (!s.intent) return reply(t('as_other'), { next: chips(starters()) })
-      if (s.crop === 'other') { delete slots.current.crop; asking.current = null; return reply(t('hf_no_crop'), { next: chips(starters()) }) }
+      const heard = tapped || await predict({ action: 'understand', text, asking: asking.current, about: slots.current.intent, lang: opts?.lang || L.current.lang,
+        history: talk, facts: await facts(), month_now: new Date().getMonth() + 1 })
+      if (heard.available === false) return reply(t(heard.reason === 'offline' ? 'pl_e_offline' : 'pl_e_busy'), { failed: true, retry: text, next: [] })
+      if (heard.lang) await follow(heard.lang)
+      if (heard.other_place) { delete slots.current.district; delete slots.current.auto; return await question('district') }
+      const open = asking.current, about = ['crop', 'district', 'month', 'water'].some(k => heard[k]) || heard.choices?.length || heard.unknown_place
+      if (heard.kind === 'bye') { asking.current = null; return reply(heard.reply || t('as_bye'), { end: true, next: [] }) }
+      if (heard.kind === 'cancel') { slots.current = {}; asking.current = null; return reply(t('as_okmore'), { next: chips(starters()) }) }
+      if (heard.kind === 'spray') { heard.kind = 'chat'; heard.reply = await spray() }
+      if (heard.kind === 'chat' && !(open && about)) {
+        // Small talk or a general question. An open question is not forgotten: it is asked again after the answer
+        if (!open) return reply(heard.reply || t('as_other'), { next: chips(starters()) })
+        return reply(`${heard.reply || ''} ${words(open)}`.trim(), { next: chips(await options(open)) })
+      }
+      const s = slots.current = merge(slots.current, heard, open, LS.get('farm', null))
+      if (heard.district) { delete s.auto; if (heard.nearest) note.current = t('as_near', { x: heard.place, d: heard.district.name }) }
+      if (!s.intent) return reply(heard.reply || t('as_other'), { next: chips(starters()) })
+      if (s.crop === 'other') { delete slots.current.crop; asking.current = 'crop'; return reply(t('as_nocrop'), { next: chips(await options('crop')) }) }
       if (heard.choices?.length) { asking.current = 'district'; return reply(t('as_d'), { next: chips(heard.choices.map(d => [`${d.name}, ${d.state}`, { district: d }])) }) }
+      // No place said, or one we cannot find: the phone knows where it is
+      if (!s.district || heard.unknown_place) {
+        const d = (await here())?.[0]
+        if (d) { s.district = d; s.auto = true; note.current = heard.unknown_place && heard.place ? t('as_nop', { x: heard.place, d: d.name }) : t('as_here', { d: d.name }) }
+        else if (heard.unknown_place) { asking.current = 'district'; return reply(t('as_no_d'), { act: { label: t('pl_go'), href: '/plan' }, next: chips([]) }) }
+      }
       const k = missing(s)
-      if (heard.unknown_place && k === 'district') { asking.current = k; return reply(t('as_no_d'), { act: { label: t('pl_go'), href: '/plan' }, next: chips([]) }) }
-      if (k) return await question(k, [heard.crop && t(`cn_${heard.crop}`), heard.district?.name, heard.month && monthText(heard.month, lang), heard.water && t(`fw_${heard.water}`)].filter(Boolean).join(', '))
+      if (k) return await question(k, [heard.crop && t(`cn_${heard.crop}`), !heard.nearest && heard.district?.name, heard.month && monthText(heard.month, L.current.lang), heard.water && t(`fw_${heard.water}`)].filter(Boolean).join(', '))
       asking.current = null
       await { sow, harvest, price }[s.intent](s)
-    } catch { fail('busy') } finally { setBusy(false) }
+    } catch (e) { console.error(e); fail('busy') } finally { setBusy(false) }
   }
 
   // The AI may reword a plan. The server throws its answer away if it holds a number that is not in the forecast.
   const explain = async (msg) => {
     setBusy(true)
-    const r = await predict({ action: 'explain', facts: msg.facts, lang })
+    const r = await predict({ action: 'explain', facts: msg.facts, lang: L.current.lang })
     setBusy(false)
     reply(r.available ? r.text : msg.content, { next: msg.next, act: msg.act })
   }
 
   const first = hist.length ? [] : chips(starters())
-  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, lang)} onExplain={explain} plain />
+  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, L.current.lang)} onExplain={explain} plain />
 }

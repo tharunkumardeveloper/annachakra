@@ -389,7 +389,7 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
   const noChem = cls.mode === 'crop' && ['organic', 'natural'].includes(LS.get('farm', null)?.type)
   const ana = noChem && rawAna ? { ...rawAna, chemical: null, chemical_gap: false } : rawAna
   const [tab, setTab] = useState('today')
-  useEffect(() => { setTab(wide ? '' : 'today') }, [ana, wide])
+  useEffect(() => { setTab(wide ? '' : 'today') }, [img64, wide])      // not on new advice text: a language change must not close the talk
   if (!ana || !cls) return null
   const mode  = cls.mode
   const st    = STATUS[cls.status?.type] || STATUS.watch

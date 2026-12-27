@@ -17,7 +17,10 @@ export const rsRound = (n) => rs(Math.round(n / 100) * 100)
 export const num = (n) => (+n).toLocaleString('en-IN', { maximumFractionDigits: 1 })
 export const dayText = (iso, lang) => { try { return new Date(`${iso}T12:00`).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }) } catch { return iso } }
 export const dayMonth = (iso, lang) => new Date(`${iso}T12:00`).toLocaleDateString(lang, { day: 'numeric', month: 'long' })
-export const monthText = (m, lang) => new Date(2026, m - 1, 15).toLocaleDateString(lang, { month: 'long' })
+// Many phones have no Odia or Punjabi month names and would show "June" or "M06"
+const MONTHS = { 'pa-IN': ['ਜਨਵਰੀ', 'ਫ਼ਰਵਰੀ', 'ਮਾਰਚ', 'ਅਪ੍ਰੈਲ', 'ਮਈ', 'ਜੂਨ', 'ਜੁਲਾਈ', 'ਅਗਸਤ', 'ਸਤੰਬਰ', 'ਅਕਤੂਬਰ', 'ਨਵੰਬਰ', 'ਦਸੰਬਰ'],
+  'od-IN': ['ଜାନୁଆରୀ', 'ଫେବୃଆରୀ', 'ମାର୍ଚ୍ଚ', 'ଅପ୍ରେଲ', 'ମଇ', 'ଜୁନ', 'ଜୁଲାଇ', 'ଅଗଷ୍ଟ', 'ସେପ୍ଟେମ୍ବର', 'ଅକ୍ଟୋବର', 'ନଭେମ୍ବର', 'ଡିସେମ୍ବର'] }
+export const monthText = (m, lang) => MONTHS[lang]?.[m - 1] || new Date(2026, m - 1, 15).toLocaleDateString(lang, { month: 'long' })
 
 export const lossText = (t, n) => (n < 1 ? t('pl_loss0') : t('pl_loss', { n }))
 export const profitText = (t, crop, c) => { const k = profitKey(c.low, c.high), x = k === 'pl_say1' ? 1 : -1; return t(k, { crop, a: rsRound(c.low * x), b: rsRound(k === 'as_loss2' ? -c.high : c.high) }) }

@@ -1,5 +1,5 @@
 """
-POST /api/stt   body: {"audio": "<base64>", "mime": "audio/webm", "lang": "ta-IN"}
+POST /api/stt   body: {"audio": "<base64>", "mime": "audio/webm", "lang": "ta-IN", "auto": true}
                 -> {"text": "...", "lang": "ta-IN"}
 
 Ask-by-voice for farmers who would rather speak than type. The browser records a short clip
@@ -36,6 +36,16 @@ def transcribe(audio: bytes, mime: str, lang: str, key: str) -> dict:
         return json.loads(r.read())
 
 
+def hear(audio, mime, lang, key, auto=False):
+    """auto: the speaker may have changed language. Forcing the app's language on another one gives nonsense
+    (Tamil heard as Hindi), but one or two words are too short to tell ("Karnal" came back as Punjabi):
+    those are heard again in the language of the talk."""
+    out = transcribe(audio, mime, "unknown" if auto else lang, key)
+    if auto and lang in LANGS and out.get("language_code") != lang and len(str(out.get("transcript") or "").split()) <= 2:
+        return {**transcribe(audio, mime, lang, key), "language_code": lang}
+    return out
+
+
 class handler(BaseHTTPRequestHandler):
     def _send(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -49,7 +59,7 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(204); self.end_headers()
 
     def do_POST(self):
-        if not limit.allow(self, "stt", 15):
+        if not limit.allow(self, "stt", 40):
             return self._send(429, {"error": limit.MESSAGE})
         try:
             if not KEY and not KEY_FALLBACK:
@@ -64,7 +74,7 @@ class handler(BaseHTTPRequestHandler):
             mime, lang = str(d.get("mime") or "audio/webm"), str(d.get("lang") or "unknown")
             for key in [k for k in (KEY, KEY_FALLBACK) if k]:
                 try:
-                    out = transcribe(audio, mime, lang, key)
+                    out = hear(audio, mime, lang, key, bool(d.get("auto")))
                     return self._send(200, {"text": str(out.get("transcript") or "").strip(),
                                             "lang": out.get("language_code") or lang})
                 except urllib.error.HTTPError as e:
