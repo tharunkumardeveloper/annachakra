@@ -470,6 +470,7 @@ def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=
                 wait = _retry_after(e)
                 print(f"[chat] groq HTTP {e.code} retry-after={wait}", file=sys.stderr)
                 if e.code == 400 and json_mode and attempt == 0:      # now and then its JSON comes out broken: asking again takes half a second, Gemini five
+                    max_tokens = int(max_tokens * 1.8)                # in case it was cut off: Indian scripts need more tokens
                     continue
                 if e.code == 429 and attempt == 0 and wait is not None and wait <= 4:
                     time.sleep(wait + 0.1)
@@ -650,6 +651,12 @@ def mixed_script(text, lang):
     return any(0x900 <= ord(c) <= 0xD7F and ord(c) not in (0x964, 0x965) and not (own is not None and own <= ord(c) < own + 0x80) for c in text)
 
 
+def garbled(text):
+    """Two vowel-killer signs in a row, or a Tamil word starting with a half letter: nobody writes that."""
+    kill = "\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d"
+    return bool(re.search(f"[{kill}]{{2}}|(?:^|\\s)[{kill}]|(?:^|\\s)[\u0b95-\u0bb9]\u0bcd[\u0b95-\u0bb9]", text))
+
+
 def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
     sys_text = _sys_chat(mode, scan, lang, str(context)[:900], str(place)[:60], farm)
     history  = [{"role": m["role"], "content": str(m["content"])[:500]}
@@ -658,7 +665,7 @@ def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
     if not history:
         history = [{"role": "user", "content": "Quick summary please."}]
     raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.4, json_mode=True, timeout=12)
-    if mixed_script(raw, lang):
+    if mixed_script(raw, lang) or garbled(raw):
         raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.2, json_mode=True, timeout=12)
     try:
         d      = json.loads(raw)

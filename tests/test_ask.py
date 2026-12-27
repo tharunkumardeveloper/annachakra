@@ -159,3 +159,9 @@ def test_broken_json_is_asked_again(monkeypatch):
 def test_i_do_not_know_needs_no_ai(monkeypatch, said):
     monkeypatch.setattr(chat, "_llm", lambda *a, **k: pytest.fail("asked the AI"))
     assert P.understand({"text": said, "asking": "water"})["kind"] == "unsure"
+
+
+def test_a_sum_may_be_answered_and_garbled_text_is_not_spoken():
+    assert P.sum_of("What is 25 times 4?") == [100] and P.sum_of("12.5 + 3") == [15.5] and P.sum_of("wheat in 2026") == [] and P.sum_of("5/0") == []
+    assert P.only_checked_numbers("It is 100.", [P.sum_of("25 x 4")]) == "It is 100."
+    assert chat.garbled("விவசாயம் பற்்சி") and chat.garbled("முடியாது ண்ணா") and not chat.garbled("விவசாயம் பற்றி பேசலாம்") and not chat.garbled("खेत की मिट्टी अच्छी है")
