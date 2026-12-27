@@ -1,7 +1,7 @@
 # Status, 27 December 2026
 
 ## Where it is
-On the branch `revamp-crop-prediction` only. `main` on GitHub and the live site are unchanged (cd6f819, 13 December). To be tested on a Vercel preview before any merge.
+On the branch `revamp-crop-prediction` only. `main` on GitHub and the live site are unchanged (cd6f819, 13 December). Tested on a Vercel preview, see below.
 
 ## Built
 - `/plan`: crops ranked by what is left in a poor year, own costs, Grow this, saved example that works offline
@@ -66,7 +66,15 @@ The "if untreated" bar for rice blast uses the trial range (4.5-43%).
 ## Tests run
 54 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
 Old prices: a live price over 7 days old is refused; one from an earlier day shows its own date, never "Today". Without a live price, plans use a February to May 2026 record with its month.
-Not re-tested: the public passport page, switching language inside the app, anything on Vercel.
+Not re-tested: the public passport page, switching language inside the app.
+
+## Vercel preview, 27 December 2026
+The build accepted all 12 functions. Tested in a real browser at 360 px, sharing off, no console errors:
+- `/plan` for Bulandshahr with a live wheat price dated that day, Grow this, My farm
+- two real rice photos: on one both AIs agreed (Rice Blast) and the 1988 figures appeared; on the other they disagreed, so nothing was stored
+- wheat brown rust, gram wilt, groundnut and maize leaf blight give no number; summer maize is "low" (Not sure)
+- with no live price the forecast says May 2026, not today
+Not tested there: passport, phone alerts, switching language, a real phone.
 
 ## Weak spots
 - Ranges too narrow: summer maize 67%, rabi rice 75%, summer groundnut 78%; prices of groundnut, gram, tur, soybean and maize
@@ -75,4 +83,4 @@ Not re-tested: the public passport page, switching language inside the app, anyt
 - The two AIs do not always agree on the same photo, so the disease range may not appear every time
 
 ## Left
-1. Tests on the preview, 2. owner's phone run, 3. groundnut decision, 4. native-speaker check, 5. merge and go live (only when the owner says so)
+1. Owner's phone run, 2. groundnut decision, 3. native-speaker check, 4. merge and go live (only when the owner says so)

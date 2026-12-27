@@ -124,7 +124,7 @@ function Forecasts({ t }) {
   if (!d) return null
   const n = d.n_yield_tests.toLocaleString('en-IN')
   const mean = (k) => Math.round(d.yields.reduce((a, r) => a + r[k] * r.n_test, 0) / d.n_yield_tests)
-  const rows = all ? d.yields : d.yields.slice(0, 8)
+  const rows = all ? d.yields : d.yields.filter((r, i) => i < 8 || r.coverage < 75)      // the weak ones are never behind the button
   const inside = (v) => <span className={v < d.range_target - 10 ? 'pa-low' : ''}>{Math.round(v)}%</span>
   const won = d.yield_models_shipped + d.price_models_shipped
   return (
