@@ -454,7 +454,7 @@ class handler(BaseHTTPRequestHandler):
         self._send(200, {"ok": True, "actions": sorted(ACTIONS)})
 
     def do_POST(self):
-        if not limit.allow(self, "predict", 40):
+        if not limit.allow(self, "predict", 90):                                 # one plan is 2 calls, and a venue Wi-Fi puts many phones behind one IP
             return self._send(429, {"error": limit.MESSAGE})
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -467,6 +467,8 @@ class handler(BaseHTTPRequestHandler):
             fn = ACTIONS.get(b.get("action")) if isinstance(b, dict) else None
             if not fn:
                 return self._send(400, {"error": "Unknown action."})
+            if fn in (understand, explain) and not limit.allow(self, "predict-ai", 30):      # these two use the AI quota
+                return self._send(429, {"error": limit.MESSAGE})
             self._send(200, fn(b))
         except Bad as e:
             self._send(400, {"error": str(e)})

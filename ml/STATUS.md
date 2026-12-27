@@ -92,6 +92,13 @@ Not tested there: passport, phone alerts, a real phone.
 
 `ml/check_plans.py` checks all districts and lists likely profits above Rs 75,000 per acre in `HIGH_PROFIT.md`. Seven are left, all groundnut, now that Cuddalore is hidden.
 
+## Ask Anna, the voice planner (branch `voice-planner` only)
+On the Crop Doctor home screen: "What should I sow?", "How much will I harvest?", "What price might I get?" by voice, typing or tapping, in all 11 languages.
+- The AI only sorts the question into boxes (`understand` in `api/predict.py`), checked against our own crop and district lists. Answers are our own sentences filled from the forecast. "Explain" may reword a plan and is dropped if it holds a number not in the forecast (`only_known_numbers`)
+- One missing thing is asked at a time; what My farm knows is not asked. A loss is always called a loss, because a minus sign is lost when read aloud
+- The chat below a scan result still answers only about that scan
+- Tests: `tests/test_ask.py`; 15 real questions and 3 spoken ones in English, Hindi and Tamil
+
 ## Weak spots
 - Ranges too narrow: summer maize 67%, rabi rice 75%, summer groundnut 78%; prices of groundnut, gram, tur, soybean and maize
 - A district average is not one farm; records arrive about two years late
