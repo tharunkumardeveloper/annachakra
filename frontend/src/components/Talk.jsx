@@ -56,7 +56,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   const [held, setHeld] = useState(false)            // paused by the farmer
   const [byVoice, setByVoice] = useState(false)      // a spoken talk is running
   const [copied, setCopied] = useState(-1)
-  const thread = useRef(null), mic = useRef(null), live = useRef({}), misses = useRef(0), echoes = useRef(0), bye = useRef(0)
+  const thread = useRef(null), mic = useRef(null), live = useRef({}), misses = useRef(0), echoes = useRef(0), bye = useRef(0), closeSoon = useRef(null)
   const speaking = play.speaking && !play.paused
 
   const send = (text, opts) => {
@@ -67,10 +67,11 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   }
   const voice = useVoice({
     lang, meter: mic,
-    onError: (k) => { setByVoice(false); setErr(k); player.resume() },             // never leave her words held
+    onError: (k) => { setByVoice(false); setErr(k); player.resume(); if (live.current.end) closeSoon.current?.() },             // never leave her words held
     onCut: () => { clearTimeout(bye.current); player.pause() },                   // hold her words until we know somebody really spoke
     onHeard: ({ text, lang: heard, cut, auto }) => {
       const l = live.current
+      if (l.end && (!text || isEcho(text, l.said))) { player.resume(); return closeSoon.current?.() }      // a sound during the goodbye: still goodbye
       if (cut && (!text || isEcho(text, l.said))) {                         // a cough, the dog, or her own voice: she goes on
         echoes.current++
         player.resume(); if (echoes.current < 3) l.voice.guard()
@@ -115,10 +116,11 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   useEffect(() => {
     if (!history[history.length - 1]?.end || !live.current.active) return
     live.current.voice.hold()
-    const t0 = Date.now()
-    const look = () => { bye.current = setTimeout(() => (player.state.speaking && Date.now() - t0 < 15000 ? look() : finishTalk()), player.state.speaking ? 400 : 1600) }
+    let t0 = Date.now()
+    const look = () => { clearTimeout(bye.current); bye.current = setTimeout(() => (player.state.speaking && Date.now() - t0 < 15000 ? look() : finishTalk()), player.state.speaking ? 400 : 1600) }
+    closeSoon.current = () => { t0 = Date.now(); look() }
     look()
-    return () => clearTimeout(bye.current)
+    return () => { closeSoon.current = null; clearTimeout(bye.current) }
   }, [history.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Full screen: the phone's Back button closes the talk, not the app
