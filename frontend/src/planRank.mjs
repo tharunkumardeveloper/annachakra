@@ -18,11 +18,11 @@ export function rank(res) {
 
 export const setCostAndRank = (res, crop, cost) => rank({ ...res, crops: res.crops.map(c => (c.crop === crop ? withCost(c, cost) : c)) })
 
-// 'safer' | 'least' | 'risky' | null. No crop likely to earn: no badge at all. A price we could not forecast well: never "safer".
+// 'safer' | 'least' | 'risky' | null. No crop likely to earn: no badge at all. A price or harvest we are not sure of: never "safer".
 export function badgeOf(res, i) {
   const c = res.crops[i], best = res.crops[0]
   if (best.likely < 0) return null
-  if (i === 0) return c.price.weak ? null : c.poor > 0 ? 'safer' : 'least'
+  if (i === 0) return c.price.weak || c.yield.weak ? null : c.poor > 0 ? 'safer' : 'least'
   return c.crop === res.highest_likely && c.likely > best.likely ? 'risky' : null
 }
 

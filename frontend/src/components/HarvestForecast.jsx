@@ -74,7 +74,7 @@ export default function HarvestForecast({ farm, place, hv }) {
   if (!h) return (
     <div className="hf">{head}
       {state === 'wait' || !state ? <p className="muted"><Dots color="var(--tx2)" /> {t('pl_working')}</p>
-        : <><p className="muted">{t({ offline: 'hf_offline', busy: 'pl_e_busy', no_history: 'hf_no_hist', not_season: 'hf_no_season' }[state] || 'hf_no_crop')}</p>
+        : <><p className="muted">{t({ offline: 'hf_offline', busy: 'pl_e_busy', no_history: 'hf_no_hist', not_season: 'hf_no_season', wrong_record: 'pl_l_wrong' }[state] || 'hf_no_crop')}</p>
           {['offline', 'busy'].includes(state) && <button className="btn btn-ghost btn-sm" onClick={retry}><RefreshCw size={14} /> {t('try_again')}</button>}</>}
     </div>
   )
@@ -92,7 +92,7 @@ export default function HarvestForecast({ farm, place, hv }) {
     <div className="hf">{head}
       <div className="hf-big"><b>{num(h.likely)}</b><span>{t('hf_unit')}</span><button className="tool hf-say" onClick={() => say(speech, lang)}><Volume2 size={15} /> {t('listen')}</button></div>
       <RangeBar low={h.low} likely={h.likely} high={h.high} min={min} max={max} fmt={num} label={t('hf_title')} />
-      <p className="hf-range"><b>{t('hf_range', { a: num(h.low), b: num(h.high) })}</b> · {t(`pl_sure_${h.sure}`)}</p>
+      <p className="hf-range"><b>{t('hf_range', { a: num(h.low), b: num(h.high) })}</b> · {h.weak ? <b>{t('pl_h_weak')}</b> : t(`pl_sure_${h.sure}`)}</p>
       <p className="muted hf-basis">{t('hf_basis')} {h.personal && <b>{t('hf_adj')}</b>} {t('hf_upd', { d: dayText(f.at, lang) })}{state === 'offline' && <> <WifiOff size={12} /></>}</p>
       {farm.acres > 0 && farm.acres !== 1 && <p className="pl-total">{t('pl_total', { n: num(farm.acres) })} <b>{t('hf_q', { n: num(h.likely * farm.acres) })}</b> <span>({num(h.low * farm.acres)} {t('pl_to')} {num(h.high * farm.acres)})</span></p>}
       {f.change && <p className="hf-line"><History size={15} /><span><b>{t('hf_changed', { a: num(f.change.from), b: num(f.change.to) })}</b> {t(WHY_CHANGED[f.change.why])}</span></p>}

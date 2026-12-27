@@ -79,6 +79,21 @@ def crop_of(b):
 
 # ── Pieces of a forecast ─────────────────────────────────────────────────────
 MIN_COVERAGE = 75      # percent
+WRONG = {(570, "groundnut|rabi")}      # Cuddalore: 4 to 8 tonnes per hectare on record. Not shown at all, see ml/DATA.md
+ODD = 2.5              # a district above this many times the national middle value: "Harvest: not sure"
+
+
+def odd(dist_id, key):
+    """Is this district's middle harvest of its last five years on record over 2.5 times the national one for the crop season? It may be real or a mistake: the numbers stay as they are."""
+    if "usual" not in _files:                                                    # national: the middle district, of those growing it on 500 ha or more
+        mids = {}
+        for series in data("yields")["series"].values():
+            for k, s in series.items():
+                if s["ha"] >= MIN_HA:
+                    mids.setdefault(k, []).append(core.quantile(s["q"][-5:], 0.5))
+        _files["usual"] = {k: core.quantile(v, 0.5) for k, v in mids.items()}
+    s, usual = data("yields")["series"].get(str(dist_id), {}).get(key), _files["usual"].get(key)
+    return bool(s and usual) and core.quantile(s["q"][-5:], 0.5) > ODD * usual
 
 
 def yield_quantiles(dist_id, crop, season, year):
@@ -89,12 +104,15 @@ def yield_quantiles(dist_id, crop, season, year):
         return None, "crop_not_covered"
     if not s:
         return None, "no_history"
+    if (int(dist_id), key) in WRONG:
+        return None, "wrong_record"
     hist = list(zip(s["y"], s["q"]))
     likely, sig = core.BASELINES[m["baseline"]](hist, year), core.spread(hist)
     qs = [max(0.0, likely * (1 + z * sig)) for z in m["z"]]
     # a crop season whose range held too few real harvests in the 2019-2024 test is never called sure
-    sure = "low" if m["coverage"] < MIN_COVERAGE or sig > 0.30 or len(hist) < 10 or s["y"][-1] < Y["data_to"] - 3 else "high" if sig < 0.14 and len(hist) >= 12 else "medium"
-    return qs, {"spread": sig, "years": len(hist), "last_year": s["y"][-1], "ha": s["ha"], "sure": sure, "method": m["method"], "baseline": m["baseline"], "mae": m["mae"]}
+    weak = odd(dist_id, key)
+    sure = "low" if weak or m["coverage"] < MIN_COVERAGE or sig > 0.30 or len(hist) < 10 or s["y"][-1] < Y["data_to"] - 3 else "high" if sig < 0.14 and len(hist) >= 12 else "medium"
+    return qs, {"spread": sig, "years": len(hist), "last_year": s["y"][-1], "ha": s["ha"], "sure": sure, "weak": weak, "method": m["method"], "baseline": m["baseline"], "mae": m["mae"]}
 
 
 def pick(qs, unit, nd=1, **more):
@@ -201,7 +219,7 @@ def plan(b, now=None):
             warn.append({"k": "same_crop"})
         out.append({"crop": crop, "season": season, "sow": sow.isoformat(), "harvest_on": reap.isoformat(), **s, "cost": cost, "cost_from": cost_from,
                     "revenue": [round(core.quantile(rev, i / 40)) for i in range(41)],
-                    "yield": pick(qs, "quintal_per_acre", basis="district", method=info["method"], sure=info["sure"], data_to=info["last_year"], sources=[SRC_YIELD]),
+                    "yield": pick(qs, "quintal_per_acre", basis="district", method=info["method"], sure=info["sure"], weak=info["weak"], data_to=info["last_year"], sources=[SRC_YIELD]),
                     "price": pick(pq, "rs_per_quintal", 0, basis="state", method=pinfo["method"], sure=pinfo["sure"], now=pinfo["now"], now_date=pinfo["now_date"], now_scope=pinfo["now_scope"], weak=pinfo["weak"],
                                   msp=C[crop]["msp"], msp_season=C[crop]["season"], sources=[SRC_PRICE, {"name": f"MSP and cost, {C[crop]['season']} (PIB)", "url": C[crop]["url"]}]),
                     "why": why, "warn": warn, "area_ha": info["ha"]})
@@ -274,7 +292,7 @@ def harvest(b, now=None):
     qs, info = yield_quantiles(d["id"], crop, season, crop_year(sown))
     if qs is None:
         return {"available": False, "reason": info}
-    out = pick(qs, "quintal_per_acre", basis="district", method=info["method"], sure=info["sure"], data_to=info["last_year"], sources=[SRC_YIELD],
+    out = pick(qs, "quintal_per_acre", basis="district", method=info["method"], sure=info["sure"], weak=info["weak"], data_to=info["last_year"], sources=[SRC_YIELD],
                years=info["years"], baseline=info["baseline"], typical_error=info["mae"])
     rng = (out["low"], out["likely"], out["high"])
     last = number(b, "last_yield", 0.05, 400)

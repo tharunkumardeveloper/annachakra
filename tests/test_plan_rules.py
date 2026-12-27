@@ -135,3 +135,37 @@ def test_feed_names_and_spellings():
     assert r["median"] == 7600 and r["count"] == 1
     q = M._plan("paddy", "Chhattisgarh", "Raipur")
     assert q[0]["state"] == "Chattisgarh" and q[0]["k"] == M._qkey("Paddy(Dhan)(Common)", "Chhattisgarh", "Raipur")   # the phone asks in the feed's spelling, we look up in ours
+
+
+# Harvest records that look wrong
+def test_cuddalore_groundnut_is_not_shown():
+    cud = ID[("Cuddalore", "Tamil Nadu")]
+    for month in (10, 11, 12):
+        p = plan("Cuddalore", "Tamil Nadu", month)
+        assert "groundnut" not in [c["crop"] for c in p["crops"]] and {"crop": "groundnut", "reason": "wrong_record"} in p["left_out"]
+        h = P.harvest({"district": cud, "crop": "groundnut", "sown": f"2026-{month}-15"}, NOW)
+        assert h == {"available": False, "reason": "wrong_record"}
+    assert P.yield_quantiles(ID[("Ariyalur", "Tamil Nadu")], "groundnut", "rabi", 2026)[0]              # only this one is hidden
+    for f in ("PlanPage.jsx", "HarvestForecast.jsx"):
+        assert "wrong_record: 'pl_l_wrong'" in (ROOT / "frontend/src/components" / f).read_text(encoding="utf-8")
+
+
+def test_far_above_the_national_middle_is_not_sure():
+    Y = P.data("yields")["series"]
+    odd = {(int(d), k) for d, series in Y.items() for k, s in series.items() if s["ha"] >= P.MIN_HA and P.odd(int(d), k)}
+    assert len(odd) == 22 and P.WRONG < odd and (ID[("Dakshin Dinajpur", "West Bengal")], "maize|zaid") in odd
+    assert not P.odd(ID[("Vidisha", "Madhya Pradesh")], "wheat|rabi")
+    jobs = []
+    for d, key in odd - P.WRONG:
+        crop, season = key.split("|")
+        month = P.core.SEASONS[(crop, season)][0]
+        p = P.plan({"district": d, "month": month, "water": "irrigated"}, NOW)
+        c = next(c for c in p["crops"] if c["crop"] == crop)
+        assert c["yield"]["weak"] and c["yield"]["sure"] == "low"
+        assert c["yield"]["likely"] == P.pick(P.yield_quantiles(d, crop, season, P.crop_year(dt.date.fromisoformat(c["sow"])))[0], "")["likely"]      # the number stays
+        assert P.harvest({"district": d, "crop": crop, "sown": c["sow"]}, NOW)["weak"]
+        p = {**p, "crops": [c]}                                                 # alone, so it stands first: even then no "Safer choice"
+        p["crops"][0]["price"]["weak"] = False
+        jobs.append(([p, None, 0], c))
+    r = phone([j for j, _ in jobs])
+    assert any(c["poor"] > 0 and c["likely"] > 0 for _, c in jobs) and not any("safer" in x["badges"] or "least" in x["badges"] for x in r)

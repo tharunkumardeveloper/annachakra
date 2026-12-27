@@ -766,6 +766,7 @@ export const EN = {
   pl_again: 'Change my answers', pl_res: 'Crops for {d}', pl_rank: 'The first crop leaves you the most money in a poor year. It may not earn the most in a good year.',
   pl_all_risky: 'Be careful: in a poor year, every crop here can lose money at these costs.', pl_equal: '{a} and {b} are nearly equal.', pl_soil: 'Your soil card says low: {x}. Follow the dose on the card. We did not change the forecast for it.',
   pl_none: 'No crop here is likely to make money at these costs.', pl_weak: 'Price: not sure', pl_c_weak: 'We are not sure of this price. In our test, only {n}% of real prices fell inside the range.', pl_now_ind: 'No clean recent price from your state. All-India price: {p}, {d}',
+  pl_h_weak: 'Harvest: not sure', pl_l_wrong: 'The official record for this crop looks wrong, so we don’t show it.',
   hf_worst: 'worst in trials', hf_typical: 'typical in farmers’ fields ({f}% less)',
   pl_safer: 'Safer choice', pl_least: 'Least risky here', pl_risky: 'Can earn more, but riskier', pl_likely_s: 'likely per acre',
   pl_profit: 'Likely profit', pl_acre: 'per acre', pl_bad: 'Bad year', pl_good: 'Good year', pl_to: 'to', pl_total: 'For {n} acres:',

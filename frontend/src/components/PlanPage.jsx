@@ -18,7 +18,7 @@ const WHY = { loss: 'pl_w_loss', steady: 'pl_w_steady', jumpy: 'pl_w_jumpy', abo
 const WARN = { below_msp: 'pl_c_msp', part_irrigated: 'pl_c_irr', same_crop: 'pl_c_same', weak_price: 'pl_c_weak' }
 const BADGE = { safer: ['pl_safer', 'ok', ShieldCheck], least: ['pl_least', 'warn', ShieldCheck], risky: ['pl_risky', 'warn', TrendingUp] }
 const neg = (n) => (n < 0 ? 'neg' : '')
-const LEFT = { not_season: 'pl_l_season', no_history: 'pl_l_none', rare_here: 'pl_l_rare', needs_water: 'pl_l_water', crop_not_covered: 'pl_l_none' }
+const LEFT = { not_season: 'pl_l_season', no_history: 'pl_l_none', rare_here: 'pl_l_rare', needs_water: 'pl_l_water', crop_not_covered: 'pl_l_none', wrong_record: 'pl_l_wrong' }
 const SOIL = { n: 'sc_n', p: 'sc_p', k: 'sc_k', oc: 'sc_oc', s: 'sc_s', zn: 'sc_zn', fe: 'sc_fe', cu: 'sc_cu', mn: 'sc_mn', b: 'sc_b' }
 
 // "Sow now or wait": saved simulation results, so the slider answers at once. Hidden where we have none.
@@ -87,7 +87,7 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
           <div className="rb-nums"><span className={neg(c.low)}><small>{t('pl_bad')}</small>{rsRound(c.low)}</span><span className={neg(c.high)}><small>{t('pl_good')}</small>{rsRound(c.high)}</span></div>
           {res.acres !== 1 && <p className="pl-total">{t('pl_total', { n: num(res.acres) })} <b className={neg(c.likely)}>{rsRound(c.likely * res.acres)}</b> <span>({rsRound(c.low * res.acres)} {t('pl_to')} {rsRound(c.high * res.acres)})</span></p>}
           <dl className="pl-facts">
-            <div><dt>{t('pl_harvest')}</dt><dd><b>{t('pl_range_q', { a: num(c.yield.low), b: num(c.yield.high) })}</b><small>{t(`pl_sure_${c.yield.sure}`)}</small></dd></div>
+            <div><dt>{t('pl_harvest')}</dt><dd><b>{t('pl_range_q', { a: num(c.yield.low), b: num(c.yield.high) })}</b>{c.yield.weak ? <small className="pl-weak">{t('pl_h_weak')}</small> : <small>{t(`pl_sure_${c.yield.sure}`)}</small>}</dd></div>
             <div><dt>{t('pl_price')}</dt><dd><b>{t('pl_range_p', { a: rs(c.price.low), b: rs(c.price.high) })}</b><small>{priceNow}</small>{c.price.weak && <small className="pl-weak">{t('pl_weak')}</small>}</dd></div>
             <div><dt>{t('pl_cost')}</dt><dd><b>{rs(c.cost)}</b><small>{c.own ? t('pl_cost_own') : t(c.cost_from === 'state' ? 'pl_cost_state' : 'pl_cost_india')}</small></dd></div>
           </dl>

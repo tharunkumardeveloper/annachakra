@@ -64,7 +64,7 @@ Maize stays as a crop. Crop seasons below 75% in the table above are marked "Not
 The "if untreated" bar for rice blast uses the trial range (4.5-43%).
 
 ## Tests run
-81 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
+83 automatic tests pass. In a browser: plan, Grow this, My farm, saved example, sample and real leaf scans, offline reload, old plots, Hindi and Tamil, sunlight and large text.
 Old prices: a live price over 7 days old is refused; one from an earlier day shows its own date, never "Today". Without a live price, plans use a February to May 2026 record with its month.
 Not re-tested: the public passport page, switching language inside the app.
 
@@ -84,8 +84,10 @@ Not tested there: passport, phone alerts, switching language, a real phone.
 5. Rice blast bar marks the typical 7.7% and "worst in trials"
 6. Losses are red; warning and tick icons match the text
 7. Found on the way: the government price feed matches states and crops by any shared word (Madhya Pradesh got Uttar Pradesh prices, tur got gram and chilli), renamed paddy and tur, and spells Chhattisgarh differently. Now exact, with those names mapped
+8. Cuddalore rabi groundnut is hidden in the planner and My farm. 21 other district crop seasons over 2.5 times the national middle harvest say "Harvest: not sure" and are never "Safer choice". Numbers unchanged, nothing retuned. List in `DATA.md`
+9. The line under the plan title was too strong or wrong in Tamil, Hindi, Kannada, Malayalam and Marathi: rewritten to match the English. Still needs a native speaker
 
-`ml/check_plans.py` checks all districts and lists likely profits above Rs 75,000 per acre in `HIGH_PROFIT.md`. Most doubtful: Cuddalore groundnut, where the official records say 4 to 8 tonnes per hectare.
+`ml/check_plans.py` checks all districts and lists likely profits above Rs 75,000 per acre in `HIGH_PROFIT.md`. Seven are left, all groundnut, now that Cuddalore is hidden.
 
 ## Weak spots
 - Ranges too narrow: summer maize 67%, rabi rice 75%, summer groundnut 78%; prices of groundnut, gram, tur, soybean and maize
@@ -94,4 +96,4 @@ Not tested there: passport, phone alerts, switching language, a real phone.
 - The two AIs do not always agree on the same photo, so the disease range may not appear every time
 
 ## Left
-1. Owner's phone run, 2. groundnut decision, 3. native-speaker check, 4. merge and go live (only when the owner says so)
+1. Owner's phone run, 2. native-speaker check, 3. merge and go live (only when the owner says so)
