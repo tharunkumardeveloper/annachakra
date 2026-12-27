@@ -381,7 +381,7 @@ export function Pager({ panels, tab, setTab, kcc }) {
   )
 }
 
-export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake }) {
+export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAloud, onStop, chat, place, onPlace, onLogSpray, sprayLog, onPassport, onSwitchMode, onFoodAnswer, onConfirm, onRetake, harvest }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const wide = useWide()
@@ -423,6 +423,7 @@ export default function ResultCard({ ana: rawAna, cls, img64, speaking, onReadAl
           )}
         </div>
       )}
+      {harvest}
       {awaitingFood && <FoodCheck onAnswer={onFoodAnswer} />}
       {mode === 'food' && cls.answers && (
         <p className="src-line" style={{ margin: '8px 14px 0' }}>

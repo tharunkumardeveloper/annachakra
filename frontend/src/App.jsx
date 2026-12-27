@@ -5,7 +5,9 @@ import { STATUS, MODE } from './constants.js'
 import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
 import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp, priceFacts } from './api.js'
 import { player, buildScript, stepsScript } from './speech.js'
-import { useStore, LS } from './useStore.js'
+import { useStore, LS, wantsSunlight } from './useStore.js'
+import { noteScan } from './forecast.js'
+import { cropKey } from './bodies.js'
 import { LangCtx, makeT } from './i18n.js'
 
 import Header            from './components/Header.jsx'
@@ -28,7 +30,7 @@ import InstallCard       from './components/InstallCard.jsx'
 import Samples           from './components/Samples.jsx'
 import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.js'
 // Loaded only when someone opens them: keeps the first load small on a 2G/3G phone
-import FarmBrief from './components/FarmBrief.jsx'
+import FarmBrief, { HarvestEffect } from './components/FarmBrief.jsx'
 import WasteLog from './components/WasteLog.jsx'
 import { locate } from './components/WeatherCard.jsx'
 import { whereAmI } from './api.js'
@@ -36,19 +38,23 @@ const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
 const PassportModal  = lazy(() => import('./components/PassportModal.jsx'))
 const PassportView   = lazy(() => import('./components/PassportView.jsx'))
 const AccuracyPage   = lazy(() => import('./components/AccuracyPage.jsx'))
+const PlanPage       = lazy(() => import('./components/PlanPage.jsx'))
 
 const haptic = (p) => { try { navigator.vibrate?.(p) } catch {} }
 
 // /p/<token> is the public trace page a buyer lands on after scanning a crate's QR
-// /accuracy is the public benchmark page
+// /accuracy is the public benchmark page, /plan the "before you sow" planner
 export default function Root() {
   const m = location.pathname.match(/^\/p\/([A-Za-z0-9_\-.]+)$/)
-  if (!m && location.pathname !== '/accuracy') return <App />
+  const plan = location.pathname === '/plan'
+  if (!m && !plan && location.pathname !== '/accuracy') return <App />
+  const d = document.documentElement.dataset
+  d.ts = LS.get('textSize', 'm'); if (plan) d.theme = wantsSunlight() ? 'sun' : ''
   let lang = 'en-IN'
   try { lang = JSON.parse(localStorage.getItem('lang') || '"en-IN"') || 'en-IN' } catch {}
   return (
     <LangCtx.Provider value={lang}>
-      <Suspense fallback={<div className="pv-wrap" />}>{m ? <PassportView token={m[1]} /> : <AccuracyPage />}</Suspense>
+      <Suspense fallback={<div className="pv-wrap" />}>{m ? <PassportView token={m[1]} /> : plan ? <PlanPage /> : <AccuracyPage />}</Suspense>
     </LangCtx.Provider>
   )
 }
@@ -196,6 +202,7 @@ function App() {
     store.setPhase('result')
     store.setHistory([])
 
+    if (c.mode === 'crop') noteScan(c, cropKey)            // a serious, confirmed disease shows beside this plot's harvest forecast
     store.recordImpact(c.mode, c)
     haptic([10, 50, 20, 50, 30])
     store.addScan({ label: c.mode === 'crop' ? `${c.crop}: ${c.issue}` : c.label, status: c.status?.type, mode: c.mode, img64: store.img64, ts: Date.now() })
@@ -315,6 +322,7 @@ function App() {
     const lang = store.lang.code
     const cls = sampleIn({ ...smp.cls, sample: true, _en: pickLocal(smp.cls), _local: smp.local }, lang)
     store.setClsData(cls)
+    if (cls.mode === 'crop') noteScan(cls, cropKey)
     if (lang === 'en-IN' || !smp.ana) { store.setAnaData(smp.ana); store.setPhase('result'); return }
     // Other languages: the advice is stored in every app language too, so it opens instantly and offline
     const loc = smp.ana_local?.[lang]
@@ -522,7 +530,7 @@ function App() {
                 <ResultCard
                   ana={store.anaData} cls={store.clsData} img64={store.img64}
                   speaking={store.speaking} onReadAloud={handleReadAloud} onStop={store.stopSpeaking}
-                  place={store.place} onPlace={store.setPlace}
+                  place={store.place} onPlace={store.setPlace} harvest={store.clsData.mode === 'crop' && <HarvestEffect cls={store.clsData} place={store.place} />}
                   sprayLog={store.sprayLog} onLogSpray={store.addSpray}
                   onPassport={() => setPassportOpen(true)} onSwitchMode={switchMode} onFoodAnswer={handleFoodAnswer}
                   onConfirm={handleConfirm} onRetake={openCamera}

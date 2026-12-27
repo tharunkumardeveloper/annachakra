@@ -96,7 +96,7 @@ function FarmTab({ place, onPlaceChange, sprayLog, onRemoveSpray, passports }) {
         <select className="s-select" value={farm.crop} onChange={e => save({ ...farm, crop: e.target.value })}>
           {FARM_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}
         </select>
-        <input className="s-date" type="date" value={farm.sown || ''} max={localDay()} onChange={e => save({ ...farm, sown: e.target.value })} aria-label={t('farm_sown')} />
+        <input className="s-date" type="date" value={farm.sown || ''} max={farm.planned ? undefined : localDay()} onChange={e => save({ ...farm, sown: e.target.value })} aria-label={t('farm_sown')} />
       </Row>
       <Row icon={<Leaf size={15} />} label={t('fs_q_type')}>
         <select className="s-select" value={farm.type || 'chemical'} onChange={e => save({ ...farm, type: e.target.value })}>

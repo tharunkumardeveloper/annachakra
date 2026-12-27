@@ -5,13 +5,14 @@ import { LS } from './useStore.js'
 import { notifyOnce } from './notify.js'
 import { perKg } from './components/MandiPrices.jsx'
 import { localDay, fromDay } from './day.js'
+import { rs } from './forecast.js'
 
 const DAY = 864e5
 const PROBLEM = new Set(['act', 'danger', 'watch'])
 const dateLabel = (d, lang) => d.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' })
 const whenLabel = (iso, lang) => new Date(iso).toLocaleString(lang, { weekday: 'short', hour: 'numeric' })
 
-export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], prices, near, t, lang = 'en-IN' }) {
+export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], prices, near, forecast, t, lang = 'en-IN' }) {
   const crop = t(`cn_${farm.crop}`)
   const now = Date.now()
   const out = []
@@ -58,6 +59,10 @@ export function farmAlerts({ farm, st, w, risks, sprayLog = [], scanLog = [], pr
   // 7 · harvest time, with today's mandi price
   if (st?.id === 'harvest' && prices?.found)
     out.push({ id: 'harvest', title: t('nt_harvest_t', { crop }), body: t('nt_harvest_b', { price: perKg(prices.median) }) })
+
+  // 8 · the price expected at harvest moved by a tenth or more since we last said it
+  const mv = forecast?.priceMove
+  if (mv && mv.at === localDay()) out.push({ id: `price-${farm.crop}-${mv.at}`, ever: true, title: t('nt_fc_t', { crop }), body: t('nt_fc_b', { a: rs(mv.from), b: rs(mv.to) }) })
 
   return out
 }

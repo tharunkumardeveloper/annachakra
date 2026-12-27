@@ -70,6 +70,8 @@ def _fill(tpl, **kw):
 def message(sub, wx, nb):
     """The one most useful line for this farm today, in the farmer's language, or None."""
     t, farm = sub.get("texts") or {}, sub.get("farm") or {}
+    if str(farm.get("sown") or "") > time.strftime("%Y-%m-%d", time.gmtime(time.time() + 19800)):
+        return None                                        # planned, not sown yet: nothing in the field to warn about
     crop, name = str(farm.get("crop") or ""), (t.get("crop") or farm.get("crop") or "")
     al = t.get("al") or {}
     if wx:

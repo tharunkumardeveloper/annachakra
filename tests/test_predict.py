@@ -116,6 +116,17 @@ def test_cost_is_fixed_when_yield_falls():
     assert good[0] == 5000 and bad[0] == -5000                                 # half the harvest, the same cost: a loss, not half a profit
 
 
+def test_old_prices_are_labelled_and_wider():
+    r = P.plan({"district": LUDHIANA, "month": 12}, NOW)["crops"][0]
+    assert r["price"]["now_date"] >= "2026-02" and not {"above_msp", "below_msp"} & {w["k"] for w in r["why"] + r["warn"]}
+    live = P.plan({"district": LUDHIANA, "month": 12, "prices": {"wheat": r["price"]["now"]}}, NOW)["crops"][0]
+    spread = lambda c: c["price"]["high"] - c["price"]["low"]
+    assert live["price"]["now_date"] == "today" and spread(live) < spread(r)
+    for crop, c in P.data("prices")["crops"].items():
+        for state in c["last"]:
+            assert P.price_now(crop, state, None)[1] >= "2026-02", (crop, state)
+
+
 def test_msp_table_adds_up():
     for crop, c in P.data("costs").items():
         assert c["msp"] > c["cost_q"] and c["india"] > 0, crop

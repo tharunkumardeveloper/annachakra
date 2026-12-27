@@ -1,5 +1,5 @@
 // ms: give up after this long and answer { busy: true }, so the phone never waits on a hung request
-const post = async (url, body, retry = 1, ms = 0) => {
+export const post = async (url, body, retry = 1, ms = 0) => {
   const ctl = ms ? new AbortController() : null
   const timer = ctl && setTimeout(() => ctl.abort(), ms)
   let res

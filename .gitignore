@@ -25,3 +25,4 @@ scratch/
 # raw downloads and caches for the forecasts (ml/DATA.md says where they come from)
 ml/data/
 .pytest_cache/
+ml/.venv*/

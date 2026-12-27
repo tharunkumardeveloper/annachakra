@@ -3,6 +3,7 @@ Give each sample photo its names and chips in every app language, so a judge who
 sees "अगेती झुलसा" rather than "Early blight" on a saved result.
 
 usage: python scripts/localize_samples.py            (writes frontend/public/samples/index.json in place)
+       python scripts/localize_samples.py --missing     (only samples that have no translation yet)
        python scripts/localize_samples.py --names-only  (only re-apply the hand-checked GLOSSARY)
 
 One text-model call per language, covering all samples. Only the short display fields are
@@ -53,6 +54,9 @@ GLOSSARY = {k: dict(zip(L, v)) for k, v in {
                     "വൈകിയുള്ള ഇലകരിച്ചിൽ", "उशिरा येणारा करपा", "પાછોતરો સુકારો", "নাবি ধসা রোগ",
                     "ਪਿਛੇਤਾ ਝੁਲਸ ਰੋਗ", "ପଛୁଆ ପତ୍ରପୋଡ଼ା ରୋଗ"),
     "tomato": ("टमाटर", "தக்காளி", "టమాటా", "ಟೊಮೆಟೊ", "തക്കാളി", "टोमॅटो", "ટામેટાં", "টমেটো", "ਟਮਾਟਰ", "ଟମାଟୋ"),
+    "rice blast": ("झोंका रोग (ब्लास्ट)", "குலை நோய்", "అగ్గి తెగులు", "ಬೆಂಕಿ ರೋಗ", "ബ്ലാസ്റ്റ് രോഗം", "करपा रोग (ब्लास्ट)", "કરમોડી (બ્લાસ્ટ)", "ব্লাস্ট (ঝলসা) রোগ",
+                   "ਝੁਲਸ ਰੋਗ (ਬਲਾਸਟ)", "ମହିଷା ରୋଗ (ବ୍ଲାଷ୍ଟ)"),
+    "rice": ("धान", "நெல்", "వరి", "ಭತ್ತ", "നെല്ല്", "भात", "ડાંગર", "ধান", "ਝੋਨਾ", "ଧାନ"),
     "potato": ("आलू", "உருளைக்கிழங்கு", "బంగాళాదుంప", "ಆಲೂಗಡ್ಡೆ", "ഉരുളക്കിഴങ്ങ്", "बटाटा", "બટાકા", "আলু", "ਆਲੂ", "ଆଳୁ"),
     "banana": ("केला", "வாழைப்பழம்", "అరటిపండు", "ಬಾಳೆಹಣ್ಣು", "വാഴപ്പഴം", "केळी", "કેળાં", "কলা", "ਕੇਲਾ", "କଦଳୀ"),
     "bananas": ("केले", "வாழைப்பழங்கள்", "అరటిపండ్లు", "ಬಾಳೆಹಣ್ಣುಗಳು", "വാഴപ്പഴം", "केळी", "કેળાં", "কলা", "ਕੇਲੇ", "କଦଳୀ"),
@@ -114,7 +118,8 @@ if __name__ == "__main__":
         apply_glossary(data)
         IDX.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         sys.exit(print("glossary applied to", IDX))
-    src = {s["id"]: source(s) for s in data}
+    only = [s for s in data if not s.get("local")] if "--missing" in sys.argv else data      # leave checked translations alone
+    src = {s["id"]: source(s) for s in only}
     for code, name in LANGS.items():
         for attempt in range(3):
             try:
@@ -127,13 +132,13 @@ if __name__ == "__main__":
             print(f"{code}: failed, left in English", flush=True)
             continue
         n = 0
-        for s in data:
+        for s in only:
             loc = shape(s["cls"], got.get(s["id"]) or {})
             if loc:
                 s.setdefault("local", {})[code] = loc
                 n += 1
         apply_glossary(data)
-        print(f"{code}: {n}/{len(data)} samples", flush=True)
+        print(f"{code}: {n}/{len(only)} samples", flush=True)
         time.sleep(8)                         # stay under the free per-minute token limit
     IDX.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("wrote", IDX, round(IDX.stat().st_size / 1024, 1), "KB")

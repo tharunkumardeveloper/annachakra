@@ -39,7 +39,7 @@ ALIASES = {
     "cucumber": ["Cucumbar(Kheera)"], "pumpkin": ["Pumpkin"], "beans": ["Beans"], "peas": ["Green Peas"],
     "capsicum": ["Capsicum"], "coriander": ["Coriander(Leaves)"], "spinach": ["Spinach"], "rice": ["Rice", "Paddy(Dhan)(Common)"],
     "paddy": ["Paddy(Dhan)(Common)"], "wheat": ["Wheat"], "maize": ["Maize"], "cotton": ["Cotton"],
-    "groundnut": ["Groundnut"], "soybean": ["Soyabean"], "coconut": ["Coconut"], "watermelon": ["Water Melon"],
+    "groundnut": ["Groundnut"], "mustard": ["Mustard"], "gram": ["Bengal Gram(Gram)(Whole)"], "tur": ["Arhar (Tur/Red Gram)(Whole)"], "soybean": ["Soyabean"], "coconut": ["Coconut"], "watermelon": ["Water Melon"],
 }
 _cache = {}
 _blocked_until = float("inf") if os.environ.get("PRICES_RELAY") == "1" else 0.0   # after a refused connection, go straight to the relay for a while (PRICES_RELAY=1 forces it, for testing)

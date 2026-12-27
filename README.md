@@ -6,7 +6,7 @@
 
 **One camera, three lenses: from seed to plate to soil, with nothing wasted.**
 
-Diagnose a sick crop · grade a harvest and give it a tamper-evident **Farm Passport** · rescue food before it's thrown away.
+**See which crop is safest to sow, and how much it may give** · diagnose a sick crop · grade a harvest and give it a tamper-evident **Farm Passport** · rescue food before it's thrown away.
 Every answer is **spoken in 11 Indian languages**, and you can **ask back by voice**.
 
 ### 👉 Try it live: **[annachakra-seven.vercel.app](https://annachakra-seven.vercel.app)**
@@ -18,6 +18,49 @@ Works in any phone browser and installs as an app. No sign-up needed.
 <img alt="Built by Tharun Kumar C" src="https://img.shields.io/badge/Built%20by-Tharun%20Kumar%20C-f97316?style=for-the-badge" />
 
 </div>
+
+## What's new for this hackathon: Smart Agriculture & Crop Prediction
+
+The camera tools below (Crop Doctor, Harvest Grade, Food Saver, Farm Passport) were built earlier, for Snow Code 2026. **This part is new**, built in December 2026:
+
+| New | What it does |
+|---|---|
+| **Before you sow** (`/plan`) | Compares the crops of the season for your district in **rupees per acre**. The first crop is the one that leaves the most money **in a poor year**, not the one with the biggest best case. It says how often each crop loses money and why other crops were left out |
+| **Likely harvest** in My farm | A low, likely and high harvest for the plot, a price range at harvest with the MSP beside it, and an adjustment for the farmer's own last harvest |
+| **Sick leaf → harvest at risk** | A confident, moderate or severe diagnosis shows what studies say the disease can take, with the source, beside the forecast. Mild, unsure or disputed scans change nothing |
+| **Forecast tests in public** ([/accuracy](https://annachakra-seven.vercel.app/accuracy)) | Every crop, including where we do badly |
+
+### How good are the forecasts?
+Tested on **19,115 harvests from 2019 to 2024** in up to 569 districts, years the method never saw. Yields are in quintals per acre.
+
+| Crop season | Best simple method, error | Weather/learning model, error | App uses, error | Real harvest inside our range (goal 80 %) |
+|---|---|---|---|---|
+| Rice, rabi | 2.10 | too few records | 2.25 (11 %) | 75 % |
+| Wheat, rabi | 1.41 | 1.51 | 1.47 (12 %) | 87 % |
+| Rice, summer | 2.46 | 2.52 | 2.46 (14 %) | 79 % |
+| Rice, kharif | 2.33 | 2.31 | 2.35 (15 %) | 81 % |
+| Groundnut, rabi | 1.70 | too few records | 1.78 (16 %) | 88 % |
+| Mustard, rabi | 0.77 | 0.76 | 0.78 (17 %) | 88 % |
+| Gram, rabi | 0.95 | 0.94 | 0.95 (19 %) | 90 % |
+| Maize, rabi | 3.65 | 3.63 | 3.76 (20 %) | 93 % |
+| Groundnut, summer | 1.44 | 1.39 | 1.52 (20 %) | 78 % |
+| Maize, kharif | 2.35 | 2.37 | 2.38 (21 %) | 88 % |
+| Groundnut, kharif | 1.38 | 1.43 | 1.42 (21 %) | 85 % |
+| Maize, summer | 2.81 | 2.86 | 3.15 (22 %) | 67 % |
+| Cotton, kharif | 1.13 | 1.23 | 1.13 (23 %) | 87 % |
+| Soybean, kharif | 1.01 | 1.06 | 1.01 (24 %) | 81 % |
+| Tur, kharif | 0.96 | 1.03 | 0.96 (25 %) | 91 % |
+
+**No model won, so none ships.** A model had to beat the best simple method by 5 %. The best managed 3.7 %, even though the test gave it the season's real weather. The app therefore uses the district's own past harvests, and says so. Prices ended the same way: over 11,061 tests (January 2025 to May 2026) our price model did not beat "the price stays as it is today" by 5 % for any crop.
+
+### What it cannot do
+- It describes **farms in your district**, not your field. Records arrive about two years late.
+- It covers nine crops. For vegetables and fruit there are no comparable records, so it gives no harvest forecast.
+- It cannot foresee a price shock. Several price ranges and summer maize were too narrow in the test.
+- Costs are state averages from a government survey, brought up to date. Farmers can enter their own.
+- No AI writes or changes a forecast number. An AI explanation that contains a number we did not give it is thrown away.
+
+How to reproduce it: [`ml/README.md`](ml/README.md). Data, licences and known problems: [`ml/DATA.md`](ml/DATA.md). Run the tests with `python -m pytest tests`.
 
 ## The problem (PS 6: Smart Agriculture & Food)
 

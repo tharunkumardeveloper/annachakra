@@ -9,7 +9,7 @@ Y, P = json.load(open(C / "yield_results.json")), json.load(open(C / "price_resu
 KEYS = ("crop", "season", "districts", "n_test", "mean_yield", "best_baseline", "best_baseline_mae", "shipped_baseline", "model", "model_mae", "gain_pct", "ships",
         "mae", "mae_pct", "r2_anomaly", "coverage")
 out = {
-    "date": date.today().isoformat(), "test_years": [2019, 2024], "train_years": [1997, 2014], "range_target": 80, "must_beat_pct": 5,
+    "date": date.today().isoformat(), "test_years": [2019, 2024], "train_years": [1997, 2014], "data_to": json.load(open(ROOT.parent / "api" / "_model" / "predict" / "yields.json"))["data_to"], "range_target": 80, "must_beat_pct": 5,
     "yields": [{k: r[k] for k in KEYS} for r in sorted(Y.values(), key=lambda r: r["mae_pct"])],
     "yield_models_shipped": sum(r["ships"] for r in Y.values()),
     "prices": sorted(P.values(), key=lambda r: r["mae_pct"]), "price_models_shipped": sum(r["ships"] for r in P.values()),

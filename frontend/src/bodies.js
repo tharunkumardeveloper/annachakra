@@ -37,7 +37,7 @@ const CROP_WORDS = {
   tomato: /tomato/, brinjal: /brinjal|eggplant|aubergine/, chilli: /chil|capsicum|pepper/, okra: /okra|bhindi/,
   cucurbit: /gourd|cucumber|pumpkin|melon|squash/, cabbage: /cabbage/, cauliflower: /cauliflower/, potato: /potato/,
   rice: /rice|paddy/, wheat: /wheat/, maize: /maize|corn/, mango: /mango/, banana: /banana/, grape: /grape/,
-  citrus: /citrus|orange|lemon|lime/, cotton: /cotton/, groundnut: /groundnut|peanut/, soybean: /soy/, onion: /onion/,
+  citrus: /citrus|orange|lemon|lime/, cotton: /cotton/, mustard: /mustard|rapeseed/, gram: /chickpea|chana|bengal gram|^gram$/, tur: /pigeon ?pea|arhar|red gram|^tur$/, groundnut: /groundnut|peanut/, soybean: /soy/, onion: /onion/,
   sugarcane: /sugarcane/, apple: /apple/,
 }
 export const cropKey = (name) => Object.keys(CROP_WORDS).find(k => CROP_WORDS[k].test(String(name || '').toLowerCase())) || ''

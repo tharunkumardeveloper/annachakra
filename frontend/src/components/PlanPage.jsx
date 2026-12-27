@@ -1,0 +1,198 @@
+import React, { useContext, useEffect, useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { ArrowLeft, Sprout, Droplets, CloudRain, ShieldCheck, TrendingUp, Volume2, Pencil, ChevronDown, TriangleAlert, Check, FlaskRound, History, WifiOff, Scale, MessageCircle } from 'lucide-react'
+import Logo from './Logo.jsx'
+import Dots from './Dots.jsx'
+import SoilCard from './SoilCard.jsx'
+import { CropIcon, CROP_LOOK } from './FarmBrief.jsx'
+import { RangeBar, Sources, DistrictPick } from './ForecastParts.jsx'
+import { useT, LangCtx } from '../i18n.js'
+import { LS } from '../useStore.js'
+import { whereAmI } from '../api.js'
+import { localDay } from '../day.js'
+import { saveFarm } from '../plots.js'
+import { makePlan, predict, withCost, FORECAST_CROPS, seasonOf, rs, rsRound, num, dayText, monthText, say, saveForecast } from '../forecast.js'
+
+const WHY = { loss: 'pl_w_loss', steady: 'pl_w_steady', jumpy: 'pl_w_jumpy', above_msp: 'pl_w_msp' }
+const WARN = { below_msp: 'pl_c_msp', part_irrigated: 'pl_c_irr', same_crop: 'pl_c_same' }
+const LEFT = { not_season: 'pl_l_season', no_history: 'pl_l_none', rare_here: 'pl_l_rare', needs_water: 'pl_l_water', crop_not_covered: 'pl_l_none' }
+const SOIL = { n: 'sc_n', p: 'sc_p', k: 'sc_k', oc: 'sc_oc', s: 'sc_s', zn: 'sc_zn', fe: 'sc_fe', cu: 'sc_cu', mn: 'sc_mn', b: 'sc_b' }
+
+const lossText = (t, n) => (n < 1 ? t('pl_loss0') : t('pl_loss', { n }))
+
+function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo }) {
+  const [edit, setEdit] = useState(false)
+  const [val, setVal] = useState(String(c.cost))
+  const [ai, setAi] = useState(null)
+  const name = t(`cn_${c.crop}`)
+  const best = res.crops[0]
+  const badge = i === 0 ? { k: c.poor > 0 ? 'pl_safer' : 'pl_least', cls: c.poor > 0 ? 'ok' : 'warn', I: ShieldCheck }
+    : c.crop === res.highest_likely && c.likely > best.likely ? { k: 'pl_risky', cls: 'warn', I: TrendingUp } : null
+  const speech = [t('pl_say1', { crop: name, a: rsRound(c.low), b: rsRound(c.high) }), t('pl_say2', { a: num(c.yield.low), b: num(c.yield.high) }), `${lossText(t, c.loss_in_10)}.`, t('pl_say4')].join(' ')
+  const explain = async () => {
+    setAi('wait')
+    const facts = { crop: name, district: res.district.name, profit_per_acre_rs: { low: Math.round(c.low), likely: Math.round(c.likely), high: Math.round(c.high) }, loses_money_in_years_of_10: c.loss_in_10,
+      harvest_quintal_per_acre: { low: c.yield.low, likely: c.yield.likely, high: c.yield.high }, price_rs_per_quintal: { low: c.price.low, likely: c.price.likely, high: c.price.high }, cost_per_acre_rs: c.cost }
+    const r = demo ? {} : await predict({ action: 'explain', facts, lang })
+    setAi(r.available ? r.text : speech)                                 // busy, offline, or it used a number of its own: our own words
+  }
+  const saveCost = () => { const n = Math.round(+val); if (n > 0 && n < 1e6) { onCost(c.crop, n); setEdit(false) } }
+  return (
+    <motion.article layout="position" className={`card pl-crop${open ? ' open' : ''}`} style={{ '--cc': (CROP_LOOK[c.crop] || [])[1] }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .06 }}>
+      <button className="pl-head" onClick={onOpen} aria-expanded={open}>
+        <span className="fs-ci big"><CropIcon crop={c.crop} size={19} /></span>
+        <span className="pl-name"><b>{i + 1}. {name}</b>{badge && <span className={`pl-badge ${badge.cls}`}><badge.I size={12} /> {t(badge.k)}</span>}</span>
+        {!open && <span className="pl-mini"><b>{rsRound(c.likely)}</b><small>{t('pl_likely_s')}</small></span>}
+        <ChevronDown size={18} className="pl-chev" />
+      </button>
+      {open && (
+        <div className="pl-body">
+          <div className="pl-profit"><small>{t('pl_profit')}</small><b className={c.likely < 0 ? 'neg' : ''}>{rsRound(c.likely)}</b><span>{t('pl_acre')}</span></div>
+          <RangeBar low={c.low} likely={c.likely} high={c.high} min={dom[0]} max={dom[1]} fmt={rsRound} label={t('pl_profit')} zero tone={c.low < 0 ? 'mix' : ''} />
+          <div className="rb-nums"><span><small>{t('pl_bad')}</small>{rsRound(c.low)}</span><span><small>{t('pl_good')}</small>{rsRound(c.high)}</span></div>
+          {res.acres !== 1 && <p className="pl-total">{t('pl_total', { n: num(res.acres) })} <b>{rsRound(c.likely * res.acres)}</b> <span>({rsRound(c.low * res.acres)} {t('pl_to')} {rsRound(c.high * res.acres)})</span></p>}
+          <dl className="pl-facts">
+            <div><dt>{t('pl_harvest')}</dt><dd><b>{t('pl_range_q', { a: num(c.yield.low), b: num(c.yield.high) })}</b><small>{t(`pl_sure_${c.yield.sure}`)}</small></dd></div>
+            <div><dt>{t('pl_price')}</dt><dd><b>{t('pl_range_p', { a: rs(c.price.low), b: rs(c.price.high) })}</b><small>{c.price.now_date === 'today' ? t('pl_now_today', { p: rs(c.price.now) }) : t('pl_now_old', { p: rs(c.price.now), d: monthText(+c.price.now_date.slice(5), lang) + ' ' + c.price.now_date.slice(0, 4) })}</small></dd></div>
+            <div><dt>{t('pl_cost')}</dt><dd><b>{rs(c.cost)}</b><small>{c.own ? t('pl_cost_own') : t(c.cost_from === 'state' ? 'pl_cost_state' : 'pl_cost_india')}</small></dd></div>
+          </dl>
+          <ul className="pl-why">
+            {c.why.filter(w => WHY[w.k]).map(w => <li key={w.k}>{w.k === 'loss' ? <TriangleAlert size={15} /> : <Check size={15} />}<span>{w.k === 'loss' ? lossText(t, c.loss_in_10) : t(WHY[w.k], { n: w.pct, p: rs(w.msp || 0) })}</span></li>)}
+            {c.warn.map(w => <li key={w.k} className="warn"><TriangleAlert size={15} /><span>{t(WARN[w.k], { n: w.pct, p: rs(w.msp || 0), now: rs(w.now || 0) })}</span></li>)}
+          </ul>
+          {edit ? (
+            <form className="pl-edit" onSubmit={e => { e.preventDefault(); saveCost() }}>
+              <label className="pl-f"><span>{t('pl_cost_q')}</span><input type="number" inputMode="numeric" min="1" max="999999" value={val} onChange={e => setVal(e.target.value)} autoFocus /></label>
+              <button className="btn btn-primary btn-sm">{t('pl_use')}</button>
+            </form>
+          ) : null}
+          {ai && <p className="pl-ai">{ai === 'wait' ? <Dots color="var(--tx2)" /> : ai}</p>}
+          <div className="pl-acts">
+            <button className="tool" onClick={() => setEdit(!edit)}><Pencil size={14} /> {t('pl_change')}</button>
+            <button className="tool" onClick={() => say(speech, lang)}><Volume2 size={14} /> {t('listen')}</button>
+            <button className="tool" onClick={explain}><MessageCircle size={14} /> {t('pl_explain')}</button>
+          </div>
+          <button className="btn btn-primary pl-grow" onClick={() => onGrow(c)}><Sprout size={17} /> {t('pl_grow')}</button>
+        </div>
+      )}
+    </motion.article>
+  )
+}
+
+// "Before you sow": which crop is safest here, this season, in rupees per acre. Ranked by what is left in a poor year.
+export default function PlanPage() {
+  const t = useT(), lang = useContext(LangCtx)
+  const farm = LS.get('farm', null)
+  const [place, setPlace] = useState(() => LS.get('place', null))
+  const [district, setDistrict] = useState(() => (farm?.district && !farm.demo ? farm.district : null))
+  const now = new Date().getMonth() + 1
+  const [month, setMonth] = useState(now)
+  const [acres, setAcres] = useState(String((!farm?.demo && farm?.acres) || 1))
+  const [water, setWater] = useState(farm?.water || 'irrigated')
+  const [last, setLast] = useState('')
+  const [soil, setSoil] = useState(false)
+  const card = LS.get('soilCard', null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [saved, setSaved] = useState(() => LS.get('lastPlan', null))
+  const [plan, setPlan] = useState(null)              // { at, res, demo }
+  const [open, setOpen] = useState(0)
+  const [more, setMore] = useState(false)
+  useEffect(() => { document.title = `${t('pl_title')} · AnnaChakra` }, [t])
+  useEffect(() => { if (!place) whereAmI().then(p => p?.lat != null && setPlace(p)).catch(() => {}) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const okAcres = +acres > 0 && +acres <= 1000
+
+  const go = async () => {
+    if (!district || !okAcres) return
+    setBusy(true); setErr('')
+    const res = await makePlan({ district: district.id, month, acres: +acres, water, last_crop: last, soil_low: card?.low || [] })
+    setBusy(false)
+    if (!res.available) { setErr(res.reason === 'nothing_fits' ? 'pl_e_none' : res.reason === 'offline' ? 'pl_e_offline' : 'pl_e_busy'); return }
+    const p = { at: localDay(), res }
+    LS.set('lastPlan', p); setSaved(p); setPlan(p); setOpen(0); setMore(false)
+    document.querySelector('.pv-wrap')?.scrollTo({ top: 0 })
+  }
+  const example = async () => {
+    setErr('')
+    try { const d = await (await fetch('/demo_farm.json')).json(); setPlan({ at: d.as_of, res: d.plan, demo: d }); setOpen(0); setMore(false) } catch { setErr('pl_e_offline') }
+  }
+  const setCost = (crop, cost) => setPlan(p => {
+    const next = { ...p, res: { ...p.res, crops: p.res.crops.map(c => (c.crop === crop ? withCost(c, cost) : c)) } }
+    if (!p.demo) { LS.set('lastPlan', next); setSaved(next) }
+    return next
+  })
+  const grow = (c) => {
+    const d = plan.demo
+    const f = { crop: c.crop, sown: d ? d.sown : c.sow, type: farm?.type || 'chemical', water: plan.res.water, acres: plan.res.acres,
+      district: { id: plan.res.district.id, name: plan.res.district.name, state: plan.res.district.state }, ...(d ? { demo: true, asOf: d.as_of } : { planned: true }) }
+    const id = saveFarm(f, !!farm)
+    if (d) saveForecast(id, { at: d.as_of, h: d.harvest, p: d.price, sick: d.sick })
+    LS.set('mode', 'crop'); LS.set('welcomed', true)
+    location.href = '/?nointro'
+  }
+
+  const res = plan?.res
+  const dom = res ? [Math.min(0, ...res.crops.map(c => c.low)), Math.max(...res.crops.map(c => c.high))] : null
+  const shown = res ? (more ? res.crops : res.crops.slice(0, 3)) : []
+  const months = [...Array(12)].map((_, i) => (now - 1 + i) % 12 + 1)
+  return (
+    <div className="pv-wrap plan-page">
+      <a href="/" className="pv-brand"><Logo size={30} /> <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span></a>
+      {plan ? <button className="acc-back linkless" onClick={() => setPlan(null)}><ArrowLeft size={14} /> {t('pl_again')}</button>
+        : <a href="/" className="acc-back"><ArrowLeft size={14} /> {t('acc_back')}</a>}
+
+      {!plan && (
+        <motion.section className="card pl-form" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <h1>{t('pl_title')}</h1>
+          <p className="muted">{t('pl_sub')}</p>
+          <DistrictPick place={place} value={district} onChange={setDistrict} />
+          <div className="pl-two">
+            <label className="pl-f"><span>{t('pl_month')}</span>
+              <select value={month} onChange={e => setMonth(+e.target.value)}>{months.map(m => <option key={m} value={m}>{monthText(m, lang)} · {t(`pl_${seasonOf(m)}`)}</option>)}</select></label>
+            <label className="pl-f"><span>{t('pl_acres')}</span><input type="number" inputMode="decimal" step="any" min="0.05" max="1000" value={acres} onChange={e => setAcres(e.target.value)} aria-invalid={!okAcres} /></label>
+          </div>
+          <div className="pl-f"><span>{t('fs_q_water')}</span>
+            <div className="fs-seg" role="radiogroup" aria-label={t('fs_q_water')}>
+              {[['irrigated', <Droplets size={15} />], ['rainfed', <CloudRain size={15} />]].map(([v, icon]) => <button key={v} type="button" role="radio" aria-checked={water === v} className={water === v ? 'on' : ''} onClick={() => setWater(v)}>{icon}<span>{t(`fw_${v}`)}</span></button>)}
+            </div></div>
+          <details className="pl-opt"><summary>{t('pl_optional')}</summary>
+            <label className="pl-f"><span>{t('pl_last')}</span>
+              <select value={last} onChange={e => setLast(e.target.value)}><option value="">{t('pl_choose')}</option>{FORECAST_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}</select></label>
+            {soil ? <SoilCard onClose={() => setSoil(false)} /> : <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSoil(true)}><FlaskRound size={15} /> {card ? t('sc_open_saved', { d: card.at }) : t('sc_btn')}</button>}
+          </details>
+          {err && <p className="err" role="alert">{t(err)}</p>}
+          <button className="btn btn-primary pl-go" disabled={busy || !district || !okAcres} onClick={go}>{busy ? <><Dots color="currentColor" /> {t('pl_working')}</> : <><Sprout size={17} /> {t('pl_go')}</>}</button>
+          {!district && !busy && <p className="fine">{t('pl_need_d')}</p>}
+          {saved && <button className="pl-row" onClick={() => { setPlan(saved); setOpen(0) }}><History size={16} /><span><b>{t('pl_open_last')}</b><small>{saved.res.district.name} · {monthText(saved.res.month, lang)} · {dayText(saved.at, lang)}</small></span></button>}
+          <button className="pl-row" onClick={example}><WifiOff size={16} /><span><b>{t('pl_example')}</b><small>{t('pl_example_s')}</small></span></button>
+        </motion.section>
+      )}
+
+      {plan && (
+        <>
+          <header className="pl-res-h">
+            {plan.demo && <span className="pl-badge demo">{t('pl_demo')}</span>}
+            <h1>{t('pl_res', { d: res.district.name })}</h1>
+            <p className="muted">{monthText(res.month, lang)} · {t(`pl_${res.season}`)} · {t(`fw_${res.water}`)} · {dayText(plan.at, lang)}</p>
+            <p>{t(res.crops[0].poor < 0 ? 'pl_all_risky' : 'pl_rank')}</p>
+          </header>
+          {res.nearly_equal && <p className="pl-note"><Scale size={16} /> {t('pl_equal', { a: t(`cn_${res.crops[0].crop}`), b: t(`cn_${res.crops[1].crop}`) })}</p>}
+          {res.soil_low?.some(k => SOIL[k]) && <p className="pl-note"><FlaskRound size={16} /> {t('pl_soil', { x: res.soil_low.filter(k => SOIL[k]).map(k => t(SOIL[k])).join(', ') })}</p>}
+          {shown.map((c, i) => <CropCard key={c.crop + c.cost} c={c} i={i} open={open === i} onOpen={() => setOpen(open === i ? -1 : i)} res={res} dom={dom} t={t} lang={lang} onCost={setCost} onGrow={grow} demo={!!plan.demo} />)}
+          {res.crops.length > 3 && !more && <button className="brief-more" onClick={() => setMore(true)}>{t('pl_more', { n: res.crops.length - 3 })} <ChevronDown size={14} /></button>}
+          <details className="card pl-det"><summary>{t('pl_left')}</summary>
+            <ul>{res.left_out.map(x => <li key={x.crop}><b>{t(`cn_${x.crop}`)}</b> {t(x.reason === 'needs_water' && x.irrigated_pct ? 'pl_l_water_n' : LEFT[x.reason], { n: x.irrigated_pct })}</li>)}
+              <li><b>{t('pl_veg')}</b> {t('pl_l_veg')}</li></ul>
+          </details>
+          <details className="card pl-det"><summary>{t('pl_how')}</summary>
+            <ul>
+              <li>{t('pl_how1', { y: res.data_to + '–' + String(res.data_to + 1).slice(2) })}</li><li>{t('pl_how2')}</li><li>{t('pl_how3')}</li><li>{t('pl_how4')}</li><li>{t('pl_how5')}</li>
+            </ul>
+            <p><a href="/accuracy#forecasts">{t('pl_acc')}</a></p>
+            <Sources list={[...res.sources, ...res.crops.flatMap(c => c.price.sources)]} />
+          </details>
+        </>
+      )}
+    </div>
+  )
+}

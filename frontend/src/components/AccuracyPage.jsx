@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ShieldCheck, Check, X, Minus, ExternalLink, ArrowLeft } from 'lucide-react'
+import { ShieldCheck, Check, X, Minus, ExternalLink, ArrowLeft, TriangleAlert } from 'lucide-react'
 import Logo from './Logo.jsx'
 import Dots from './Dots.jsx'
 import { useT } from '../i18n.js'
@@ -115,6 +115,54 @@ function GradeSet({ d, t }) {
   )
 }
 
+// Harvest and price forecasts, from prediction_accuracy.json (written by ml/evaluate.py). The losing models are shown too.
+function Forecasts({ t }) {
+  const [d, setD] = useState(null)
+  const [all, setAll] = useState(false)
+  useEffect(() => { fetch('/prediction_accuracy.json').then(r => r.json()).then(setD).catch(() => {}) }, [])
+  useEffect(() => { if (d && location.hash === '#forecasts') document.getElementById('forecasts')?.scrollIntoView() }, [d])
+  if (!d) return null
+  const n = d.n_yield_tests.toLocaleString('en-IN')
+  const mean = (k) => Math.round(d.yields.reduce((a, r) => a + r[k] * r.n_test, 0) / d.n_yield_tests)
+  const rows = all ? d.yields : d.yields.slice(0, 8)
+  const inside = (v) => <span className={v < d.range_target - 10 ? 'pa-low' : ''}>{Math.round(v)}%</span>
+  const won = d.yield_models_shipped + d.price_models_shipped
+  return (
+    <div className="card acc-card" id="forecasts">
+      <h2>{t('pa_h')}</h2>
+      <p className="muted">{t('pa_intro', { a: d.test_years[0], b: d.test_years[1], n })}</p>
+      <div className="acc-tiles in">
+        <div className="acc-tile"><b>{d.yields.length}</b><span>{t('pa_t1')}</span></div>
+        <div className="acc-tile"><b>{d.yield_models_shipped}</b><span>{t('pa_t2')}</span></div>
+        <div className="acc-tile"><b>{mean('mae_pct')}%</b><span>{t('pa_t4')}</span></div>
+        <div className="acc-tile"><b>{mean('coverage')}%</b><span>{t('pa_t3', { n: d.range_target })}</span></div>
+      </div>
+      {won === 0 && <p className="pa-warn"><TriangleAlert size={16} /> <span>{t('pa_bad', { n: d.must_beat_pct })}</span></p>}
+      <table className="acc-table pa-tab">
+        <thead><tr><th>{t('pa_crop')}</th><th>{t('pa_n')}</th><th>{t('pa_best')}</th><th>{t('pa_model')}</th><th>{t('pa_uses')}</th><th>{t('pa_in')}</th></tr></thead>
+        <tbody>{rows.map(r => (
+          <tr key={r.crop + r.season}><td><b>{t(`cn_${r.crop}`)}</b> · {t(`pl_${r.season}`)}</td><td data-l={t('pa_n')}>{r.districts}, {r.n_test.toLocaleString('en-IN')}</td>
+            <td data-l={t('pa_best')}>{r.best_baseline_mae.toFixed(2)}</td><td data-l={t('pa_model')}>{r.model_mae == null ? t('pa_none') : r.model_mae.toFixed(2)}</td>
+            <td data-l={t('pa_uses')}>{r.ships ? t('pa_model') : t(`pa_${r.shipped_baseline}`)}: <span className="pa-uses">{r.mae.toFixed(2)}</span> ({Math.round(r.mae_pct)}%)</td><td data-l={t('pa_in')}>{inside(r.coverage)}</td></tr>
+        ))}</tbody>
+      </table>
+      {!all && <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setAll(true)}>{t('pa_all', { n: d.yields.length })}</button>}
+      <p className="src-line">{t('pa_err')}. {t('pa_low', { n: d.range_target })}</p>
+      <p className="src-line">{t('pa_data', { y: `${d.data_to}–${String(d.data_to + 1).slice(2)}` })}</p>
+
+      <h2 style={{ marginTop: 18 }}>{t('pa_price_h')}</h2>
+      <p className="muted">{t('pa_price', { n: d.n_price_tests.toLocaleString('en-IN') })}</p>
+      <table className="acc-table pa-tab" style={{ marginTop: 10 }}>
+        <thead><tr><th>{t('pa_crop')}</th><th>{t('pa_price_err')}</th><th>{t('pa_simple')} (₹)</th><th>{t('pa_model')} (₹)</th><th>{t('pa_in')}</th></tr></thead>
+        <tbody>{d.prices.map(r => (
+          <tr key={r.crop}><td><b>{t(`cn_${r.crop}`)}</b></td><td data-l={t('pa_price_err')}>{r.mae_pct}%</td><td data-l={`${t('pa_simple')} (₹)`}>{r.naive_mae}</td><td data-l={`${t('pa_model')} (₹)`}>{r.model_mae}</td><td data-l={t('pa_in')}>{inside(r.coverage)}</td></tr>
+        ))}</tbody>
+      </table>
+      <p className="src-line"><a href={d.script} target="_blank" rel="noreferrer">{t('acc_script')} <ExternalLink size={11} /></a>{d.sources.map(x => <React.Fragment key={x.url}> · <a href={x.url} target="_blank" rel="noreferrer">{x.name} <ExternalLink size={11} /></a></React.Fragment>)}</p>
+    </div>
+  )
+}
+
 export default function AccuracyPage() {
   const t = useT()
   const [d, setD] = useState(null)
@@ -199,6 +247,7 @@ export default function AccuracyPage() {
 
       {d.india && <IndianSet d={d.india} t={t} />}
       {d.grade && <GradeSet d={d.grade} t={t} />}
+      <Forecasts t={t} />
 
       <div className="card acc-card">
         <h2>{t('acc_every')} <small>({t('acc_n_photos', { n: d.items.length })})</small></h2>

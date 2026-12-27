@@ -100,19 +100,23 @@ def pick(qs, unit, nd=1, **more):
 
 
 def price_now(crop, state, given):
-    """The phone's own mandi price if it is believable, else the last month on record with its date."""
-    last = data("prices")["crops"][crop]["last"]
+    """The phone's own mandi price if it is believable, else the last month on record with its date (all India when the state's is stale)."""
+    last, end = data("prices")["crops"][crop]["last"], data("prices")["data_to"]
     saved, month = last.get(state) or last["India"]
+    if month < f"{int(end[:4]) - (int(end[5:]) <= 3)}-{(int(end[5:]) - 4) % 12 + 1:02d}":              # over 3 months behind the newest record
+        saved, month = last["India"]
     if given and saved / 3 <= given <= saved * 3:
         return float(given), "today"
     return float(saved), month
 
 
-def price_quantiles(crop, state, given, months):
+def price_quantiles(crop, state, given, now, reap):
     c = data("prices")["crops"][crop]
-    now, when = price_now(crop, state, given)
-    h = min(max(int(months), 1), 8)
-    return [now * r for r in c["ratio"][str(h)]], {"now": round(now), "now_date": when, "months": int(months), "method": c["method"],
+    rs, when = price_now(crop, state, given)
+    # The range must cover the whole time since that price was true, not only the time from today
+    months = months_between(now if when == "today" else dt.date(int(when[:4]), int(when[5:]), 1), reap)
+    h = min(max(months, 1), 8)
+    return [rs * r for r in c["ratio"][str(h)]], {"now": round(rs), "now_date": when, "months": months, "method": c["method"],
                                                    "sure": "low" if months > 8 or when != "today" else "medium" if h > 2 else "high"}
 
 
@@ -158,7 +162,7 @@ def plan(b, now=None):
             left.append({"crop": crop, "reason": "needs_water", "irrigated_pct": round((share or 0) * 100) or None}); continue
         reap = harvest_date(crop, season, sow)
         given = number(prices, crop, 0, 1e6)
-        pq, pinfo = price_quantiles(crop, d["state"], given, months_between(now, reap))
+        pq, pinfo = price_quantiles(crop, d["state"], given, now, reap)
         cost = C[crop]["states"].get(d["state"])
         cost_from = "state" if cost else "india"
         cost = cost or C[crop]["india"]
@@ -166,7 +170,9 @@ def plan(b, now=None):
         s = core.summary([r - cost for r in rev])
         why = [{"k": "loss", "n": s["loss_in_10"]}, {"k": "steady" if info["spread"] < 0.18 else "jumpy", "pct": round(info["spread"] * 100)}]
         warn = []
-        if pinfo["now"] >= C[crop]["msp"]:
+        if pinfo["now_date"] != "today":
+            pass                                                       # an old price says nothing about the mandi now
+        elif pinfo["now"] >= C[crop]["msp"]:
             why.append({"k": "above_msp", "msp": C[crop]["msp"]})
         else:
             warn.append({"k": "below_msp", "msp": C[crop]["msp"], "now": pinfo["now"]})
@@ -288,7 +294,7 @@ def price(b, now=None):
     if crop not in core.CROPS:
         return {"available": False, "reason": "crop_not_covered"}
     month = int(number(b, "month", 1, 12, now.month))
-    pq, info = price_quantiles(crop, str(b.get("state") or "")[:40], number(b, "price", 0, 1e6), (month - now.month) % 12)
+    pq, info = price_quantiles(crop, str(b.get("state") or "")[:40], number(b, "price", 0, 1e6), now, dt.date(now.year + (month < now.month), month, 15))
     c = data("costs")[crop]
     return pick(pq, "rs_per_quintal", 0, basis="state", method=info["method"], sure=info["sure"], now=info["now"], now_date=info["now_date"], months=info["months"],
                 data_to=data("prices")["data_to"], msp=c["msp"], msp_season=c["season"], sources=[SRC_PRICE, {"name": f"MSP, {c['season']} (PIB)", "url": c["url"]}])

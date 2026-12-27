@@ -69,6 +69,12 @@ const defaultAutoRead = () => {
   try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(pointer: coarse)').matches } catch { return false }
 }
 
+export const wantsSunlight = () => {
+  const v = LS.get('sunlight', null)
+  if (v !== null) return !!v
+  try { const h = new Date().getHours(); return matchMedia('(pointer: coarse)').matches && h >= 9 && h < 17 } catch { return false }
+}
+
 export function useStore() {
   // image + result (restored after a reload)
   const [restored]            = useState(loadSession)
@@ -93,11 +99,7 @@ export function useStore() {
   const setAutoRead = useCallback((v) => { setAutoReadRaw(v); LS.set('autoRead', v) }, [])
   // high-contrast light theme for reading a phone in direct sun
   // Sunlight mode: the farmer's own choice, or (never chosen) on by itself on a phone between 9 am and 5 pm
-  const [sunlight, setSunlightRaw] = useState(() => {
-    const v = LS.get('sunlight', null)
-    if (v !== null) return !!v
-    try { const h = new Date().getHours(); return matchMedia('(pointer: coarse)').matches && h >= 9 && h < 17 } catch { return false }
-  })
+  const [sunlight, setSunlightRaw] = useState(wantsSunlight)
   const setSunlight = useCallback((v) => { setSunlightRaw(v); LS.set('sunlight', v) }, [])
   useEffect(() => {
     document.documentElement.dataset.theme = sunlight ? 'sun' : ''
