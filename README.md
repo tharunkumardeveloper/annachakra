@@ -287,10 +287,11 @@ React + Vite + Framer Motion + Lucide (installable PWA) · Python serverless fun
 
 ## Pitch deck
 
-13 slides: hook, problem statement, proposed solution, features, multilingual voice (Sarvam AI), **UI and design**, **Crop Doctor output**, **outputs across the loop** (including wrong photos), tech stack with official logos, impact and benefits, research (measured accuracy and our own stress test), references, and a closing QR code to the live app.
+**[AnnaChakra_Presentation.pptx](docs/AnnaChakra_Presentation.pptx)** · [PDF](docs/AnnaChakra_Presentation.pdf)
 
-- [AnnaChakra_SnowCode2026.pptx](docs/AnnaChakra_SnowCode2026.pptx) (PowerPoint, with speaker notes) · [PDF](docs/AnnaChakra_SnowCode2026.pdf)
-- 10-slide version without the three UI slides, for a 10-slide limit: [pptx](docs/AnnaChakra_SnowCode2026_10.pptx) · [PDF](docs/AnnaChakra_SnowCode2026_10.pdf)
+12 slides for a 7 to 10 minute talk, with speaker notes, plus 8 extra slides for questions. Six screen recordings of the real app play inside the slides: the crop planner, My farm, a leaf scan, a spoken conversation with Anna in Hindi (with sound), the harvest grade and Food Saver. The PDF shows a still picture of each. The recordings were made on 27 December 2026, so the prices in them are from that day.
+
+Earlier version, from 13 December: [13 slides](docs/AnnaChakra_SnowCode2026.pptx) ([PDF](docs/AnnaChakra_SnowCode2026.pdf)) · [10 slides](docs/AnnaChakra_SnowCode2026_10.pptx) ([PDF](docs/AnnaChakra_SnowCode2026_10.pdf))
 
 ## Sample photos
 
