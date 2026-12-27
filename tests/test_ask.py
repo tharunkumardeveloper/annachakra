@@ -165,3 +165,38 @@ def test_a_sum_may_be_answered_and_garbled_text_is_not_spoken():
     assert P.sum_of("What is 25 times 4?") == [100] and P.sum_of("12.5 + 3") == [15.5] and P.sum_of("wheat in 2026") == [] and P.sum_of("5/0") == []
     assert P.only_checked_numbers("It is 100.", [P.sum_of("25 x 4")]) == "It is 100."
     assert chat.garbled("விவசாயம் பற்்சி") and chat.garbled("முடியாது ண்ணா") and not chat.garbled("விவசாயம் பற்றி பேசலாம்") and not chat.garbled("खेत की मिट्टी अच्छी है")
+
+
+def refuse(text, code="json_validate_failed"):
+    import io, urllib.error
+    return urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(json.dumps({"error": {"code": code, "failed_generation": text}}).encode()))
+
+
+def test_plain_sentences_refused_by_groq_are_still_used_in_a_chat(monkeypatch):
+    sent = []
+    def post(url, body, *a, **k):
+        sent.append(body)
+        raise refuse("Pick off the sick leaves today.")
+    monkeypatch.setattr(chat, "_post", post)
+    monkeypatch.setattr(chat, "GEMINI_KEY", "")
+    monkeypatch.setattr(chat.groqkeys, "keys", lambda: ["k"])
+    monkeypatch.setattr(chat.groqkeys, "usable", lambda: ["k"])
+    r = chat.do_chat("crop", {"crop": "Tomato", "issue": "Early blight"}, "en-IN", [{"role": "user", "content": "What do I do?"}])
+    assert r["text"] == "Pick off the sick leaves today." and len(sent) == 1
+    assert sent[0]["messages"][-1]["content"].endswith(chat.JSON_ONLY)
+
+
+def test_elsewhere_a_refused_answer_is_asked_again(monkeypatch):
+    out = iter([refuse("Sow wheat."), {"choices": [{"message": {"content": '{"intent": "sow"}'}}]}])
+    room = []
+    def post(url, body, *a, **k):
+        room.append(body["max_tokens"])
+        x = next(out)
+        if isinstance(x, Exception):
+            raise x
+        return x
+    monkeypatch.setattr(chat, "_post", post)
+    monkeypatch.setattr(chat.groqkeys, "keys", lambda: ["k"])
+    monkeypatch.setattr(chat.groqkeys, "usable", lambda: ["k"])
+    assert P.understand({"text": "What should I sow?"})["intent"] == "sow"
+    assert room[1] > room[0]      # a cut-off answer gets more room the second time

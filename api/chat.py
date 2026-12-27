@@ -413,7 +413,22 @@ def _retry_after(err):
         return None
 
 
+JSON_ONLY = "\n\n[Reply with the JSON object only, starting with { and ending with }. Your spoken words go inside it.]"
+
+
+def _refused_text(err):
+    """What the model wrote when Groq answers 400 json_validate_failed, else ''."""
+    try:
+        e = json.loads(err.read().decode("utf-8", "ignore")).get("error") or {}
+        return str(e.get("failed_generation") or "").strip() if e.get("code") == "json_validate_failed" else ""
+    except Exception:
+        return ""
+
+
 def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=30):
+    # Told to talk like a neighbour, the model forgot the format in long prompts: the reminder is the last thing it reads
+    if json_mode and messages and messages[-1].get("role") == "user":
+        messages = messages[:-1] + [{**messages[-1], "content": str(messages[-1]["content"]) + JSON_ONLY}]
     body = {
         "model":       GROQ_MODEL,
         "messages":    [{"role": "system", "content": sys_text}] + messages,
@@ -434,6 +449,8 @@ def _groq(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout
                 groqkeys.rest(key, e)
                 print(f"[chat] {groqkeys.label(key)} HTTP {e.code}, trying next key", file=sys.stderr)
                 continue
+            if e.code == 400:
+                e.said = _refused_text(e)
             raise
     raise last or RuntimeError("no Groq key")
 
@@ -457,7 +474,7 @@ def _gemini(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeo
     return text
 
 
-def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=25):
+def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=25, prose_ok=False):
     """Groq first (retrying once after a short rate-limit wait), then Gemini (one retry on 5xx/429)."""
     t0 = time.time()
     if groqkeys.keys():
@@ -469,9 +486,14 @@ def _llm(sys_text, messages, max_tokens=900, temp=0.4, json_mode=False, timeout=
             except urllib.error.HTTPError as e:
                 wait = _retry_after(e)
                 print(f"[chat] groq HTTP {e.code} retry-after={wait}", file=sys.stderr)
-                if e.code == 400 and json_mode and attempt == 0:      # now and then its JSON comes out broken: asking again takes half a second, Gemini five
-                    max_tokens = int(max_tokens * 1.8)                # in case it was cut off: Indian scripts need more tokens
-                    continue
+                # Groq refused plain sentences where JSON was asked for. In a chat those sentences are the answer; elsewhere ask once more
+                if e.code == 400 and json_mode:
+                    said = getattr(e, "said", "")
+                    if prose_ok and said and "{" not in said:
+                        return said, "groq"
+                    if attempt == 0:
+                        max_tokens = int(max_tokens * 1.8)            # in case it was cut off: Indian scripts need more tokens
+                        continue
                 if e.code == 429 and attempt == 0 and wait is not None and wait <= 4:
                     time.sleep(wait + 0.1)
                     continue
@@ -664,9 +686,9 @@ def do_chat(mode, scan, lang, messages, context="", place="", farm=None):
                 if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("content")]
     if not history:
         history = [{"role": "user", "content": "Quick summary please."}]
-    raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.4, json_mode=True, timeout=12)
+    raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.4, json_mode=True, timeout=12, prose_ok=True)
     if mixed_script(raw, lang) or garbled(raw):
-        raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.2, json_mode=True, timeout=12)
+        raw, prov = _llm(sys_text, history[-6:], max_tokens=450, temp=0.2, json_mode=True, timeout=12, prose_ok=True)
     try:
         d      = json.loads(raw)
         answer = _no_greeting(d.get("answer"))
