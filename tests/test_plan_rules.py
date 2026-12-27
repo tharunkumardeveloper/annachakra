@@ -169,3 +169,9 @@ def test_far_above_the_national_middle_is_not_sure():
         jobs.append(([p, None, 0], c))
     r = phone([j for j, _ in jobs])
     assert any(c["poor"] > 0 and c["likely"] > 0 for _, c in jobs) and not any("safer" in x["badges"] or "least" in x["badges"] for x in r)
+
+
+def test_no_safer_badge_on_a_harvest_we_are_not_sure_of(december):
+    low = [p for p in december if p["crops"][0]["yield"]["sure"] == "low"]
+    assert any(p["crops"][0]["poor"] > 0 and not p["crops"][0]["price"]["weak"] for p in low)              # Cuddalore maize was one
+    assert not any(r["badges"][0] for r in phone([[p, None, 0] for p in low]))

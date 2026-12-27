@@ -63,7 +63,7 @@ Tested on **19,115 harvests from 2019 to 2024** in up to 569 districts, years th
 
 How to reproduce it: [`ml/README.md`](ml/README.md). Data, licences and known problems: [`ml/DATA.md`](ml/DATA.md). Run the tests with `python -m pytest tests`.
 
-## The problem (PS 6: Smart Agriculture & Food)
+## The problem (PS 6: Smart Agriculture & Crop Prediction)
 
 | | |
 |---|---|
@@ -276,4 +276,4 @@ python scripts/translate_ui.py                            # regenerate UI transl
 
 > ⚠️ Advice is a guide, not a prescription. Always follow the pesticide label and your local KVK. AnnaChakra is an independent project and is not affiliated with or endorsed by the government bodies it cites; their logos only identify them.
 
-<div align="center"><sub><a href="https://annachakra-seven.vercel.app">annachakra-seven.vercel.app</a> · Built by <b>Tharun Kumar C</b> · Snow Code 2026 · Problem statement 6: Smart Agriculture & Food</sub></div>
+<div align="center"><sub><a href="https://annachakra-seven.vercel.app">annachakra-seven.vercel.app</a> · Built by <b>Tharun Kumar C</b> · Snow Code 2026 · Problem statement 6: Smart Agriculture & Crop Prediction</sub></div>
