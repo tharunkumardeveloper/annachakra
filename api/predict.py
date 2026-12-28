@@ -570,11 +570,21 @@ def nearest_district(b):
         return None
 
 
+def named_state(said):
+    """The state the farmer speaks of, in English letters, newest words first: onion in Nashik is not onion at home in Karnal."""
+    words = lambda x: f" {re.sub(r'[^a-z]+', ' ', str(x).lower()).strip()} "
+    for x in map(words, said):
+        for d in data("districts"):
+            if words(d["state"]) in x or len(d["name"]) > 4 and words(d["name"]) in x:
+                return d["state"]
+    return ""
+
+
 SCHEME = (r"scheme|insur|loan|credit|\bkcc\b|kisan|subsid|government|govt|yojana|bima|card|e-?nam|योजना|बीमा|विमा|कर्ज|लोन|सरकार|अनुदान|கடன்|காப்பீ|திட்ட|அரசு|மானிய|పథక|బీమా|రుణ|ప్రభుత్వ|సబ్సిడీ|ಯೋಜನೆ|ವಿಮೆ|ಸಾಲ|ಸರ್ಕಾರ|"
           r"പദ്ധതി|ഇൻഷുറ|വായ്പ|സർക്കാ|યોજના|વીમ|લોન|સરકાર|প্রকল্প|বিমা|বীমা|ঋণ|সরকার|ਸਕੀਮ|ਬੀਮਾ|ਕਰਜ਼|ਸਰਕਾਰ|ଯୋଜନା|ବୀମା|ଋଣ|ସରକାର")
 KNOW = ("You know farming well: speak from that knowledge like an experienced neighbour. Crops of every kind (vegetables, pulses, millets, oilseeds, fruit, flowers, spices, fodder), when and how to sow, seed, spacing, watering, soil, compost, weeds, "
         "pests and natural control, storage, selling, dairy, goats, hens, bees, fish, and schemes (PM-KISAN, crop insurance PMFBY, Kisan Credit Card, Soil Health Card, e-NAM). Be specific: name real crops, months and simple steps. "
-        "When FACTS guide has a row for the crop, what you say about its water, soil, months and days must follow that row, even if you remember it differently. Small everyday numbers are fine, but how many days a crop takes, and its sowing months, come from FACTS guide; if a crop is not there, say it in words. Scheme facts come from FACTS schemes. Never state a price, profit, harvest amount, weather figure, scheme amount or fertilizer amount unless it is in FACTS: say it in words, and offer our forecast or the Soil Health Card. "
+        "When FACTS guide has a row for the crop, what you say about its water, soil, months and days must follow that row, even if you remember it differently. Small everyday numbers are fine, but how many days a crop takes, and its sowing, transplanting and harvest months, come from FACTS guide; if a crop is not there, say it in words. Nursery seed and transplanting are different steps weeks apart: never give the month of one for the other. When a row has seasons, speak of one season only, the one they asked about, else the one whose transplanting is now or next, and take all its months from that same season; count a transplanting month only from the row. Scheme facts come from FACTS schemes. Never state a price, profit, harvest amount, weather figure, scheme amount or fertilizer amount unless it is in FACTS: say it in words, and offer our forecast or the Soil Health Card. "
         "Never name a chemical pesticide or its dose. ")
 OPENERS = {"en-IN": "Oh, Ah, Hmm", "hi-IN": "अरे, अच्छा, हाँ जी", "mr-IN": "अरे वा, बरं, हो ना", "ta-IN": "அட, சரி, ஆமா", "te-IN": "అయ్యో, సరే, అవునా", "kn-IN": "ಅಯ್ಯೋ, ಸರಿ, ಹೌದಾ", "ml-IN": "അയ്യോ, ശരി, ആണോ", "gu-IN": "અરે, સારું, હા", "bn-IN": "আরে, আচ্ছা, হ্যাঁ", "pa-IN": "ਅੱਛਾ, ਹਾਂ ਜੀ, ਵਾਹ", "od-IN": "ଆରେ, ହଁ, ଠିକ୍ ଅଛି"}
 VOICE = ("It is spoken aloud, so write the way a kind, lively neighbour really talks on the phone, in that language in its own script: everyday words and short forms (I'm, don't; the spoken form of Tamil, Telugu and the others, never bookish). "
@@ -587,7 +597,7 @@ POLITE = {"ta-IN": "நீங்க, உங்க, never நீ, உன்", "te
 
 def in_language(lang):
     """Said last, and with examples of that language only: Hindi examples once made her answer an English question in Hindi."""
-    more = " For yourself: मैं बता सकती हूँ. For the farmer: आप चाहते हैं, never चाहती हैं, and always the polite आप verbs: बोइए, डालिए, दीजिए, रखिए, never बो दे, डाल दे, रख." if lang == "hi-IN" else " For yourself: मी सांगू शकते. For the farmer: तुम्ही with पेरा, टाका, द्या, never तू." if lang == "mr-IN" else f" Always the polite word for you: {POLITE[lang]}." if lang in POLITE else ""
+    more = " For yourself: मैं बता सकती हूँ. For the farmer: आप चाहते हैं, never चाहती हैं, and always the polite आप verbs: बोइए, डालिए, दीजिए, रखिए, never बो दे, डाल दे, रख. रोपाई is only transplanting; putting seed in the nursery is नर्सरी में बीज बोना." if lang == "hi-IN" else " For yourself: मी सांगू शकते. For the farmer: तुम्ही with पेरा, टाका, द्या, never तू." if lang == "mr-IN" else f" Always the polite word for you: {POLITE[lang]}." if lang in POLITE else ""
     return f"\nWrite the whole reply in {LANGS[lang]} only, in its own script. Openings that fit this language: {OPENERS[lang]}.{more}"
 
 
@@ -627,7 +637,7 @@ def advise(b):
         facts["local"] = local_facts(d)
     crop = re.sub(r"[^\w \-]", "", str(b.get("crop") or ""))[:40]
     facts["schemes"] = guide.SCHEMES if re.search(SCHEME, text, re.I) else {}
-    facts["guide"] = {**guide.about(" ".join([crop, text, *(m["content"] for m in history_of(b)[-3:])]), d["state"] if d else ""), **(guide.sown_in(month, d["state"], water == "rainfed") if d and why != "other_crop" else {})}
+    facts["guide"] = {**guide.about(" ".join([crop, text, *(m["content"] for m in history_of(b)[-3:])]), named_state([text]) or (d["state"] if d else "")), **(guide.sown_in(month, d["state"], water == "rainfed") if d and why != "other_crop" else {})}
     facts["crop_names"] = guide.names(lang, {*facts["guide"], *core.CROPS})
     if why != "other_crop":
         facts["never_suggest_now"] = guide.not_now(month)
@@ -680,7 +690,7 @@ def understand(b):
     if not text:
         raise Bad("text is required")
     facts, talk, home = small_facts(b), history_of(b), nearest_district(b)
-    facts["guide"] = guide.about(" ".join([text, *(m["content"] for m in talk[-3:])]), home["state"] if home else "")
+    facts["guide"] = guide.about(" ".join([text, *(m["content"] for m in talk[-3:])]), named_state([text, *(m["content"] for m in talk[::-1] if m["role"] == "user")]) or (home["state"] if home else ""))
     facts["crop_names"] = guide.names(spoken_lang(text, None, lang), facts["guide"])
     if re.search(SCHEME, text + " ".join(m["content"] for m in talk[-2:]), re.I):
         facts["schemes"] = guide.SCHEMES

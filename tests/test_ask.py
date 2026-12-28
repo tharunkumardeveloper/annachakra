@@ -1,5 +1,5 @@
 """Ask Anna: the question flow of the phone (run with node) and the server step that sorts a question into boxes."""
-import datetime as dt, json, pathlib, re, shutil, subprocess
+import datetime as dt, json, pathlib, re, shutil, subprocess, types
 import pytest
 import chat, predict as P
 
@@ -276,12 +276,33 @@ def test_the_guide_speaks_for_all_of_india():
     assert "not free" in g.SCHEMES["PMFBY crop insurance"]
 
 
+def test_onion_months_belong_to_a_season(monkeypatch):
+    g = P.guide
+    west, north = g.about("onion", "Maharashtra")["onion"], g.about("onion", "Punjab")["onion"]
+    assert "rabi: nursery seed Nov, Dec, transplant seedlings Dec, Jan, harvest Mar, Apr, May" in west and "late kharif: nursery seed Aug, Sep, transplant seedlings Sep, Oct" in west
+    assert "rabi: nursery seed Oct, Nov, transplant seedlings Dec, Jan" in north and "late" not in north
+    assert "kharif: transplant seedlings Jul, Aug" in g.about("onion", "Madhya Pradesh")["onion"] and "most of India" in g.about("onion")["onion"]
+    for month, season in ((12, "rabi"), (7, "kharif"), (9, "late kharif"), (3, "kharif")):
+        monkeypatch.setattr(g, "datetime", types.SimpleNamespace(date=types.SimpleNamespace(today=lambda m=month: dt.date(2026, m, 1))))
+        assert f"unless they name another: {season}: nursery" in g.about("onion", "Maharashtra")["onion"], month
+    assert "onion" not in g.not_now(1) and "onion" in g.sown_in(11, "Maharashtra")
+    assert "nursery seed sown here" in g.about("tomato", "Odisha")["tomato"] and "transplant seedlings Nov, Dec" in g.about("tomato", "Bihar")["tomato"]
+    assert "transplant the seedlings 25-35 days after that" in g.about("tomato", "Tamil Nadu")["tomato"]
+    assert "main crop: nursery seed Jun, Jul, transplant seedlings Aug, Sep" in g.about("chilli", "Andhra Pradesh")["chilli"]
+    assert P.named_state(["When do I transplant onion in Nashik?"]) == "Maharashtra" and P.named_state(["and in kharif?", "onion in Punjab"]) == "Punjab" and not P.named_state(["How do I grow onion?"])
+
+
 def test_crops_are_called_what_farmers_call_them():
     g = P.guide
     assert all(len(r["names"]) == 10 for r in g.rows())
-    for said, crop in (("நிலக்கடலையை எப்போ அறுவடை செய்யலாம்?", "groundnut"), ("भिंडी कैसे उगाऊँ?", "okra"), ("గోధుమకు ఎంత నీరు?", "wheat"), ("ਪਿਆਜ਼ ਕਦੋਂ ਲਾਈਏ", "onion")):
+    for said, crop in (("நிலக்கடலையை எப்போ அறுவடை செய்யலாம்?", "groundnut"), ("भिंडी कैसे उगाऊँ?", "okra"), ("గోధుమకు ఎంత నీరు?", "wheat"), ("ਪਿਆਜ਼ ਕਦੋਂ ਲਾਈਏ", "onion"), ("కర్నూలులో ఉల్లి నాటు ఎప్పుడు", "onion"),
+                       ("ഉള്ളി എപ്പോൾ നടണം", "onion"), ("வெங்காயத்தை எப்போ நடலாம்", "onion"), ("পেঁয়াজ কখন লাগাব", "onion"), ("mirchi kab lagaye", "chilli")):
         assert crop in g.about(said), said
     assert g.names("ta-IN", ["cotton"]) == {"cotton": "பருத்தி"}
+    ml = g.names("ml-IN", ["rice", "groundnut", "sugarcane", "maize", "onion"])  # they once said coconut oil, pepper, coconut, middle ages and vegetable
+    assert ml == {"rice": "നെല്ല്", "groundnut": "നിലക്കടല", "sugarcane": "കരിമ്പ്", "maize": "ചോളം", "onion": "സവാള"}
+    app = json.load(open(ROOT / "frontend/src/locales/ml-IN.json", encoding="utf-8"))
+    assert all(app["cn_" + c] == w for c, w in ml.items())
     assert "mustard" in g.not_now(4) and "okra" not in g.not_now(3)
 
 

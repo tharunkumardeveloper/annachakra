@@ -2,7 +2,7 @@
 What Anna may state as fact in free talk, read from public institutions: a crop guide (guide.json, each row with its page)
 and the main schemes. Figures here are the only scheme amounts she can say. Checked 28 Dec 2026.
 """
-import json, os, re
+import datetime, json, os, re, unicodedata
 
 # PIB: PRID 2238588, 2330414 (PM-KISAN), 2237736 and pmfby.gov.in (PMFBY), 2238004 (KCC), enam.gov.in/stakeholders-Involved/farmers, PIB factsheet 148602 (Soil Health Card)
 SCHEMES = {
@@ -41,15 +41,29 @@ def _line(r, state="", brief=False):
     by, here = r["sow"].get("regions") or {}, region(state)
     say = lambda ms: ", ".join(MONTHS[m - 1] for m in ms)
     mine = by.get(here) or []
+    nursery = "ursery sow" in (r["sow"].get("note") or "") or "ursery seed" in (r["sow"].get("note") or "")
+    word = "nursery seed sown" if nursery else "sown"                            # she once gave a nursery month as the month to transplant
     # A long list is many districts put together, not advice for one: then the note says it better
-    sow = f"sown here in {say(mine)}" if 0 < len(mine) < WIDE else "sown: " + "; ".join(f"{k} India {say(v)}" for k, v in by.items() if 0 < len(v) < WIDE) + f" ({r['sow'].get('note')})" if by else r["sow"].get("note") or ""
+    sow = f"{word} here in {say(mine)}" if 0 < len(mine) < WIDE else f"{word}: " + "; ".join(f"{k} India {say(v)}" for k, v in by.items() if 0 < len(v) < WIDE) + f" ({r['sow'].get('note')})" if by else r["sow"].get("note") or ""
+    several = (r.get("seasons") or {}).get(here) or (r.get("seasons") or {}).get("india")
+    if several:                                                                  # crops with several seasons: each with its own months, never mixed
+        own = r["seasons"].get(here)
+        now = datetime.date.today().month
+        first = min(several, key=lambda x: min((m - now) % 12 for m in x["transplant"]))   # chosen here: left to her, she mixed the seasons
+        words = lambda x: f"{x['name']}: " + ", ".join(f"{w} {say(x[k])}" for k, w in (("sow", "nursery seed"), ("transplant", "transplant seedlings"), ("harvest", "harvest")) if x.get(k))
+        rest = [words(x) for x in several if x is not first]
+        sow = ("" if own else f"{sow}; " if mine else "") + f"{'here' if own else 'in most of India'}, the season to transplant now or next, speak of this one unless they name another: {words(first)}" + ("; other seasons: " + "; ".join(rest) if rest else "")
+    elif nursery:
+        sow += f"; transplant the seedlings {r['seedlings']} after that"
     return "; ".join([x for x in [sow] if x] + [f"{k}: {r[k]}" for k in (("days", "water") if brief else ("days", "spacing", "water", "soil")) if r.get(k)])
 
 
 def about(text, state=""):
     """Rows for the crops a text names, in English, in Latin letters or in an Indian script (endings such as "நிலக்கடலையை" are fine)."""
-    raw, t = str(text), f" {re.sub(r'[^a-z]+', ' ', str(text).lower())} "
-    local = lambda r: any(len(w) > 2 and w[:max(3, len(w) - 1)] in raw or f" {w} " in f" {raw} " for n in r.get("names", {}).values() for w in [n.split(" (")[0]])
+    norm = lambda x: unicodedata.normalize("NFC", str(x))
+    raw, t = f" {norm(text)} ", f" {re.sub(r'[^a-z]+', ' ', str(text).lower())} "
+    stem = lambda w: w[:-2] if w.endswith("ம்") else w[:max(3, len(w) - 1)]     # வெங்காயம் becomes வெங்காயத்தை
+    local = lambda r: any(len(w) > 2 and stem(w) in raw or f" {w} " in raw for n in r.get("names", {}).values() for w in [norm(n.split(" (")[0])]) or any(f" {norm(w)}" in raw for w in r.get("words", []))
     return {r["crop"]: _line(r, state) for r in rows() if local(r) or any(f" {n.lower()} " in t or f" {n.lower()}s " in t for n in [r["crop"], *(r.get("also") or [])])}
 
 
@@ -60,7 +74,8 @@ def names(lang, crops):
 
 def not_now(month):
     """Crops that no part of India sows in this month, as far as the guide knows."""
-    return [r["crop"] for r in rows() if r["sow"].get("regions") and not any(month in v for v in r["sow"]["regions"].values())]
+    return [r["crop"] for r in rows() if r["sow"].get("regions") and not any(month in v for v in r["sow"]["regions"].values())
+            and not any(month in x["transplant"] for v in r.get("seasons", {}).values() for x in v)]
 
 
 def sown_in(month, state, dry=False, n=8):
