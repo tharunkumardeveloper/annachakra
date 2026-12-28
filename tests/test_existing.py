@@ -1,5 +1,5 @@
 """What the app already did before the forecasts, so a later change cannot break it quietly."""
-import base64
+import base64, pathlib
 from _lib import soilcard, seal
 from _lib.agri import canon_crop, canon_issue
 import weather
@@ -59,3 +59,13 @@ def test_no_push_before_sowing():
     sub = lambda sown: {"farm": {"crop": "rice", "sown": sown}, "texts": {"nt_risk_t": "{what} {crop}", "al": {"blast": "Blast"}, "lvl": {}}}
     assert push.message(sub("2020-07-01"), wx, {}) and push.message(sub(""), wx, {})          # sown, and old subscriptions without a date
     assert push.message(sub("2099-07-01"), wx, {}) is None
+
+
+def test_a_closed_layer_is_gone_at_once():
+    """The animation library sometimes never finished a closing animation: Settings stayed over the page, invisible, and took every tap."""
+    src = pathlib.Path(__file__).resolve().parent.parent / "frontend" / "src"
+    for f in src.rglob("*.jsx"):
+        s = f.read_text(encoding="utf-8")
+        assert "AnimatePresence" not in s and " exit={" not in s, f.name
+    talk = (src / "components" / "Talk.jsx").read_text(encoding="utf-8")
+    assert "replaceState(null" in talk                       # a leftover Back mark once threw the farmer out of the app

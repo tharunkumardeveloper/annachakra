@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Camera, ChevronRight, Type } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { LS } from '../useStore.js'
@@ -23,11 +23,11 @@ export default function Welcome({ lang, onLang, place, onDone, onPhoto }) {
   const finish = (photo) => { LS.set('welcomed', true); onDone(); if (photo) setTimeout(onPhoto, 150) }
   const pickSize = (s) => { setSize(s); LS.set('textSize', s); document.documentElement.dataset.ts = s }
   return (
-    <motion.div className="welcome" role="dialog" aria-modal="true" aria-label={t('wl_title')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+    <motion.div className="welcome" role="dialog" aria-modal="true" aria-label={t('wl_title')} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <div className="wl-card">
         <div className="wl-dots" aria-hidden="true">{[0, 1, 2].map(i => <i key={i} className={i === step ? 'on' : i < step ? 'done' : ''} />)}</div>
-        <AnimatePresence mode="wait">
-          <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: .22 }}>
+        <>
+          <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: .22 }}>
             {step === 0 && (
               <>
                 <h2 className="wl-h">{t('wl_lang')}</h2>
@@ -64,7 +64,7 @@ export default function Welcome({ lang, onLang, place, onDone, onPhoto }) {
               </div>
             )}
           </motion.div>
-        </AnimatePresence>
+        </>
         {step < 2 && <button className="linkish wl-skip all" onClick={() => finish(false)}>{t('wl_skip_all')}</button>}
       </div>
     </motion.div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Download, X, Bell } from 'lucide-react'
 import { useInstall, standalone } from '../install.js'
 import { askNotify, canNotify, welcome } from '../notify.js'
@@ -40,11 +40,10 @@ export default function InstallCard({ idle = true }) {
   }, [can])
   const close = () => { setShow(false); try { localStorage.setItem(KEY, String(Date.now() + 7 * 864e5)) } catch {} }
   return (
-    <AnimatePresence>
+    <>
       {ask && idle && (
         <div className="install-wrap" key="wa">
-        <motion.div className="install-toast" role="status" initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 24, scale: .96 }} transition={{ type: 'spring', damping: 26, stiffness: 320 }}>
+        <motion.div className="install-toast" role="status" initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', damping: 26, stiffness: 320 }}>
           <Logo size={22} />
           <span>{t('wel_ask')}</span>
           <button className="it-go" onClick={turnOn}><Bell size={13} /> {t('wel_on')}</button>
@@ -54,8 +53,7 @@ export default function InstallCard({ idle = true }) {
       )}
       {show && can && !ask && idle && (
         <div className="install-wrap" key="it">
-        <motion.div className="install-toast" role="status" initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 24, scale: .96 }} transition={{ type: 'spring', damping: 26, stiffness: 320 }}>
+        <motion.div className="install-toast" role="status" initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', damping: 26, stiffness: 320 }}>
           <Logo size={22} />
           <span>{t('inst_title')}</span>
           <button className="it-go" onClick={() => { close(); install() }}><Download size={13} /> {t('inst_btn')}</button>
@@ -64,6 +62,6 @@ export default function InstallCard({ idle = true }) {
         </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </>
   )
 }

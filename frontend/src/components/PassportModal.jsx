@@ -90,8 +90,8 @@ export default function PassportModal({ cls, sprayLog, place, onClose, onIssued 
   }
 
   return (
-    <motion.div className="sheet-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-      <motion.div className="sheet" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
+    <motion.div className="sheet-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={onClose}>
+      <motion.div className="sheet" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
         transition={{ type: 'spring', damping: 26, stiffness: 300 }} onClick={e => e.stopPropagation()} role="dialog" aria-label="Farm Passport">
         <div className="sheet-h">
           <QrCode size={18} color="#eab308" />

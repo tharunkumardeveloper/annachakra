@@ -1001,6 +1001,7 @@ a.extra:hover .extra-t { color: var(--acl); }
 .la-head svg { color: #eab308; }
 .la-hint { font-size: 12.5px; color: var(--tx2); margin: 4px 0 10px; line-height: 1.45; }
 .la-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.la-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .la-cell .la-opt { flex: 1 1 auto; } .la-cell .la-cr { align-self: flex-start; padding: 6px 2px; }
 .la-opt { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 12px; background: var(--s2); border: 1.5px solid var(--ln2); text-align: left; color: inherit; transition: border-color .2s, transform .15s; }
 .la-opt:hover { border-color: #eab308; }
 .la-opt.on { border-color: #22c55e; background: rgba(34,197,94,.08); }

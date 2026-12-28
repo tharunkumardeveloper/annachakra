@@ -1,6 +1,6 @@
 import React, { useRef, useCallback, useState, useEffect, lazy, startTransition, Suspense } from 'react'
 import { CloudOff } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { STATUS, MODE, LANGUAGES } from './constants.js'
 import { langOf } from './askFlow.mjs'
 import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
@@ -74,8 +74,10 @@ function App() {
   const [passportOpen, setPassportOpen] = useState(false)
   const [settingsUsed, setSettingsUsed] = useState(false)     // mount the drawer only after it is first opened
   useEffect(() => { if (store.settingsOpen) setSettingsUsed(true) }, [store.settingsOpen])
-  // The intro plays on every load (it is short and can be tapped away)
-  const [showIntro, setShowIntro] = useState(() => !/[?&]nointro/.test(location.search))
+  // The intro plays once per visit: coming back from another page must not lock the screen for 3 seconds again
+  const [showIntro, setShowIntro] = useState(() => { try { return !/[?&]nointro/.test(location.search) && !sessionStorage.getItem('ac-intro') } catch { return true } })
+  useEffect(() => { if (!showIntro) try { sessionStorage.setItem('ac-intro', '1') } catch {} }, [showIntro])
+  // Closing layers have no exit animation on purpose: the library sometimes never finished one, and an invisible sheet kept taking every tap
   // First open only: language, crop, first photo (people who already use the app never see it)
   const [showWelcome, setShowWelcome] = useState(() => !/[?&]nointro/.test(location.search) && !LS.get('welcomed', false)
     && !LS.get('farm', null) && !LS.get('scanLog', []).length)
@@ -469,6 +471,13 @@ function App() {
     store.setPhase('idle')
   }, [store])
 
+  // The logo on the home page goes back to its start without loading the whole site again
+  const goHome = useCallback(() => {
+    setCameraOpen(false); setPassportOpen(false); store.setSettingsOpen(false)
+    if (!busy) store.reset()
+    document.querySelectorAll('.app-main, .col-results, .col-capture').forEach(e => e.scrollTo({ top: 0 }))
+  }, [store, busy])
+
   const idle = store.phase === 'idle'
   const notTarget = store.clsData?.is_target === false
   const barProps = {
@@ -486,11 +495,11 @@ function App() {
   return (
     <LangCtx.Provider value={store.lang.code}>
     <div className="app">
-      <AnimatePresence>
+      <>
         {showIntro && <Splash key="splash" onDone={() => setShowIntro(false)} />}
-      </AnimatePresence>
+      </>
 
-      <Header logoReady={!showIntro} lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
+      <Header onHome={goHome} logoReady={!showIntro} lang={store.lang} onLangChange={handleLangChange} onSettingsOpen={() => store.setSettingsOpen(true)} acColor={acColor} />
 
       <main className={`app-main${['opening', 'classifying', 'analysing', 'result'].includes(store.phase) ? ' has-result' : ''}${notTarget && store.phase === 'result' ? ' is-nt' : ''}`}>
         <section className="col-capture" aria-label="Photo">
@@ -502,9 +511,9 @@ function App() {
         </section>
 
         <section className={`col-results${(store.anaData && store.clsData?.is_target) || (notTarget && store.phase === 'result') ? ' is-paged' : ''}`} aria-label="Result" aria-live="polite">
-          <AnimatePresence>
+          <>
             {store.error && (
-              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="alert" className="err">{store.error}
+              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} role="alert" className="err">{store.error}
                 {scanBusy && store.img64 && (
                   <div className="err-acts">
                     <button className="btn btn-primary btn-sm" onClick={() => { store.setError(''); handleAnalyse() }}>{tr('try_again')}</button>
@@ -513,31 +522,31 @@ function App() {
                 )}
               </motion.div>
             )}
-          </AnimatePresence>
+          </>
 
           {notTarget && store.phase === 'result' && (
             <NotTargetResult cls={store.clsData} onListen={(t) => player.speak(t, ttsOpts(store.lang.code))} onSwitch={switchMode}
               onPick={handleSample} place={store.place} onPlace={store.setPlace} />
           )}
 
-          <AnimatePresence>
+          <>
             {store.clsData?.is_target && store.clsData.confidence < 0.6 && store.phase === 'result'
               && !(store.clsData.mode === 'crop' && store.clsData.verify && !store.clsData.verify.agree && store.clsData.verify.other) && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                 <ConfidenceWarning clsData={store.clsData} onConfirm={handleConfirm} />
               </motion.div>
             )}
-          </AnimatePresence>
+          </>
 
-          <AnimatePresence>
+          <>
             {(store.phase === 'analysing' || store.phase === 'classifying') && !store.anaData && (
-              <motion.div key="skel" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><Skeleton /></motion.div>
+              <motion.div key="skel" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Skeleton /></motion.div>
             )}
-          </AnimatePresence>
+          </>
 
-          <AnimatePresence>
+          <>
             {store.anaData && store.clsData?.is_target && (
-              <motion.div key="ana" className="ana-wrap" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <motion.div key="ana" className="ana-wrap" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
                 <ResultCard
                   ana={store.anaData} cls={store.clsData} img64={store.img64}
                   speaking={store.speaking} onReadAloud={handleReadAloud} onStop={store.stopSpeaking}
@@ -552,7 +561,7 @@ function App() {
                 />
               </motion.div>
             )}
-          </AnimatePresence>
+          </>
 
           {(idle || store.phase === 'loaded') && !store.anaData && (
             <>
@@ -579,28 +588,28 @@ function App() {
       <div className="mobile-only"><BottomBar {...barProps} /></div>
       <SpeechNotice />
       {!showIntro && !showWelcome && <InstallCard idle={idle} />}
-      <AnimatePresence>
+      <>
         {!showIntro && showWelcome && <Welcome key="welcome" lang={store.lang} onLang={handleLangChange} place={store.place}
           onDone={() => setShowWelcome(false)} onPhoto={openCamera} />}
-      </AnimatePresence>
+      </>
 
       <input ref={captureRef} {...inputProps} capture="environment" />
       <input ref={uploadRef}  {...inputProps} />
 
-      <AnimatePresence>
+      <>
         {cameraOpen && (
           <CameraModal key="cam" mode={store.mode} onCapture={handleFile} onClose={() => setCameraOpen(false)} onUploadInstead={openUpload} onNativeCamera={openNativeCamera} />
         )}
-      </AnimatePresence>
+      </>
 
       <Suspense fallback={null}>
-      <AnimatePresence>
+      <>
         {passportOpen && (
           <PassportModal key="pp" cls={store.clsData} sprayLog={store.sprayLog} place={store.place}
             onClose={() => setPassportOpen(false)}
             onIssued={(p) => { store.addPassport(p); store.recordImpact('produce', null, { passport: true }) }} />
         )}
-      </AnimatePresence>
+      </>
 
       {settingsUsed && <SettingsDrawer
         open={store.settingsOpen}

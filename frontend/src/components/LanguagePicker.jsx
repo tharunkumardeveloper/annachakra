@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Languages, ChevronDown, Check, X } from 'lucide-react'
 import { LANGUAGES } from '../constants.js'
 import { useT } from '../i18n.js'
@@ -89,29 +89,29 @@ export default function LanguagePicker({ lang, onChange }) {
       </button>
 
       {/* PC: dropdown */}
-      <AnimatePresence>
+      <>
         {open && !phone && (
           <motion.div
             className="lang-pop"
-            initial={{ opacity: 0, y: -6, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: .97 }}
+            initial={{ opacity: 0, y: -6, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: .16, ease: 'easeOut' }}
           >
             {head}
             <Grid lang={lang} onPick={pick} />
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
 
       {/* Phone: bottom sheet (portal — the header's backdrop-filter would trap position:fixed) */}
       {createPortal(
-        <AnimatePresence>
+        <>
           {open && phone && (
             <>
               <motion.div key="lang-backdrop" className="sheet-backdrop"
-                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                 onClick={() => setOpen(false)} />
               <motion.div key="lang-sheet" className="lang-sheet" role="dialog" aria-modal="true" aria-label="Choose language"
-                initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+                initial={{ y: '100%' }} animate={{ y: 0 }}
                 transition={{ type: 'spring', damping: 30, stiffness: 320 }}
               >
                 <div className="sheet-handle" />
@@ -120,7 +120,7 @@ export default function LanguagePicker({ lang, onChange }) {
               </motion.div>
             </>
           )}
-        </AnimatePresence>,
+        </>,
         document.body,
       )}
     </div>

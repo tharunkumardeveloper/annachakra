@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useContext } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Sprout, CalendarDays, MapPin, BellRing, BellOff, Hourglass, CheckCircle2, IndianRupee, Timer, Pencil, ScanText, X, ChevronRight,
   Users, Plus, ChevronDown, ListChecks, Landmark, Phone, ExternalLink, Trash2, Sun, Cherry, Nut, Vegan, Flame, Leaf, Salad, Flower2, Citrus, Wheat, Popcorn, Cloud, Bean, Banana, Apple, Grape, Shrub, Droplets, CloudRain, FlaskConical, FlaskRound, Recycle } from 'lucide-react'
 import { useT } from '../i18n.js'
@@ -330,9 +330,9 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
       <button className="brief-more" onClick={() => setMore(!more)} aria-expanded={more}>
         {more ? t('less') : t('brief_more')} <ChevronDown size={14} style={{ transform: more ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
       </button>
-      <AnimatePresence initial={false}>
+      <>
         {more && (
-          <motion.div className="brief-extra" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} style={{ overflow: 'hidden' }}>
+          <motion.div className="brief-extra" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} style={{ overflow: 'hidden' }}>
             {st && (
               <div className="stg-line" aria-label={`${t(`stg_${st.id}`)} ${st.pct}%`}>
                 <div className="stg-bar"><motion.i initial={{ width: 0 }} animate={{ width: `${st.pct}%` }} transition={{ duration: .9, ease: [0.22, 1, 0.36, 1] }} /></div>
@@ -362,16 +362,16 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
             <Schemes crop={farm.crop} />
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
       <div className="brief-tools">
         <button className={`tool${alerts ? ' on' : ''}`} onClick={toggleAlerts}>{alerts ? <BellRing size={14} /> : <BellOff size={14} />} {t(alerts ? 'alerts_on' : 'alerts_off')}</button>
         <button className="tool" onClick={() => setBottle(b => !b)}><ScanText size={14} /> {t('bt_short')} <ChevronRight size={12} style={{ transform: bottle ? 'rotate(90deg)' : 'none', transition: 'transform .2s' }} /></button>
       </div>
-      <AnimatePresence>
-        {bottle && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} style={{ overflow: 'hidden' }}>
+      <>
+        {bottle && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} style={{ overflow: 'hidden' }}>
           <BottleCheck crop={farm.crop} cropLabel={t(`cn_${farm.crop}`)} compact onClose={() => setBottle(false)} />
         </motion.div>}
-      </AnimatePresence>
+      </>
     </motion.div>
   )
 }

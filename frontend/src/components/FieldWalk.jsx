@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Footprints, Sprout, RotateCcw, Phone, FlaskConical, Eye } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { LS } from '../useStore.js'
@@ -56,7 +56,7 @@ export default function FieldWalk({ crop, issue, advice, hasSpray, onTreat }) {
           </motion.button>
         ))}
       </div>
-      <AnimatePresence mode="wait">
+      <>
         {touched && (
           <motion.div key={level} className="fw-res" style={{ '--fc': col }} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} aria-live="polite">
             <div className="fw-verdict">
@@ -71,7 +71,7 @@ export default function FieldWalk({ crop, issue, advice, hasSpray, onTreat }) {
             </div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
     </motion.div>
   )
 }

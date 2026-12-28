@@ -105,7 +105,7 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
 
   return (
     <motion.div
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }}
       onClick={e => e.target === e.currentTarget && onClose()}
       role="dialog" aria-modal="true" aria-label="Take a photo"
       style={{
@@ -115,7 +115,7 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
       }}
     >
       <motion.div
-        initial={{ scale: .94, y: 16 }} animate={{ scale: 1, y: 0 }} exit={{ scale: .96, opacity: 0 }}
+        initial={{ scale: .94, y: 16 }} animate={{ scale: 1, y: 0 }}
         transition={{ type: 'spring', damping: 24, stiffness: 300 }}
         className="card"
         style={{ width: 'min(720px, 100%)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}

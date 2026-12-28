@@ -146,7 +146,13 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
     window.addEventListener('popstate', back); window.addEventListener('keydown', key)
     return () => { window.removeEventListener('popstate', back); window.removeEventListener('keydown', key) }
   }, [open, hide])
-  useEffect(() => () => { if (window.history.state?.talk) window.history.back() }, [])
+  // The mark stays in the browser's history after a reload or a visit to another page. Left there, the next step back
+  // would leave the app, so it is wiped on arrival, and only a talk that is really open steps back.
+  const isOpen = useRef(false); isOpen.current = open
+  useEffect(() => {
+    if (window.history.state?.talk) window.history.replaceState(null, '')
+    return () => { if (isOpen.current && window.history.state?.talk) window.history.back() }
+  }, [])
   useEffect(() => { if (open && !narrow) close() }, [narrow])      // eslint-disable-line react-hooks/exhaustive-deps
 
   // The keyboard covers part of the screen: use only the part that is still visible

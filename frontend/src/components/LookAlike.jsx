@@ -55,6 +55,7 @@ function Option({ crop, label, sub, onPick, picked, i, points }) {
     return () => { on = false; clearTimeout(cap) }
   }, [crop, label])
   return (
+    <div className="la-cell">
     <motion.button className={`la-opt${picked ? ' on' : ''}`} onClick={onPick}
       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} whileTap={{ scale: 0.97 }}>
       <span className={`la-img${img === null ? ' none' : ''}`}>
@@ -66,8 +67,9 @@ function Option({ crop, label, sub, onPick, picked, i, points }) {
       <span className="la-name">{label}</span>
       {points > 0 && <span className="la-points">{t('la_points', { n: points })}</span>}
       {sub && <span className="la-sub">{sub}</span>}
-      {img?.page && <a className="la-cr" href={img.page} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t('ref_photo')} · {img.lic}</a>}
     </motion.button>
+      {img?.page && <a className="la-cr" href={img.page} target="_blank" rel="noreferrer">{t('ref_photo')} · {img.lic}</a>}
+    </div>
   )
 }
 

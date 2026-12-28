@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { ArrowLeft, Sprout, Droplets, CloudRain, ShieldCheck, TrendingUp, Volume2, Pencil, ChevronDown, TriangleAlert, Check, FlaskRound, History, WifiOff, Scale, MessageCircle, CalendarDays } from 'lucide-react'
 import Logo from './Logo.jsx'
 import Dots from './Dots.jsx'

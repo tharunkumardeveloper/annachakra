@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { player } from '../speech.js'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { X, Volume2, Play, Square, MapPin, Sun, Mic, Sprout, Gauge, Smartphone, LocateFixed, Bell, Trash2, Type, Download, CheckCircle2, ExternalLink, FlaskConical, QrCode, Languages, ShieldCheck, Leaf, Users, Save, Upload, UserRound } from 'lucide-react'
 import { useT } from '../i18n.js'
 import { VOICES, LANGUAGES, VOICE_PREVIEWS, TTS_SPEEDS } from '../constants.js'
@@ -220,11 +220,11 @@ export default function SettingsDrawer(props) {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <AnimatePresence>
+    <>
       {open && (
-        <motion.div className="s-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={e => e.target === e.currentTarget && close()}>
+        <motion.div className="s-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={e => e.target === e.currentTarget && close()}>
           <motion.div className="s-sheet" role="dialog" aria-label={t('set_title')}
-            initial={{ y: 40, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 40, opacity: 0, scale: 0.98 }}
+            initial={{ y: 40, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}>
             <div className="s-head">
               <b>{t('set_title')}</b>
@@ -239,18 +239,18 @@ export default function SettingsDrawer(props) {
               ))}
             </nav>
             <div className="s-body">
-              <AnimatePresence mode="wait">
-                <motion.div key={tab} className="s-pane" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.16 }}>
+              <>
+                <motion.div key={tab} className="s-pane" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.16 }}>
                   {tab === 'voice' && <VoiceTab {...props} />}
                   {tab === 'farm' && <FarmTab {...props} sprayLog={props.sprayLog || []} passports={props.passports || []} />}
                   {tab === 'limits' && <LimitsPanel usage={usage} />}
                   {tab === 'app' && <AppTab {...props} />}
                 </motion.div>
-              </AnimatePresence>
+              </>
             </div>
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   )
 }

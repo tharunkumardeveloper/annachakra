@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Hand, Bug, Microscope, Leaf, ChevronDown, ScanText, ExternalLink, PackageCheck } from 'lucide-react'
 import { useT } from '../i18n.js'
 import BottleCheck from './BottleCheck.jsx'
@@ -34,9 +34,9 @@ function Item({ it, i, open, onOpen }) {
         </span>
         <ChevronDown size={16} className="tr-chev" />
       </button>
-      <AnimatePresence initial={false}>
+      <>
         {open && (
-          <motion.div className="tr-more" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }}>
+          <motion.div className="tr-more" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={{ duration: 0.22 }}>
             <p className="tr-what">{it.what}</p>
             <p className="tr-use"><b>{t('tr_how')}</b> {it.use}</p>
             <p className="tr-src">
@@ -45,7 +45,7 @@ function Item({ it, i, open, onOpen }) {
             </p>
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
     </motion.div>
   )
 }

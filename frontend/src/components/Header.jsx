@@ -5,7 +5,7 @@ import { motion } from 'framer-motion'
 import Logo from './Logo.jsx'
 import { useT } from '../i18n.js'
 
-export default function Header({ lang, onLangChange, onSettingsOpen, logoReady = true }) {
+export default function Header({ lang, onLangChange, onSettingsOpen, onHome, logoReady = true }) {
   const t = useT()
   // After the intro the logo is a plain picture: a shared layout id makes the animation library measure the page on every change
   const [settled, setSettled] = useState(logoReady)
@@ -19,7 +19,7 @@ export default function Header({ lang, onLangChange, onSettingsOpen, logoReady =
     }}>
       <div className="hdr-in">
       {/* Brand */}
-      <a href="/" aria-label="AnnaChakra home" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: 'inherit', minWidth: 0 }}>
+      <a href="/" onClick={(e) => { if (onHome && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onHome() } }} aria-label="AnnaChakra home" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: 'inherit', minWidth: 0 }}>
         {/* Receives the logo from the intro animation (shared layoutId) */}
         <span style={{ width: 36, height: 36, flex: 'none', display: 'inline-flex' }}>
           {settled ? <Logo size="100%" /> : logoReady && (

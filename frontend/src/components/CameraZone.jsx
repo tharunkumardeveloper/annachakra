@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useContext } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { STATUS, MODE } from '../constants.js'
 import { useT, LangCtx } from '../i18n.js'
 import { AlertTriangle, BadgeCheck, ScanSearch, Phone, Eye, EyeOff } from 'lucide-react'
@@ -222,10 +222,10 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
             {hasResult && clsData?.mode === 'crop' && <Marks boxes={clsData.boxes} labels={clsData.box_labels} frame={frame} />}
 
             {/* Classifying spinner */}
-            <AnimatePresence>
+            <>
               {phase === 'classifying' && (
                 <motion.div
-                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                   style={{
                     position: 'absolute', inset: 0,
                     background: 'rgba(0,0,0,.5)',
@@ -246,13 +246,13 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                   <ScanSteps mode={mode} t={t} />
                 </motion.div>
               )}
-            </AnimatePresence>
+            </>
 
             {/* Top-3 confidence bar REMOVED — shown in composition card below instead */}
           </div>
 
           {/* Result strip — BELOW the photo, never overlapping */}
-          <AnimatePresence>
+          <>
             {hasResult && binInfo && (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
@@ -294,7 +294,7 @@ export default function CameraZone({ img64, clsData, phase, mode, onFile, onPick
                 </div>
               </motion.div>
             )}
-          </AnimatePresence>
+          </>
 
           {/* Analysing label shown below photo while waiting for LLM */}
           {phase === 'analysing' && !hasResult && (

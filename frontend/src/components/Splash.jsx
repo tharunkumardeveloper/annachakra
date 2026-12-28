@@ -45,7 +45,7 @@ export default function Splash({ onDone }) {
   return (
     <motion.div
       className="splash" onClick={() => doneRef.current()} role="presentation"
-      initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45, ease: EASE }}
+      initial={{ opacity: 1 }} transition={{ duration: 0.45, ease: EASE }}
     >
       {/* soft field-light behind the emblem */}
       <motion.div className="splash-glow" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: at(0.9), duration: 1.4, ease: EASE }} />
