@@ -333,3 +333,49 @@ def test_a_time_from_earlier_in_the_talk_is_not_taken_again(hear):
     assert hear("sorry, I said it wrong", {"intent": "fix", "days_ago": 60}, asking="step")["days_ago"] is None
     assert hear("sorry it was three months ago", {"intent": "fix", "days_ago": 90}, asking="step")["days_ago"] == 90
     assert hear("மூணு மாசம் ஆச்சு", {"intent": "ripe", "days_ago": 90}, asking="when")["days_ago"] == 90
+
+
+PLAN = {"crop_plan": "groundnut: field, sow, water, watch, harvest; now at step water"}
+
+
+@pytest.mark.parametrize("said", ["when should I water it?", "how often do I give water?", "இது எப்போ தண்ணி ஊத்தணும்?", "idhuku eppo thanni oothanum?", "पानी कब देना है?", "kab pani dena hai", "ఎప్పుడు నీరు పెట్టాలి?", "ಯಾವಾಗ ನೀರು ಹಾಕಬೇಕು?"])
+@pytest.mark.parametrize("ai", ["sow", "chat", "needs", "grow"])
+def test_when_to_water_is_never_answered_with_a_crop_list(hear, said, ai):
+    assert hear(said, {"intent": ai, "reply": "x"}, facts=PLAN, asking="step")["kind"] == "irrigate"
+
+
+def test_rain_and_how_much_water_are_not_the_watering_day(hear):
+    assert hear("when will it rain?", {"intent": "chat", "reply": "x"})["kind"] == "chat"
+    assert hear("how much water does wheat need?", {"intent": "chat", "crop": "wheat", "reply": "Wheat needs steady water."})["kind"] == "chat"
+
+
+def test_inside_a_plan(hear):
+    r = hear("I bought it, how do I put it in the soil?", {"intent": "step", "step": "sow"}, facts=PLAN, asking="step")
+    assert (r["step"], r["bought"]) == ("sow", True)
+    assert hear("ரெண்டு வாரம் ஆகுது, இப்போ என்ன பண்ணணும்?", {"intent": "step", "days_ago": 14}, facts=PLAN, asking="step")["days_ago"] == 14
+    assert hear("spots came 3 days ago", {"intent": "chat", "days_ago": None, "reply": "x"}, facts=PLAN, asking="step")["days_ago"] is None       # not the sowing day
+    assert hear("what about this?", {"intent": "sow"}, facts=PLAN, asking="step")["intent"] is None                                              # never the crop list again
+    assert hear("which crop should I sow?", {"intent": "sow"}, facts=PLAN, asking="step")["intent"] == "sow"
+
+
+def test_last_watering(hear):
+    assert hear("3 days ago", {"intent": "irrigate"}, asking="last")["watered_ago"] == 3
+    assert hear("yesterday", {"intent": "irrigate", "watered_ago": 1}, asking="last")["watered_ago"] == 1
+    assert hear("3 days ago", {"intent": "irrigate", "days_ago": 3}, asking="last")["days_ago"] is None
+
+
+def test_this_crop_or_that_one_is_talked_about(hear):
+    r = hear("will rice be right, or groundnut?", {"intent": "sow", "crop": "rice", "reply": "Groundnut suits your red soil better."}, facts={"crops_shown": "groundnut; tomato"})
+    assert r["kind"] == "chat"
+
+
+@pytest.mark.parametrize("said", ["சரி, நிலக்கடலை போடணும்னா நான் என்ன பண்ணணும் மேம்?", "how do I grow groundnut?", "मूंगफली कैसे उगाएं"])
+@pytest.mark.parametrize("ai", ["chat", "sow", "grow"])
+def test_how_to_grow_one_crop_is_the_plan(hear, said, ai):
+    assert hear(said, {"intent": ai, "crop": "groundnut", "reply": "Transplant it."}, facts={"crops_shown": "groundnut; tomato"})["kind"] == "grow"
+
+
+@pytest.mark.parametrize("said", ["how do I pick them?", "எப்படி பறிக்கணும்?", "कैसे तोड़ें?"])
+def test_how_to_pick_goes_to_that_step_of_the_harvest_talk(hear, said):
+    r = hear(said, {"intent": "ripe"}, facts={"crop_plan": "tomato: harvest talk, h_wait, h_ripe, h_pick, h_after; now at step h_wait"}, asking="step")
+    assert (r["kind"], r["step"]) == ("step", "h_pick")

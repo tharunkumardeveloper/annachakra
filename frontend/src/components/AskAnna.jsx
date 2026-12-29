@@ -11,10 +11,11 @@ import { FARM_CROPS } from './FarmBrief.jsx'
 import { makePlan, predict, pricesToday, issueOf, FORECAST_CROPS, rs, num, monthText, dayText, profitSaid, lossText, planFacts, say, talkOn } from '../forecast.js'
 import { saveFarm } from '../plots.js'
 import { subsOf, harvestSteps, stepText, needsOf } from './AnnaCards.jsx'
+import { WATER_CROPS, waterHead } from './WaterCard.jsx'
 import Talk from './Talk.jsx'
 
 const ASK = { sow: 'as_sow', harvest: 'as_harvest', price: 'as_price' }
-const Q = { district: 'as_d', crop: 'as_crop', sell: 'as_m3', water: 'as_w', acres: 'la_acres', soil: 'la_soil', sown: 'as_m2', when: 'hv_when', pest: 'pe_ask' }
+const Q = { district: 'as_d', crop: 'as_crop', sell: 'as_m3', water: 'as_w', acres: 'la_acres', soil: 'la_soil', sown: 'as_m2', when: 'hv_when', last: 'wa_ask_last', pest: 'pe_ask' }
 const SOILS = ['red', 'black', 'loam', 'sandy', 'clay'], PESTS = ['worm', 'sucking', 'whitefly', 'thrips', 'mites', 'fruit_fly']
 // What to ask on the other two pages: Harvest Grade and Food Saver
 const MODE_ASK = { produce: ['an_g1', 'an_g2', 'an_g3'], food: ['an_f1', 'an_f2', 'an_f3'] }
@@ -57,6 +58,8 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
   const noPlace = useRef(0)
   const toldOwn = useRef(false)      // "your own field may differ" is always on the screen; aloud, once a talk is enough
   const season = useRef(null)       // the crop whose season plan is on the screen
+  const shown = useRef(null)        // the crops put side by side last
+  const grown = useRef({})          // crop -> { sown, last }: the days they told us, never asked for twice
   const slots = useRef({}), asking = useRef(null), taps = useRef({}), near = useRef(null)
 
   const own = () => { if (toldOwn.current) return ''; toldOwn.current = true; return t('sp_own') }
@@ -102,7 +105,8 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
   // The answers to an open question that can be tapped
   const options = async (k) => {
     const now = new Date().getMonth(), else_ = slots.current.auto && k !== 'district' ? [[t('as_else'), { other_place: true }]] : []
-    if (k === 'when') return [...[0, 11, 10, 9, 8].map(i => { const m = (now + i) % 12 + 1; return [monthText(m, L.current.lang), { month: m }] }), [t('hv_notyet'), { kind: 'grow', crop_name: slots.current.hv }]]
+    if (k === 'last') return [...[0, 3, 7, 14].map(n => [n ? t('wa_ago', { n }) : t('today_l'), { watered_ago: n }]), [t('wa_never'), { kind: 'unsure' }]]
+    if (k === 'when') return [...[0, 11, 10, 9, 8].map(i => { const m = (now + i) % 12 + 1; return [monthText(m, L.current.lang), { month: m }] }), [t('hv_notyet'), { kind: 'grow', crop_name: slots.current.wa || slots.current.hv }]]
     if (k === 'step') return seasonPairs('plan', season.current)
     if (k === 'crop') return [...FORECAST_CROPS.map(x => [t(`cn_${x}`), { crop: x }]), ...else_]
     if (k === 'acres') return [...[1, 2, 3, 5].map(n => [String(n), { acres: n }]), [t('la_skip'), { acres: 1 }]]
@@ -132,6 +136,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
     const mine = [land().place && `place ${land().place}`, l.acres && `${l.acres} acres`, l.soil && l.soil !== 'any' && `${l.soil} soil`, l.water && (l.water === 'rainfed' ? 'only rain' : 'has a well, canal or pump')].filter(Boolean).join(', ')
     if (mine) f.my_land = mine
     if (season.current) f.crop_plan = `${season.current.crop}: ${season.current.hv ? `harvest talk, sown ${season.current.sown || 'not known'}, ` : ''}${season.current.steps.map(s => `${s.k}${s.from ? ` ${s.from}` : ''}`).join(', ')}; now at step ${season.current.steps[season.current.at || 0].k}`
+    else if (shown.current) f.crops_shown = shown.current.map(c => `${c.crop}${c.days ? ` ${c.days[0]}-${c.days[1]} days` : ''}${c.low != null ? ` Rs ${c.low} to ${c.high}` : ''}`).join('; ').slice(0, 255)
     if (p?.name) f.near = p.name
     if (farm && !farm.demo) f.my_farm = [farm.crop, farm.sown && `${farm.planned ? 'to be sown' : 'sown'} ${farm.sown}`, farm.water, farm.type].filter(Boolean).join(', ')
     if (p?.lat != null) {
@@ -182,6 +187,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
   const seasonChips = (tab, r) => chips(seasonPairs(tab, r))
   // "When do I harvest?": which crop, when it was sown, and then the harvest itself, one step at a time
   const harvestTalk = async (name, sown, { at: step = 0, all, fixed } = {}) => {
+    delete slots.current.wa
     if (!name) { slots.current.hv = true; return await question('crop') }
     const d = slots.current.district || land().district || near.current?.[0], farm = LS.get('farm', null)
     const r0 = await predict({ action: 'season', crop: name, district: d?.id, at: at(), acres: slots.current.acres || 1, lang: L.current.lang, sown: typeof sown === 'string' ? sown : undefined })
@@ -192,6 +198,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
     const { left, month, steps } = sown === 'unsure' ? { left: null, steps: harvestSteps({ steps: [] }, localDay()).steps } : harvestSteps(r0, localDay())
     const r = { ...r0, hv: true, sown: sown === 'unsure' ? '' : sown, steps, at: Math.min(step, steps.length - 1), lang: L.current.lang, district: r0.district || d }
     season.current = r; asking.current = all ? null : 'step'
+    if (r.sown) grown.current[r.crop] = { ...grown.current[r.crop], sown: r.sown }
     const intro = step && !all ? '' : [fixed && t('hv_fix'), left == null ? t('hv_no') : left > 7 ? t('hv_left', { crop: r.name, w: Math.round(left / 7), m: monthText(month, L.current.lang) }) : t('hv_now', { crop: r.name })].filter(Boolean).join(' ')
     const redo = () => harvestTalk(r.crop, sown, { at: r.at, all }), last = r.at === steps.length - 1
     const tell = (s) => subsOf(t, r, s, L.current.lang).map((x, i) => (i ? x.text : `${t(`se_${s.k}`)}. ${x.text}`))
@@ -206,26 +213,65 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
     return exact > localDay() ? localDay() : exact
   }
 
+  // "When do I water?": the day they sowed, the last watering, and then the answer from the soil and the weather. After it the plan goes on where it was
+  const waterTalk = async (name, told = {}) => {
+    if (!name) { slots.current.wa = true; return await question('crop') }
+    const d = slots.current.district || land().district || (await here())?.[0], cur = season.current?.crop === name ? season.current : null, farm = LS.get('farm', null)
+    const get = (sown) => predict({ action: 'season', crop: name, district: d?.id, at: at(), acres: slots.current.acres || 1, lang: L.current.lang, sown })
+    const know = { ...grown.current[name], ...told }
+    let r = await get(know.sown || undefined)
+    if (!r.available) return r.reason === 'no_guide' ? advise('other_crop', slots.current, { crop: name }) : fail(r.reason)
+    if (!know.sown && farm && !farm.demo && !farm.planned && farm.sown && farm.crop === r.farm_crop) know.sown = farm.sown
+    if (know.last == null && farm && !farm.demo && farm.crop === r.farm_crop && farm.watered && farm.watered !== 'never') know.last = farm.watered
+    grown.current[r.crop] = know
+    const wet = r.steps.findIndex(s => s.k === 'water'), before = cur && !cur.hv && (cur.at || 0) < wet - 1
+    Object.assign(slots.current, { wa: r.crop, hvName: r.name, grow: r.crop })
+    // Not in the ground yet: only what to do about water later
+    if (told.no || (!know.sown && (before || cur?.hv))) return cur?.hv ? await harvestTalk(r.crop, cur.sown || 'unsure', { at: 0 }) : await grow(r.crop, 'plan', { at: wet })
+    if (!know.sown) return await question('when')
+    if (know.last === undefined && WATER_CROPS.includes(r.farm_crop)) return await question('last')
+    const soil = ['loam', 'black', 'clay'].includes(slots.current.soil || land().soil) ? 'loam' : 'sandy'          // red or not said: dries sooner, so she says to look sooner
+    const p = spot.current, last = know.last === 'never' || know.last < know.sown ? null : know.last
+    const w = WATER_CROPS.includes(r.farm_crop) ? await predict({ action: 'water', crop: r.farm_crop, sown: know.sown, last, soil, ...(p?.lat != null && (!p.approx || !d) ? { lat: p.lat, lon: p.lon } : { district: d?.id }) }) : {}
+    if (!cur?.hv) { r = { ...r, sown: know.sown, at: wet, lang: L.current.lang, district: r.district || d }; season.current = r } else r = cur
+    asking.current = 'step'
+    const at_ = r.hv ? Math.max(0, r.steps.findIndex(s => s.k === 'h_wait')) : wet, s = r.steps[at_]
+    const head = w.available ? `${waterHead(t, w)}.` : w.reason === 'near_harvest' ? t('wa_late') : '', rule = s.k === 'water' ? stepText(t, s, L.current.lang) : ''
+    const parts = [head || rule || t('wa_feel'), head && t('wa_feel'), t('st_ask1')].filter(Boolean)
+    reply(parts.join(' '), { card: { type: 'season', tab: 'plan', r, step: at_, follow: [0, 0, 0] }, redo: () => waterTalk(r.crop), next: seasonChips('plan', r), parts })
+  }
+  const dayAgo = (n) => localDay(Date.now() - n * 864e5)
+  // The place of a step in the plan on the screen, by the name the server gave it
+  const stepAt = (k) => {
+    const same = { sow: ['sow', 'nursery', 'plant'], plant: ['plant', 'sow', 'transplant'], nursery: ['nursery', 'sow'], transplant: ['transplant', 'sow', 'plant'], harvest: ['harvest', 'h_pick'] }[k] || [k]
+    return same.map(x => season.current.steps.findIndex(s => s.k === x)).find(i => i >= 0) ?? -1
+  }
+
   // One step at a time: two or three small things to do, each with its picture, and then it is the farmer's turn
   const grow = async (name, tab = 'plan', { at: step, all, got } = {}) => {
     const d = slots.current.district || (await here())?.[0]
+    const hvNow = tab !== 'plan' && season.current?.hv && season.current.crop === name ? season.current : null       // a side question in the harvest talk: that talk goes on after it
     const old = season.current?.hv ? null : season.current, same = old && old.crop === name && old.lang === L.current.lang && old.acres === (slots.current.acres || 1)
-    const r = same ? old : await predict({ action: 'season', crop: name, district: d?.id, at: at(), acres: slots.current.acres || 1, lang: L.current.lang })
+    const r = same ? old : await predict({ action: 'season', crop: name, district: d?.id, at: at(), acres: slots.current.acres || 1, lang: L.current.lang, sown: grown.current[name]?.sown })
     if (!r.available) return r.reason === 'no_guide' ? advise('other_crop', { ...slots.current, district: d }, { crop: name }) : fail(r.reason)
     r.lang = L.current.lang; r.district ||= d
     const begun = old?.crop === r.crop && old.at != null
-    r.at = Math.min(step ?? (begun ? old.at : 0), r.steps.length - 1)
-    season.current = r; asking.current = tab === 'plan' && !all ? 'step' : null
+    r.sown ||= grown.current[r.crop]?.sown || ''
+    r.at = Math.min(step ?? (begun ? old.at : r.sown ? r.steps.findIndex(s => s.k === 'water') : 0), r.steps.length - 1)
+    season.current = hvNow || r
+    // After "where do I buy it?" the plan goes on: she asks for the next step, and "ok" is understood
+    const talk_ = hvNow || (begun ? r : null), more_ = talk_ && (talk_.at || 0) < talk_.steps.length - 1, back = more_ ? t('st_ask1') : talk_ && !hvNow ? t('st_end') : ''
+    asking.current = tab === 'plan' ? (all ? null : 'step') : back ? 'step' : null
     slots.current = { ...slots.current, grow: r.crop }
     const lang = L.current.lang, crop = lang === 'en-IN' ? r.name.toLowerCase() : r.name, redo = () => grow(r.crop, tab, { at: r.at, all })
-    const show = (text, card = {}, more = {}) => reply(text, { card: { type: 'season', tab, r, ...card }, redo, next: seasonChips(tab, r), ...more })
+    const show = (text, card = {}, more = {}) => reply(text, { card: { type: 'season', tab, r, ...card }, redo, next: chips([...(tab !== 'plan' && more_ ? [[t('st_next'), { kind: 'next' }]] : []), ...seasonPairs(tab, r)]), ...more })
     pestOn.current = null
-    if (tab === 'needs') return show(t('ne_say', { crop, list: needsOf(r).slice(0, 3).map(k => t(`ne_${k}`)).join(', ') }).replace(/([:,] )([A-Z])/g, (_, a, b) => a + b.toLowerCase()))
-    if (tab === 'buy') return show(t('bu_say'))
+    if (tab === 'needs') return show(t('ne_say', { crop, list: needsOf(r).slice(0, 3).map(k => t(`ne_${k}`)).join(', ') }).replace(/([:,] )([A-Z])/g, (_, a, b) => a + b.toLowerCase()) + (back && ` ${back}`))
+    if (tab === 'buy') return show([t('bu_say'), back].filter(Boolean).join(' '))
     if (tab === 'money') {
       const days = {}, india = {}, now = r.district ? await pricesToday([r.crop], r.district.state, days, india, 5000) : {}
       const p = now[r.crop] || india[r.crop] || null, q = r.typical
-      return show(t('mo_say1', { crop }), { price: p }, { parts: [[t('mo_say1', { crop }), q && t('mo_typ', { a: q.low, b: q.high }), p ? t('mo_price', { p: rs(p) }) : t('mo_noprice'), q && p && t('mo_sale', { n: q.low, v: rs(Math.round(q.low * p / 1000) * 1000) })].filter(Boolean).join(' ')] })
+      return show([t('mo_say1', { crop }), back].filter(Boolean).join(' '), { price: p }, { parts: [[t('mo_say1', { crop }), q && t('mo_typ', { a: q.low, b: q.high }), p ? t('mo_price', { p: rs(p) }) : t('mo_noprice'), q && p && t('mo_sale', { n: q.low, v: rs(Math.round(q.low * p / 1000) * 1000) }), back].filter(Boolean).join(' ')] })
     }
     const intro = [got && t('st_got'), !begun && t('st_intro', { crop: r.name }), !begun && (r.now ? t('se_now') : t('se_wait', { m: monthText(+r.start.slice(5, 7), lang) }))].filter(Boolean).join(' ')
     if (all) {
@@ -240,7 +286,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
   const listOf = (crops) => crops.slice(0, 4).map(c => (L.current.lang === 'en-IN' ? c.name.toLowerCase() : c.name)).join(', ')
   const cropList = (s, also) => predict({ action: 'season', month: s.month || undefined, water: s.water, soil: s.soil, also, district: s.district?.id, at: at(), lang: L.current.lang }, 8000)
   const compare = (text, crops, month, redo, more = {}) => {
-    asking.current = null
+    asking.current = null; shown.current = crops; season.current = null
     reply(text, { card: { type: 'compare', crops, month }, redo, next: chips(crops.map(c => [c.name, { kind: 'grow', crop_name: c.crop }])), ...more })
   }
   const picks = async (s, more = {}) => {
@@ -383,7 +429,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
     const k = heard.ask
     if (k === 'name') { asking.current = 'name'; return reply(heard.reply, { next: chips([]) }) }
     if (['district', 'acres', 'soil', 'water'].includes(k)) { if (k !== 'district') slots.current.intent ||= 'sow'; return await question(k, '', heard.reply) }
-    return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(asking.current === 'step' && season.current ? seasonPairs('plan', season.current) : starters()) })
+    return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(asking.current === 'step' && season.current ? seasonPairs('plan', season.current) : shown.current && !season.current ? shown.current.slice(0, 4).map(c => [c.name, { kind: 'grow', crop_name: c.crop }]) : starters()) })
   }
 
   const send = async (text, opts) => {
@@ -447,6 +493,24 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
       // "When do I harvest?", and the answers to what she asks for it; "sorry, it was October" corrects the day
       const inHv = slots.current.hv && ['crop', 'when'].includes(open_), named_ = [...Array(12)].some((_, i) => [L.current.lang, 'en-IN'].some(l => ` ${plainKey(text)} `.includes(` ${plainKey(monthText(i + 1, l))}`))),
         day = open_ === 'when' || named_ || heard.days_ago > 0 ? sownOf(open_ === 'when' || named_ ? heard : { days_ago: heard.days_ago }) : null, hvNow = season.current?.hv && open_ === 'step'
+      // When to water, and the answers to what she asks for it
+      const wa = slots.current.wa, plan_ = season.current?.crop
+      if (wa === true && open_ === 'crop' && (heard.crop_name || heard.crop)) return await waterTalk(heard.crop_name || heard.crop)
+      if (typeof wa === 'string' && open_ === 'when') {
+        const on = sownOf(heard)
+        if (on || heard.kind === 'unsure' || heard.kind === 'grow') return await waterTalk(wa, on ? { sown: on } : { no: true })
+      }
+      if (typeof wa === 'string' && open_ === 'last' && (heard.watered_ago != null || heard.kind === 'unsure')) return await waterTalk(wa, { last: heard.watered_ago != null ? dayAgo(heard.watered_ago) : 'never' })
+      if (plan_ && !season.current.hv && heard.days_ago > 0 && heard.kind !== 'ripe') grown.current[plan_] = { ...grown.current[plan_], sown: dayAgo(heard.days_ago) }
+      if (heard.kind === 'irrigate') return await waterTalk(heard.crop_name || plan_ || slots.current.grow || '', heard.watered_ago != null ? { last: dayAgo(heard.watered_ago) } : {})
+      // "How do I put it in the soil?", "I bought it, now how do I sow?": that very step
+      if (plan_ && heard.step && (heard.kind === 'step' || heard.bought || season.current.hv && heard.kind === 'ripe' && !heard.days_ago && !heard.crop_name && ['h_pick', 'h_after', 'harvest'].includes(heard.step) && open_ === 'step') && stepAt(heard.step) >= 0) {
+        const i = stepAt(heard.step)
+        return season.current.hv ? await harvestTalk(plan_, season.current.sown || 'unsure', { at: i }) : await grow(plan_, 'plan', { at: i, got: heard.bought })
+      }
+      // "I sowed two weeks ago, what now?": the plan moves on to a growing crop
+      if (plan_ && !season.current.hv && heard.days_ago > 0 && heard.kind !== 'ripe' && heard.kind !== 'pest') return await grow(plan_, 'plan', { at: season.current.steps.findIndex(s => s.k === 'water') })
+      if (heard.kind === 'step') return await advise('open', slots.current)
       if (heard.kind === 'ripe') return await harvestTalk(heard.crop_name || season.current?.crop || slots.current.grow || (typeof slots.current.hv === 'string' && slots.current.hv) || '', day || (hvNow && !heard.crop_name && season.current.sown) || null)
       if (inHv && open_ === 'crop' && heard.crop_name) return await harvestTalk(heard.crop_name, day)
       if (inHv && open_ === 'crop' && heard.crop) return await harvestTalk(heard.crop, day)

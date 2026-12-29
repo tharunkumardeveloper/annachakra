@@ -61,11 +61,28 @@ export const needsOf = (r) => ['seed', 'compost', 'soil', 'water', ...(r.traps ?
 const NEED = { seed: [Sprout], compost: [Recycle], soil: [FlaskRound], water: [Droplets, 'water_base'], trap: [Leaf, 'yellow_trap'], neem: [Leaf, 'nske'] }
 
 const NEED_PHOTO = { compost: 'compost', soil: 'soiltest' }
-const near = (what, d) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${what} near ${d ? `${d.name}, ${d.state}` : 'me'}`)}`
+const near = (what, at) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${what} near ${at || 'me'}`)}`
 export const NSC = 'https://www.mystore.in/en/collection/nsc'
 
+// The real places near the farmer on a map inside the card, one kind at a time. The links stay when the map cannot load
+const PLACES = { shop: [Store, 'fertilizer and seed shops'], kvk: [Sprout, 'Krishi Vigyan Kendra'], soil: [FlaskRound, 'soil testing laboratory'] }
+function Buy({ t, lang, district, place }) {
+  const [k, setK] = useState('shop'), [online, setOnline] = useState(navigator.onLine !== false)
+  useEffect(() => { const f = () => setOnline(navigator.onLine !== false); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f) } }, [])
+  // The town they said (Chennai) beats the nearest district of our records (Thiruvallur)
+  const said = place?.said && place.name && (!district || LS.get('land', null)?.district?.id === district.id) ? [place.name.split(',')[0], district?.state].filter(Boolean).join(', ') : ''
+  const at = said || (district ? `${district.name}, ${district.state}` : place?.name || (place?.lat != null ? `${place.lat},${place.lon}` : '')), what = PLACES[k][1]
+  return (
+    <div className="ac-buy">
+      {at && online && <iframe key={k} className="ac-map" title={t(`bu_${k}`)} loading="lazy" referrerPolicy="no-referrer" src={`https://www.google.com/maps?q=${encodeURIComponent(`${what} near ${at}`)}&hl=${lang}&output=embed`} />}
+      <div className="ac-near">{Object.entries(PLACES).map(([x, [I]]) => <button key={x} type="button" className={x === k ? 'on' : ''} aria-pressed={x === k} onClick={() => setK(x)}><I size={16} /><span>{t(`bu_${x}`)}</span></button>)}</div>
+      {[[MapPin, k, near(what, at)], [BadgeCheck, 'nsc', NSC], [Phone, 'call', 'tel:18001801551']].map(([I, x, href], i) => (
+        <a key={i} href={href} target="_blank" rel="noreferrer"><I size={18} /><span><b>{t(`bu_${x}`)}</b><small>{i === 2 ? '1800-180-1551' : t(i ? 'bu_nsc_d' : 'bu_shop_d')}</small></span><ExternalLink size={14} /></a>))}
+    </div>)
+}
+
 // One crop from seed to sale: the field grows while Anna tells the steps
-function Season({ c, live, t, lang, onAsk, onSay, onPick }) {
+function Season({ c, live, t, lang, onAsk, onSay, onPick, place }) {
   const r = c.r, [step, setStep] = useState(c.step || 0), [sub, setSub] = useState(0), tapped = React.useRef(false)
   useEffect(() => { if (live && c.follow) return player.onPart(i => { if (c.all && !tapped.current) { if (c.follow[i] != null) { setSub(0); setStep(c.follow[i]) } } else if (i < 3) setSub(i) }) }, [live, c])
   // A step they tap is told at once, and only that one: it cuts off the long reading
@@ -96,8 +113,7 @@ function Season({ c, live, t, lang, onAsk, onSay, onPick }) {
         {credits.length > 0 && <p className="src-line">{credits.map((x, i) => <React.Fragment key={x.page}>{i ? ' · ' : ''}<a href={x.page} target="_blank" rel="noreferrer">{x.artist}, {x.license}</a></React.Fragment>)}</p>}
       </>}
       {mine.length > 0 && <Credits photos={mine} />}
-      {tab === 'buy' && <div className="ac-buy">{[[Store, 'shop', near('seed shop', r.district)], [BadgeCheck, 'nsc', NSC], [Sprout, 'kvk', near('Krishi Vigyan Kendra', r.district)], [FlaskRound, 'soil', near('soil testing laboratory', r.district)], [Phone, 'call', 'tel:18001801551']].map(([I, k, href], i) => (
-        <a key={k} href={href} target="_blank" rel="noreferrer" style={{ animationDelay: `${i * 90}ms` }}><I size={19} /><span><b>{t(`bu_${k}`)}</b><small>{k === 'call' ? '1800-180-1551' : t(`bu_${k}_d`)}</small></span>{k === 'shop' ? <MapPin size={15} /> : <ExternalLink size={14} />}</a>))}</div>}
+      {tab === 'buy' && <Buy t={t} lang={lang} district={r.district} place={place} />}
       {tab === 'money' && <>
         <div className="ac-money">
           <div><small>{t('mo_typ_l')}</small><b>{r.typical ? `${r.typical.low}–${r.typical.high}` : '—'}</b><span>{r.typical ? t('mo_q') : ''}</span></div>
@@ -181,7 +197,7 @@ export default function AnnaCard({ c, live, lang, onPick, onAsk, place, onPlace,
   if (c.type === 'pick') return <Pick c={c} t={t} onPick={onPick} />
   if (c.type === 'pest') return <Pest c={c} t={t} onPick={onPick} />
   if (c.type === 'farm') return <Farm t={t} onShow={onShow} onPick={onPick} />
-  if (c.type === 'season') return <Season c={c} live={live} t={t} lang={lang} onAsk={onAsk} onSay={onSay} onPick={onPick} />
+  if (c.type === 'season') return <Season c={c} live={live} t={t} lang={lang} onAsk={onAsk} onSay={onSay} onPick={onPick} place={place} />
   if (c.type === 'weather') return <div className="ac card pad"><WeatherCard place={place} onPlace={onPlace} compact /></div>
   if (c.type === 'range') return (
     <div className="ac card pad ac-range" style={{ '--cc': cropColor(c.crop) }}><CropPhoto crop={c.crop} className="ac-big" />
