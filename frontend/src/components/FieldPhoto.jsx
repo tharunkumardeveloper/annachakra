@@ -27,16 +27,16 @@ function Ring({ days, t }) {
   return <div className="fp-ring" aria-hidden="true"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="30" /><circle className="go" cx="36" cy="36" r="30" pathLength="100" /></svg><b>{days}<small>{t}</small></b></div>
 }
 
-export default function FieldPhoto({ crop, step: s, steps, dayWord }) {
-  const p = stepPhoto(crop, s.k), start = steps[0]?.from
+export default function FieldPhoto({ crop, step: s, steps, dayWord, photo, sub = 0, spaced = true }) {
+  const p = photo || stepPhoto(crop, s.k), start = steps[0]?.from
   const days = s.k === 'harvest' && s.from && start ? Math.round((Date.parse(s.from) - Date.parse(start)) / 864e5) : 0
   return (
     <div className="fp" key={s.k}>
-      {p ? <img src={p.src} alt="" className={`fp-img m${steps.indexOf(s) % 3}`} /> : <span className="fp-img fp-blank" />}
+      {p ? <img key={p.src} src={p.src} alt="" className={`fp-img m${steps.indexOf(s) % 3}`} /> : <span className="fp-img fp-blank" />}
       <span className="fp-shade" />
-      {s.row > 0 && <Spacing row={s.row} gap={s.gap} />}
-      {s.k === 'water' && s.a > 0 && <Watering first={s.first} every={s.b} />}
+      {s.row > 0 && spaced && <Spacing row={s.row} gap={s.gap} />}
+      {s.k === 'water' && !sub && s.a > 0 && <Watering first={s.first} every={s.b} />}
       {s.k === 'watch' && <span className="fp-scan" aria-hidden="true"><i /></span>}
-      {days > 0 && <Ring days={days} t={dayWord} />}
+      {days > 0 && !sub && <Ring days={days} t={dayWord} />}
     </div>)
 }

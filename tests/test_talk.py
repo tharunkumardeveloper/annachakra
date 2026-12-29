@@ -104,7 +104,7 @@ def test_the_soil_question_can_be_reopened(hear):
 
 def test_a_tapped_step_is_told_alone():
     cards = (ROOT / "frontend" / "src" / "components" / "AnnaCards.jsx").read_text(encoding="utf-8")
-    assert cards.count("onClick={() => go(i)}") == 2 and "onSay?.(" in cards
+    assert "onClick={() => go(i)}" in cards and "onClick={() => goSub(i)}" in cards and "onSay?.(" in cards
 
 
 @pytest.mark.parametrize("said, kind", [("I want chilli", "grow"), ("chilli poda poren", "grow"), ("I want to know chilli price", "chat"), ("how much water chilli want", "chat")])
@@ -234,3 +234,61 @@ def test_every_photo_is_free_and_credited():
 def test_rain_always_comes_with_the_weather_card():
     s = (ROOT / "frontend" / "src" / "components" / "AskAnna.jsx").read_text(encoding="utf-8")
     assert "heard.screen === 'weather' && (!seen.current || !heard.reply)" in s
+
+
+@pytest.mark.parametrize("said", ["Aa, kekkudhungala?", "Aa sollunga.", "Hello ungalukku kekkudha"])
+def test_tamil_in_english_letters_is_not_english(hear, said):
+    assert hear(said, {"intent": "chat", "lang": "en-IN", "reply": "x"})["lang"] == "ta-IN"
+    assert hear(said, {"intent": "chat", "lang": "ta-IN", "reply": "x"}, lang="en-IN")["lang"] == "ta-IN"
+
+
+def test_what_she_asks_decides_the_buttons(hear):
+    assert hear("I need some guidance", {"intent": "chat", "lang": "en-IN", "reply": "Gladly. What is your name?", "ask": "name"})["ask"] == "name"
+    s = (ROOT / "frontend" / "src" / "components" / "AskAnna.jsx").read_text(encoding="utf-8")
+    assert "await landFirst()" in s and "talkOnWith(heard)" in s
+
+
+@pytest.mark.parametrize("name", ["रमेश", "రాజు", "முருகன்", "ಮಂಜುನಾಥ", "സുരേഷ്", "হরিপদ"])
+def test_a_name_keeps_its_vowel_signs(hear, name):
+    assert hear(name, {"intent": "chat", "reply": "x", "farmer_name": name + "!"})["farmer_name"] == name
+
+
+def test_a_place_one_letter_off_is_found():
+    assert P.place("Mysoree")[0][0]["name"] == "Mysuru" and not P.place("Zzyqwert")[0]
+    assert P.spoken_lang("Drip irrigation installation cost for tomato", "en-IN", "ta-IN") == "en-IN"
+
+
+@pytest.mark.parametrize("said", ["ok", "next", "Done.", "சரி", "हाँ", "తర్వాత", "ಮುಂದೆ", "ശരി", "હા", "হ্যাঁ", "ਹਾਂ", "ହଁ"])
+def test_the_next_step_comes_when_they_are_ready(hear, said):
+    assert hear(said, {"intent": "chat", "reply": "x"}, asking="step")["kind"] == "next"
+    assert hear(said, {"intent": "chat", "reply": "x"})["kind"] != "next"
+
+
+def test_no_plan_and_which_seed_are_talked_about(hear):
+    for said in ("i dont need plan", "epdi vanganum can u gimme some suggestions of seeds to be bought?", "எந்த விதை வாங்கணும்"):
+        assert hear(said, {"intent": "buy", "reply": None}, asking="step")["kind"] == "chat", said
+    assert hear("i bought it what to do now?", {"intent": "next"}, facts={"crop_plan": "tomato: nursery"}, asking="step")["kind"] == "grow"       # not a reason to skip the step
+    assert hear("i bought it what to do now?", {"intent": "chat", "reply": "x"}, facts={"crop_plan": "tomato: nursery"})["bought"]
+
+
+def test_every_language_has_the_small_steps():
+    for f in (ROOT / "frontend" / "src" / "locales").glob("*.json"):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        assert all(d.get(k) for k in "sb_n1 sb_n2 sb_f1 sb_t1 sb_s1 sb_p1 sb_w1 sb_w2 sb_wa1 sb_hf sb_hg st_intro st_got st_next st_all st_ask1 st_ask2 st_end".split()), f.name
+        assert not any(c.isdigit() for k, v in d.items() if k.startswith("sb_") for c in v)
+
+
+def test_a_place_the_ai_only_knew_is_not_said_back(hear):
+    known = {"crop_plan": "tomato: nursery", "my_land": "place Mysuru, 2 acres"}
+    assert not hear("i bought it what to do now?", {"intent": "chat", "district": "Mysuru", "reply": "x"}, facts=known, asking="step")["district"]
+    assert hear("im from mysuru", {"intent": "chat", "district": "Mysuru", "reply": "x"}, facts=known)["district"]["name"] == "Mysuru"
+
+
+@pytest.mark.parametrize("said, crop", [("தக்காளி போடணும்", "tomato"), ("टमाटर लगाना है", "tomato"), ("టమాటా వేయాలి", "tomato")])
+def test_a_crop_they_choose_starts_the_steps(hear, said, crop):
+    assert hear(said, {"intent": "chat", "crop": crop, "reply": "a long talk"})["kind"] == "grow"
+
+
+def test_no_seed_names_are_made_up():
+    s = (ROOT / "api" / "predict.py").read_text(encoding="utf-8")
+    assert s.count("NEVER name a variety") == 2 and "Never name a seed variety" in s and "one or two well known varieties" not in s

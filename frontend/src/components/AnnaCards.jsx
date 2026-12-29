@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { ArrowRight, BadgeCheck, CalendarDays, ExternalLink, FlaskRound, Droplets, IndianRupee, MapPin, Phone, ShoppingBasket, Sprout, Tractor, Recycle, Leaf, Search, Store, Camera, Clock3, Layers, Check, Pencil } from 'lucide-react'
+import { ArrowRight, BadgeCheck, CalendarDays, ExternalLink, FlaskRound, Droplets, IndianRupee, MapPin, Phone, ShoppingBasket, Sprout, Tractor, Recycle, Leaf, Search, Store, Camera, Clock3, Layers, Check, Pencil , ChevronRight } from 'lucide-react'
 import { cropColor } from './CropArt.jsx'
 import { CropPhoto, Credits, photoOf, stockPhoto, slug } from './CropPhoto.jsx'
 import FieldPhoto, { stepPhoto } from './FieldPhoto.jsx'
@@ -24,6 +24,26 @@ export function stepText(t, s, lang) {
   if (s.k === 'harvest') return s.from ? t(s.first ? 'se_harvest_first' : 'se_harvest_all', { m: monthText(+s.from.slice(5, 7), lang) }) : t('se_harvest_no')
   return t(`se_${s.k}_d`)
 }
+// One step in two or three small ones, each with its own picture. Numbers only from the crop guide.
+const FRESH = ['tomato', 'brinjal', 'chilli', 'okra', 'cucumber', 'bottle gourd', 'watermelon', 'cowpea', 'cluster bean', 'coriander', 'cabbage', 'cauliflower', 'grape']
+const GRAIN = ['rice', 'wheat', 'maize', 'gram', 'green gram', 'black gram', 'tur', 'soybean', 'mustard', 'groundnut', 'sesame', 'sunflower', 'pearl millet', 'sorghum', 'finger millet', 'coriander seed']
+const treatPic = (id) => ({ id, src: `/treat/${id}.jpg`, small: `/treat/${id}.jpg`, ...CREDITS[id] })
+export function subsOf(t, r, s, lang) {
+  const ph = (k) => photoOf(r.crop, k), st = stockPhoto, cut = (x) => x.split(/(?<=[.।!?])\s+/).filter(Boolean), rice = r.crop === 'rice'
+  const space = s.row ? { text: t('se_space', { row: s.row, gap: s.gap }), pic: ph('field'), space: true } : null
+  const own = cut(stepText(t, { ...s, row: 0 }, lang))
+  const list = {
+    nursery: () => [{ text: own[0], pic: ph('young') }, { text: t('sb_n1'), pic: ph('seed') }, { text: t('sb_n2'), pic: treatPic('water_base') }],
+    field: () => [{ text: t('sb_f1'), pic: st('plough') }, { text: own[0], pic: st('compost') }, { text: own[1], pic: st('soiltest') }],
+    transplant: () => [{ text: t('sb_t1'), pic: treatPic('water_base') }, { text: own.join(' '), pic: ph('young') }, space],
+    sow: () => [{ text: own[1] || own[0], pic: ph('seed') }, { text: own[1] ? own[0] : '', pic: st('plough') }, space || { text: t('sb_s1'), pic: ph('young') }],
+    plant: () => [{ text: own.join(' '), pic: ph('seed') }, space, { text: t('sb_p1'), pic: ph('young') }],
+    water: () => [{ text: own.join(' '), pic: treatPic('water_base') }, !rice && { text: t('sb_w1'), pic: ph('young') }, !rice && { text: t('sb_w2'), pic: ph('field') }],
+    watch: () => [{ text: own[0], pic: st('pest-worm') }, { text: own.slice(1).join(' '), pic: st('pest-whitefly') }, { text: t('sb_wa1'), pic: ph('field') }],
+    harvest: () => [{ text: own.join(' '), pic: ph('harvest') }, FRESH.includes(r.crop) ? { text: t('sb_hf'), pic: ph('crop') } : GRAIN.includes(r.crop) && { text: t('sb_hg'), pic: ph('crop') }],
+  }[s.k]
+  return list().filter(x => x && x.text)
+}
 export const needsOf = (r) => ['seed', 'compost', 'soil', 'water', ...(r.traps ? ['trap', 'neem'] : [])]
 const NEED = { seed: [Sprout], compost: [Recycle], soil: [FlaskRound], water: [Droplets, 'water_base'], trap: [Leaf, 'yellow_trap'], neem: [Leaf, 'nske'] }
 
@@ -32,14 +52,15 @@ const near = (what, d) => `https://www.google.com/maps/search/?api=1&query=${enc
 export const NSC = 'https://www.mystore.in/en/collection/nsc'
 
 // One crop from seed to sale: the field grows while Anna tells the steps
-function Season({ c, live, t, lang, onAsk, onSay }) {
-  const r = c.r, [step, setStep] = useState(0)
-  useEffect(() => { if (live && c.follow) return player.onPart(i => c.follow[i] != null && setStep(c.follow[i])) }, [live, c])
+function Season({ c, live, t, lang, onAsk, onSay, onPick }) {
+  const r = c.r, [step, setStep] = useState(c.step || 0), [sub, setSub] = useState(0), tapped = React.useRef(false)
+  useEffect(() => { if (live && c.follow) return player.onPart(i => { if (c.all && !tapped.current) { if (c.follow[i] != null) { setSub(0); setStep(c.follow[i]) } } else if (i < 3) setSub(i) }) }, [live, c])
   // A step they tap is told at once, and only that one: it cuts off the long reading
-  const go = (i) => { setStep(i); onSay?.(`${t(`se_${r.steps[i].k}`)}. ${stepText(t, r.steps[i], lang)}`, lang) }
-  const s = r.steps[step], tab = c.tab || 'plan'
+  const go = (i) => { tapped.current = true; r.at = i; setStep(i); setSub(0); onSay?.(subsOf(t, r, r.steps[i], lang).map((x, j) => (j ? x.text : `${t(`se_${r.steps[i].k}`)}. ${x.text}`)), lang) }
+  const goSub = (i) => { tapped.current = true; setSub(i); onSay?.(subs[i].text, lang) }
+  const s = r.steps[step], tab = c.tab || 'plan', subs = subsOf(t, r, s, lang), sb = Math.min(sub, subs.length - 1)
   const tabs = [['plan', CalendarDays], ['needs', ShoppingBasket], ['buy', Store], ['money', IndianRupee]]
-  const mine = tab === 'plan' ? [stepPhoto(r.crop, s.k)] : tab === 'needs' ? [photoOf(r.crop, 'seed'), stockPhoto('compost'), stockPhoto('soiltest')] : []
+  const mine = tab === 'plan' ? subs.map(x => x.pic) : tab === 'needs' ? [photoOf(r.crop, 'seed'), stockPhoto('compost'), stockPhoto('soiltest')] : []
   const credits = needsOf(r).map(k => NEED[k][1]).filter(Boolean).map(k => CREDITS[k]).filter(Boolean)
   return (
     <div className="ac card" style={{ '--cc': cropColor(r.crop) }}>
@@ -47,10 +68,10 @@ function Season({ c, live, t, lang, onAsk, onSay }) {
         <div className="ac-tabs" role="tablist">{tabs.map(([k, I]) => <button key={k} role="tab" aria-selected={tab === k} aria-label={t(`se_tab_${k}`)} title={t(`se_tab_${k}`)} className={tab === k ? 'on' : ''} onClick={() => onAsk(k, r.crop)}><I size={16} /><span>{t(`se_tab_${k}`)}</span></button>)}</div>
       </div>
       {tab === 'plan' && <div className="ac-plan">
-        <div className="ac-scene"><FieldPhoto crop={r.crop} step={s} steps={r.steps} dayWord={t('cp_day1', { a: '' }).replace(/\s+/g, ' ').trim().split(' ').pop()} />{s.from && <span className="ac-date"><CalendarDays size={13} /> {s.k === 'harvest' ? monthText(+s.from.slice(5, 7), lang) : dayMonth(s.from, lang)}{s.to && s.k !== 'harvest' ? ` – ${dayMonth(s.to, lang)}` : ''}</span>}</div>
+        <div className="ac-scene"><FieldPhoto crop={r.crop} photo={subs[sb].pic} sub={sb} spaced={!!subs[sb].space} step={s} steps={r.steps} dayWord={t('cp_day1', { a: '' }).replace(/\s+/g, ' ').trim().split(' ').pop()} />{s.from && <span className="ac-date"><CalendarDays size={13} /> {s.k === 'harvest' ? monthText(+s.from.slice(5, 7), lang) : dayMonth(s.from, lang)}{s.to && s.k !== 'harvest' ? ` – ${dayMonth(s.to, lang)}` : ''}</span>}</div>
         <div className="ac-side"><div className="ac-steps">{r.steps.map((x, i) => { const I = ICON[x.k]; return <button key={x.k} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => go(i)} aria-label={t(`se_${x.k}`)} aria-current={i === step}><I size={17} /></button> })}</div>
-        <div className="ac-say" key={step}><b>{step + 1}. {t(`se_${s.k}`)}</b><p>{stepText(t, s, lang)}</p></div>
-        <div className="ac-film">{r.steps.map((x, i) => { const p = stepPhoto(r.crop, x.k); return <button key={x.k} className={i === step ? 'on' : ''} onClick={() => go(i)} aria-label={t(`se_${x.k}`)}>{p ? <img src={p.small} alt="" loading="lazy" /> : null}</button> })}</div>
+        <div className="ac-say" key={step}><b>{step + 1}/{r.steps.length}. {t(`se_${s.k}`)}</b>{live && step < r.steps.length - 1 && <button type="button" className="ac-next" onClick={() => onPick(t('st_next'), { kind: 'next' })}>{t('st_next')} <ChevronRight size={16} /></button>}</div>
+        <div className="ac-subs">{subs.map((x, i) => <button key={`${step}${i}`} className={i === sb ? 'on' : i < sb ? 'done' : ''} onClick={() => goSub(i)} aria-current={i === sb}>{x.pic && <img src={x.pic.small} alt="" loading="lazy" />}<span>{x.text}</span></button>)}</div>
         <a className="src-line" href={r.source.url} target="_blank" rel="noreferrer">{t('pl_src')} {r.source.name} <ExternalLink size={11} /></a></div>
       </div>}
       {tab === 'needs' && <>
@@ -147,7 +168,7 @@ export default function AnnaCard({ c, live, lang, onPick, onAsk, place, onPlace,
   if (c.type === 'pick') return <Pick c={c} t={t} onPick={onPick} />
   if (c.type === 'pest') return <Pest c={c} t={t} onPick={onPick} />
   if (c.type === 'farm') return <Farm t={t} onShow={onShow} onPick={onPick} />
-  if (c.type === 'season') return <Season c={c} live={live} t={t} lang={lang} onAsk={onAsk} onSay={onSay} />
+  if (c.type === 'season') return <Season c={c} live={live} t={t} lang={lang} onAsk={onAsk} onSay={onSay} onPick={onPick} />
   if (c.type === 'weather') return <div className="ac card pad"><WeatherCard place={place} onPlace={onPlace} compact /></div>
   if (c.type === 'range') return (
     <div className="ac card pad ac-range" style={{ '--cc': cropColor(c.crop) }}><CropPhoto crop={c.crop} className="ac-big" />
