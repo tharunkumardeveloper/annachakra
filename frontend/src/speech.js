@@ -72,7 +72,7 @@ export function splitChunks(text) {
 
 // ── The loudspeaker ────────────────────────────────────────────────────────
 let ctx = null
-const out = () => { try { ctx ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }) } catch { /* no sound on this device */ } return ctx }
+export const out = () => { try { ctx ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }) } catch { /* no sound on this device */ } return ctx }
 // Phones let a page make sound only after a touch: the first touch anywhere opens the loudspeaker
 const unlock = () => { if (!paused && out() && ctx.state !== 'running') ctx.resume().catch(() => {}) }
 for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) window.addEventListener(e, unlock, { capture: true, passive: true })
