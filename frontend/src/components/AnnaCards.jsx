@@ -12,7 +12,7 @@ import { useT, makeT } from '../i18n.js'
 import { player } from '../speech.js'
 import { rs, rsRound, num, dayMonth, monthText } from '../forecast.js'
 
-const ICON = { nursery: Sprout, field: Tractor, transplant: Sprout, sow: Sprout, plant: Sprout, water: Droplets, watch: Search, harvest: ShoppingBasket }
+const ICON = { nursery: Sprout, field: Tractor, transplant: Sprout, sow: Sprout, plant: Sprout, water: Droplets, watch: Search, harvest: ShoppingBasket, h_wait: Droplets, h_ripe: Search, h_pick: ShoppingBasket, h_after: Store }
 const nums = (n) => Math.round(n).toLocaleString('en-IN')
 
 // What each step says. The same sentences are shown and spoken, and all the numbers come from the crop guide.
@@ -27,12 +27,25 @@ export function stepText(t, s, lang) {
 // One step in two or three small ones, each with its own picture. Numbers only from the crop guide.
 const FRESH = ['tomato', 'brinjal', 'chilli', 'okra', 'cucumber', 'bottle gourd', 'watermelon', 'cowpea', 'cluster bean', 'coriander', 'cabbage', 'cauliflower', 'grape']
 const GRAIN = ['rice', 'wheat', 'maize', 'gram', 'green gram', 'black gram', 'tur', 'soybean', 'mustard', 'groundnut', 'sesame', 'sunflower', 'pearl millet', 'sorghum', 'finger millet', 'coriander seed']
+// How the farmer sees that it is ready: by the kind of crop
+const SIGN = { tomato: 'colour', chilli: 'colour', cotton: 'boll', watermelon: 'melon', banana: 'banana', potato: 'root', onion: 'root', turmeric: 'root', groundnut: 'root' }
+const signOf = (c) => SIGN[c] || (GRAIN.includes(c) ? 'grain' : FRESH.includes(c) ? (c === 'grape' ? 'colour' : 'tender') : 'leaf')
+// The harvest as its own few steps, from the day they really sowed
+export function harvestSteps(r, today) {
+  const h = r.steps.find(s => s.k === 'harvest') || {}, w = r.steps.find(s => s.k === 'water') || {}
+  const left = h.from ? Math.round((Date.parse(h.from) - Date.parse(today)) / 864e5) : null
+  return { left, month: h.from ? +h.from.slice(5, 7) : 0, steps: [...(left > 7 ? [{ k: 'h_wait', left, wa: w.a, wb: w.b }] : []), { k: 'h_ripe' }, { k: 'h_pick', ...(h.from && left > 0 ? { from: h.from } : {}) }, { k: 'h_after' }] }
+}
 const treatPic = (id) => ({ id, src: `/treat/${id}.jpg`, small: `/treat/${id}.jpg`, ...CREDITS[id] })
 export function subsOf(t, r, s, lang) {
   const ph = (k) => photoOf(r.crop, k), st = stockPhoto, cut = (x) => x.split(/(?<=[.।!?])\s+/).filter(Boolean), rice = r.crop === 'rice'
   const space = s.row ? { text: t('se_space', { row: s.row, gap: s.gap }), pic: ph('field'), space: true } : null
-  const own = cut(stepText(t, { ...s, row: 0 }, lang))
+  const own = s.k.startsWith('h_') ? [] : cut(stepText(t, { ...s, row: 0 }, lang)), fresh = FRESH.includes(r.crop) || r.crop === 'banana', line = (k, pic) => ({ text: t(k), pic })
   const list = {
+    h_wait: () => [{ text: stepText(t, { k: 'water', a: s.wa, b: s.wb }, lang), pic: treatPic('water_base') }, { text: cut(t('se_watch_d'))[0], pic: st('pest-worm') }, line('hv_w', ph('field'))],
+    h_ripe: () => [line(`hs_${signOf(r.crop)}`, ph('crop')), line('hv_try', ph('field'))],
+    h_pick: () => (fresh ? [line('sb_hf', ph('harvest')), line('hv_gentle', ph('crop'))] : [line('hv_stop', treatPic('water_base')), line('hv_dry', ph('harvest'))]),
+    h_after: () => [line('hv_sort', ph('harvest')), fresh ? line('hv_grade', ph('crop')) : GRAIN.includes(r.crop) && line('sb_hg', ph('crop')), line('hv_price', ph('field'))],
     nursery: () => [{ text: own[0], pic: ph('young') }, { text: t('sb_n1'), pic: ph('seed') }, { text: t('sb_n2'), pic: treatPic('water_base') }],
     field: () => [{ text: t('sb_f1'), pic: st('plough') }, { text: own[0], pic: st('compost') }, { text: own[1], pic: st('soiltest') }],
     transplant: () => [{ text: t('sb_t1'), pic: treatPic('water_base') }, { text: own.join(' '), pic: ph('young') }, space],
@@ -68,7 +81,7 @@ function Season({ c, live, t, lang, onAsk, onSay, onPick }) {
         <div className="ac-tabs" role="tablist">{tabs.map(([k, I]) => <button key={k} role="tab" aria-selected={tab === k} aria-label={t(`se_tab_${k}`)} title={t(`se_tab_${k}`)} className={tab === k ? 'on' : ''} onClick={() => onAsk(k, r.crop)}><I size={16} /><span>{t(`se_tab_${k}`)}</span></button>)}</div>
       </div>
       {tab === 'plan' && <div className="ac-plan">
-        <div className="ac-scene"><FieldPhoto crop={r.crop} photo={subs[sb].pic} sub={sb} spaced={!!subs[sb].space} step={s} steps={r.steps} dayWord={t('cp_day1', { a: '' }).replace(/\s+/g, ' ').trim().split(' ').pop()} />{s.from && <span className="ac-date"><CalendarDays size={13} /> {s.k === 'harvest' ? monthText(+s.from.slice(5, 7), lang) : dayMonth(s.from, lang)}{s.to && s.k !== 'harvest' ? ` – ${dayMonth(s.to, lang)}` : ''}</span>}</div>
+        <div className="ac-scene"><FieldPhoto crop={r.crop} photo={subs[sb].pic} sub={sb} spaced={!!subs[sb].space} step={s} steps={r.steps} dayWord={t('cp_day1', { a: '' }).replace(/\s+/g, ' ').trim().split(' ').pop()} />{s.from && <span className="ac-date"><CalendarDays size={13} /> {/harvest|h_pick/.test(s.k) ? monthText(+s.from.slice(5, 7), lang) : dayMonth(s.from, lang)}{s.to && s.k !== 'harvest' ? ` – ${dayMonth(s.to, lang)}` : ''}</span>}</div>
         <div className="ac-side"><div className="ac-steps">{r.steps.map((x, i) => { const I = ICON[x.k]; return <button key={x.k} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => go(i)} aria-label={t(`se_${x.k}`)} aria-current={i === step}><I size={17} /></button> })}</div>
         <div className="ac-say" key={step}><b>{step + 1}/{r.steps.length}. {t(`se_${s.k}`)}</b>{live && step < r.steps.length - 1 && <button type="button" className="ac-next" onClick={() => onPick(t('st_next'), { kind: 'next' })}>{t('st_next')} <ChevronRight size={16} /></button>}</div>
         <div className="ac-subs">{subs.map((x, i) => <button key={`${step}${i}`} className={i === sb ? 'on' : i < sb ? 'done' : ''} onClick={() => goSub(i)} aria-current={i === sb}>{x.pic && <img src={x.pic.small} alt="" loading="lazy" />}<span>{x.text}</span></button>)}</div>

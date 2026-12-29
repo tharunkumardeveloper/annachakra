@@ -29,7 +29,7 @@ function Ring({ days, t }) {
 
 export default function FieldPhoto({ crop, step: s, steps, dayWord, photo, sub = 0, spaced = true }) {
   const p = photo || stepPhoto(crop, s.k), start = steps[0]?.from
-  const days = s.k === 'harvest' && s.from && start ? Math.round((Date.parse(s.from) - Date.parse(start)) / 864e5) : 0
+  const days = s.left || (s.k === 'harvest' && s.from && start ? Math.round((Date.parse(s.from) - Date.parse(start)) / 864e5) : 0)
   return (
     <div className="fp" key={s.k}>
       {p ? <img key={p.src} src={p.src} alt="" className={`fp-img m${steps.indexOf(s) % 3}`} /> : <span className="fp-img fp-blank" />}

@@ -292,3 +292,37 @@ def test_a_crop_they_choose_starts_the_steps(hear, said, crop):
 def test_no_seed_names_are_made_up():
     s = (ROOT / "api" / "predict.py").read_text(encoding="utf-8")
     assert s.count("NEVER name a variety") == 2 and "Never name a seed variety" in s and "one or two well known varieties" not in s
+
+
+@pytest.mark.parametrize("said", ["naa eppo harvest pannanum?", "rate venam nga naa eppo harvest pannanum?", "when should i harvest", "எப்போ அறுவடை பண்ணணும்", "कब काटूं", "ఎప్పుడు కోయాలి", "ಯಾವಾಗ ಕೊಯ್ಯಬೇಕು", "কবে কাটব", "ક્યારે કાપણી કરું"])
+def test_when_to_harvest_is_never_a_price(hear, said):
+    for ai in ("harvest", "price", "chat", "sow"):
+        r = hear(said, {"intent": ai, "reply": "x"})
+        assert r["kind"] == "ripe" and r["intent"] is None
+
+
+def test_how_long_ago_they_sowed(hear):
+    for said, n in (("2 months ago", 60), ("45 days ago", 45), ("3 weeks", 21), ("60 நாள் ஆச்சு", 60), ("2 महीने पहले", 60)):
+        assert hear(said, {"intent": "ripe", "days_ago": 5}, asking="when")["days_ago"] == n, said
+    assert hear("ரெண்டு மாசம் ஆச்சு", {"intent": "ripe", "days_ago": 60}, asking="when")["days_ago"] == 60
+
+
+@pytest.mark.parametrize("said", ["im sorry i said it wrongly", "sorry i told wrong month", "தப்பா சொல்லிட்டேன்", "गलत बता दिया", "తప్పు చెప్పాను"])
+def test_a_wrong_answer_can_be_corrected(hear, said):
+    assert hear(said, {"intent": "chat", "reply": "x"}, asking="step")["kind"] == "fix"
+
+
+def test_the_harvest_is_counted_from_the_day_they_sowed():
+    import datetime as dt
+    sown = P.today() - dt.timedelta(days=60)
+    r = P.season({"action": "season", "crop": "tomato", "lang": "en-IN", "sown": sown.isoformat()})
+    h = next(s for s in r["steps"] if s["k"] == "harvest")
+    assert dt.date.fromisoformat(h["from"]) - sown == dt.timedelta(days=135)                        # 25 in the nursery and 110 in the field, from the crop guide
+    with pytest.raises(P.Bad):
+        P.season({"crop": "tomato", "sown": (P.today() + dt.timedelta(days=9)).isoformat()})
+
+
+def test_a_bare_crop_says_nothing_about_the_day(hear):
+    assert hear("tomato", {"intent": "ripe", "crop": "tomato", "days_ago": 0, "month": 12}, asking="crop")["days_ago"] is None
+    s = (ROOT / "frontend" / "src" / "components" / "AskAnna.jsx").read_text(encoding="utf-8")
+    assert "if (!sown) return await question('when')" in s and "open_ === 'when' || named_ || heard.days_ago > 0" in s
