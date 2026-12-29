@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { CloudSun, Images, MessageCircle, Sprout, Tractor } from 'lucide-react'
 import AskAnna from './AskAnna.jsx'
 import FarmBrief from './FarmBrief.jsx'
@@ -10,9 +10,9 @@ import { useT } from '../i18n.js'
 
 // The right side of the home screen on a computer: one thing at a time, each as tall as the window, so nothing has to be scrolled.
 // Anna stays mounted behind the other tabs, or the talk would be lost.
-export default function HomeTabs({ mode, place, onPlace, onLang, sprayLog, scanLog, onSample, onClearLog }) {
+export default function HomeTabs({ mode, place, onPlace, onLang, sprayLog, scanLog, onSample, onClearLog, front, onShow }) {
   const t = useT()
-  const [tab, setTab] = useState('anna')
+  const tab = ['farm', 'weather', 'samples'].includes(front) ? front : 'anna', setTab = onShow
   const tabs = [['anna', MessageCircle, 'as_title'], ['farm', Tractor, 'farm_setup'], ['weather', CloudSun, 'tab_weather'], ['samples', Images, 'tab_samples']]
   return (
     <div className="pager home-tabs">
@@ -25,9 +25,9 @@ export default function HomeTabs({ mode, place, onPlace, onLang, sprayLog, scanL
             </button>
           ))}
         </div>
-        <a className="pager-kcc" href="/plan"><Sprout size={16} /><span>{t('pl_title')}</span></a>
+        <button className="pager-kcc" onClick={() => onShow('planner')}><Sprout size={16} /><span>{t('pl_title')}</span></button>
       </div>
-      <div className="pager-body" hidden={tab !== 'anna'}><AskAnna place={place} onPlace={onPlace} onLang={onLang} away={tab !== 'anna'} /></div>
+      <div className="pager-body" hidden={tab !== 'anna'}><AskAnna place={place} onPlace={onPlace} onLang={onLang} away={front !== 'anna' && front} onShow={onShow} /></div>
       {tab === 'farm' && <div className="pager-body"><FarmBrief place={place} sprayLog={sprayLog} scanLog={scanLog} tabs /></div>}
       {tab === 'weather' && <div className="pager-body"><WeatherCard place={place} onPlace={onPlace} /></div>}
       {tab === 'samples' && <div className="pager-body"><div className="pager-stack">

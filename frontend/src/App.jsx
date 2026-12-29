@@ -71,6 +71,9 @@ function App() {
   const captureRef = useRef(null)   // native camera (phones)
   const uploadRef  = useRef(null)   // file picker (all devices)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [autoCam, setAutoCam] = useState(false)   // opened by voice: it takes the photo by itself
+  const byVoice = useRef(false)                   // this scan was asked for by voice: the result is spoken and the talk goes on
+  const [front, setFront] = useState('anna')      // what Anna has put in front: anna | farm | weather | samples | plan | planner | camera
   const [chatLoading, setChatLoading] = useState(false)
   const [passportOpen, setPassportOpen] = useState(false)
   const [settingsUsed, setSettingsUsed] = useState(false)     // mount the drawer only after it is first opened
@@ -175,7 +178,8 @@ function App() {
   // No camera API (old browser / http) → the OS camera app via <input capture>.
   const openUpload = useCallback(() => { setCameraOpen(false); uploadRef.current?.click() }, [])
   const openNativeCamera = useCallback(() => { setCameraOpen(false); captureRef.current?.click() }, [])
-  const openCamera = useCallback(() => {
+  const openCamera = useCallback((voiced) => {
+    byVoice.current = voiced === true; setAutoCam(voiced === true)
     if (navigator.mediaDevices?.getUserMedia && window.isSecureContext) setCameraOpen(true)
     else captureRef.current?.click()
   }, [])
@@ -216,7 +220,7 @@ function App() {
     haptic([10, 50, 20, 50, 30])
     store.addScan({ label: c.mode === 'crop' ? `${c.crop}: ${c.issue}` : c.label, status: c.status?.type, mode: c.mode, img64: store.img64, ts: Date.now() })
 
-    if (!store.autoRead) { /* user turned automatic reading off */ }
+    if (!store.autoRead && !byVoice.current) { /* user turned automatic reading off */ }
     else if (announced !== null) player.append(stepsScript(a, lang), announced, ttsOpts(lang))
     else player.speak(buildScript(a, c, lang), ttsOpts(lang))
   }, [store, ttsOpts, placeName])
@@ -269,13 +273,13 @@ function App() {
 
     if (!c.is_target) {
       store.setPhase('result')
-      if (c.announce && store.autoRead) player.speak(c.announce, ttsOpts(lang))
+      if (c.announce && (store.autoRead || byVoice.current)) player.speak(c.announce, ttsOpts(lang))
       return
     }
 
     // Say the key finding immediately while the advice is being written
     let announced = null
-    if (c.announce && store.autoRead) { player.speak(c.announce, ttsOpts(lang)); announced = player.token }
+    if (c.announce && (store.autoRead || byVoice.current)) { player.speak(c.announce, ttsOpts(lang)); announced = player.token }
 
     try {
       await finish(c, lang, announced)
@@ -472,9 +476,22 @@ function App() {
     store.setPhase('idle')
   }, [store])
 
+  // Anna, or a tap, brings a part of the app to the front. The talk goes on beside it
+  const show = useCallback((what) => {
+    if (['camera', 'grade', 'food'].includes(what)) {
+      const m = { camera: 'crop', grade: 'produce', food: 'food' }[what]
+      if (m !== store.mode) switchMode(m)
+      setFront('camera'); return openCamera(true)
+    }
+    setFront(what || 'anna')
+    if (['farm', 'samples'].includes(what)) setTimeout(() => document.getElementById(`sec-${what}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+  }, [store.mode, switchMode, openCamera])
+  useEffect(() => { if (!cameraOpen) setFront(f => (f === 'camera' ? 'anna' : f)) }, [cameraOpen])
+  useEffect(() => { if (store.phase !== 'idle') setFront('anna') }, [store.phase])
+
   // The logo on the home page goes back to its start without loading the whole site again
   const goHome = useCallback(() => {
-    setCameraOpen(false); setPassportOpen(false); store.setSettingsOpen(false)
+    setFront('anna'); setCameraOpen(false); setPassportOpen(false); store.setSettingsOpen(false)
     if (!busy) store.reset()
     document.querySelectorAll('.app-main, .col-results, .col-capture').forEach(e => e.scrollTo({ top: 0 }))
   }, [store, busy])
@@ -558,7 +575,7 @@ function App() {
                   onConfirm={handleConfirm} onRetake={openCamera}
                   chat={store.phase === 'result' && (
                     <Talk greet={tr('as_hi3')} history={store.history} loading={chatLoading} starters={store.anaData.follow_ups}
-                      lang={store.lang.code} onSend={handleChatSend} onListen={(text) => triggerTTS(text)} />
+                      lang={store.lang.code} onSend={handleChatSend} onListen={(text) => triggerTTS(text)} auto={byVoice.current} />
                   )}
                 />
               </motion.div>
@@ -574,10 +591,12 @@ function App() {
                   {online && <button className="btn btn-primary btn-sm" onClick={checkQueued}>{tr('queued_check')}</button>}
                 </div>
               )}
-              {idle && store.mode === 'crop' && !pc && <AskAnna place={store.place} onPlace={store.setPlace} onLang={store.setLang} />}
+              {idle && store.mode === 'crop' && !pc && <AskAnna place={store.place} onPlace={store.setPlace} onLang={store.setLang} away={!['anna', 'weather'].includes(front) && front} onShow={(w) => w !== 'weather' && show(w)} />}
+              {idle && store.mode === 'crop' && !pc && <span id="sec-farm" className="sec" />}
               {idle && store.mode === 'crop' && !pc && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && store.mode === 'food' && <WasteLog />}
-              {tabs && <HomeTabs mode={store.mode} place={store.place} onPlace={store.setPlace} onLang={store.setLang} sprayLog={store.sprayLog} scanLog={store.scanLog} onSample={handleSample} onClearLog={store.clearLog} />}
+              {tabs && <HomeTabs mode={store.mode} place={store.place} onPlace={store.setPlace} onLang={store.setLang} sprayLog={store.sprayLog} scanLog={store.scanLog} onSample={handleSample} onClearLog={store.clearLog} front={front} onShow={show} />}
+              {idle && !tabs && <span id="sec-samples" className="sec" />}
               {idle && !tabs && <Samples mode={store.mode} onPick={handleSample} />}
               {!tabs && store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
               {!tabs && <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} hasFarm={!!LS.get('farm', null)} />}
@@ -601,9 +620,11 @@ function App() {
 
       <>
         {cameraOpen && (
-          <CameraModal key="cam" mode={store.mode} onCapture={handleFile} onClose={() => setCameraOpen(false)} onUploadInstead={openUpload} onNativeCamera={openNativeCamera} />
+          <CameraModal key="cam" auto={autoCam} mode={store.mode} onCapture={handleFile} onClose={() => setCameraOpen(false)} onUploadInstead={openUpload} onNativeCamera={openNativeCamera} />
         )}
       </>
+
+      {['plan', 'planner'].includes(front) && <div className="plan-over"><Suspense fallback={null}><PlanPage embed={front} onClose={(w) => show(w)} /></Suspense></div>}
 
       <Suspense fallback={null}>
       <>

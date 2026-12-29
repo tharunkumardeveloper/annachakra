@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { X, SwitchCamera, Upload, CameraOff, Smartphone } from 'lucide-react'
 import { useT } from '../i18n.js'
+import { player } from '../speech.js'
 import { LeafOutline } from './Welcome.jsx'
 
 // Live camera for laptops/desktops (and any browser where the native camera
 // picker isn't available). Mobile uses the OS camera via <input capture>.
-export default function CameraModal({ onCapture, onClose, onUploadInstead, onNativeCamera, mode }) {
+export default function CameraModal({ onCapture, onClose, onUploadInstead, onNativeCamera, mode, auto }) {
   const t = useT()
   const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
   const videoRef  = useRef(null)
@@ -85,6 +86,14 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
       onCapture(new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' }))
     }, 'image/jpeg', 0.92)
   }, [ready, onCapture])
+
+  // Opened by voice: nobody can press the button, so it counts to three once Anna has finished speaking
+  const [count, setCount] = useState(auto ? 4 : 0)
+  useEffect(() => {
+    if (!auto || !ready || error || !count) return
+    const id = setTimeout(() => { if (player.state.speaking) return setCount(c => (c === 4 ? 4.5 : 4)); if (count === 1) capture(); setCount(Math.ceil(count) - 1) }, player.state.speaking ? 300 : 1000)
+    return () => clearTimeout(id)
+  }, [auto, ready, error, count, capture])
 
   // Keyboard: Space/Enter = shutter, Esc = close
   useEffect(() => {
@@ -166,6 +175,7 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
               </div>
             </div>
           )}
+          {ready && !error && count > 0 && count < 4 && <div className="cam-count" role="status" aria-label={t('sh_cam', { n: count })} key={count}>{count}</div>}
           {flash && <div style={{ position: 'absolute', inset: 0, background: '#fff', opacity: .7 }} />}
         </div>
 

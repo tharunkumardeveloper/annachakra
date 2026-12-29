@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, ArrowUp, Check, Copy, Keyboard, MessageCircle, Mic, Pause, PhoneOff, Play, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react'
+import { ArrowRight, ArrowUp, Check, Copy, Keyboard, MessageCircle, Mic, Pause, PhoneOff, Play, RotateCcw, Square, Volume2, VolumeX, X } from 'lucide-react'
 import AnnaFace from './AnnaFace.jsx'
 import Dots from './Dots.jsx'
+import AnnaCard from './AnnaCards.jsx'
 import { RemedyStrip } from './TreatPanel.jsx'
 import { player } from '../speech.js'
 import { useVoice } from '../useVoice.js'
@@ -48,7 +49,7 @@ const isEcho = (heard, said) => {
 // Talking with Anna. On phones it opens over the whole screen; on a computer it sits in its card.
 // One tap starts a spoken talk that runs by itself: she hears when you stop, answers aloud, and listens again.
 // Talk over her and she stops for you. Pause holds everything; it goes on from the same word. Say goodbye, or tap End.
-export default function Talk({ history, loading, starters, lang = 'en-IN', onSend, onListen, onExplain, treat, onTreat, greet, plain, onStart, away }) {
+export default function Talk({ history, loading, starters, lang = 'en-IN', onSend, onListen, onExplain, treat, onTreat, greet, plain, onStart, away, onShow, onPick, onAsk, place, onPlace, auto }) {
   const t = useT(), narrow = useNarrow()
   const [open, setOpen] = useState(false)
   const [typing, setTyping] = useState(false)
@@ -82,18 +83,18 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
       }
       if (text && l.loading) return player.resume()                         // she is still busy with the last question
       if (text) { misses.current = 0; return l.send(text, { lang: heard }) }
-      if (auto && misses.current++ < 1) return l.voice.listen(true)
+      if (auto && misses.current++ < 4) return l.voice.listen(true)
       setErr('cant_hear'); l.voice.hold()
     },
   })
-  live.current = { active: !narrow || open, loading, typing, voice, byVoice, held, send, said: (m => m && (m.spoken || m.content))([...history].reverse().find(m => m.role === 'assistant')), end: history[history.length - 1]?.end }
+  live.current = { active: !narrow || open || away, loading, typing, voice, byVoice, held, send, said: (m => m && (m.spoken || m.content))([...history].reverse().find(m => m.role === 'assistant')), end: history[history.length - 1]?.end }
 
   const listen = () => { onStart?.(); clearTimeout(bye.current); player.stop(); setErr(''); setTyping(false); setHeld(false); setByVoice(true); misses.current = echoes.current = 0; voice.listen() }
   const tapMic = () => (voice.recording ? voice.finish() : listen())
   const quiet = () => { setByVoice(false); setHeld(false); voice.hold() }
   const toggleAloud = () => { LS.set('talkVoice', !aloud); setAloud(!aloud); if (aloud) player.stop() }
-  // Another tab is in front: she stops talking and lets go of the microphone; the talk itself stays
-  useEffect(() => { if (away) { quiet(); player.stop() } }, [away])      // eslint-disable-line react-hooks/exhaustive-deps
+  // A photo taken by voice: the talk goes on by itself once she has read out the result
+  useEffect(() => { if (auto && voice.supported) { setByVoice(true); if (!player.state.speaking) setTimeout(() => !player.state.speaking && live.current.voice.listen(true), 600) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const toggleHold = () => {
     if (held) { setHeld(false); if (player.state.paused) { player.resume(); voice.guard() } else voice.listen(true) }
     else { setHeld(true); voice.hold(); player.pause() }
@@ -143,7 +144,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   const show = () => { if (narrow && !open) { history_push(); setOpen(true) } }
   const hide = useCallback(() => { clearTimeout(bye.current); setByVoice(false); setHeld(false); live.current.voice.hold(); player.stop(); setOpen(false); setTyping(false); setErr('') }, [])
   const close = () => { hide(); if (window.history.state?.talk) window.history.back() }      // End works at once, whatever the browser does
-  const finishTalk = () => { if (narrow) close(); else { quiet(); player.stop() } }
+  const finishTalk = () => { if (away) onShow?.('anna'); if (narrow) close(); else { quiet(); player.stop() } }
   useEffect(() => {
     if (!open) return
     const back = () => hide(), key = (e) => e.key === 'Escape' && close()
@@ -185,7 +186,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
     fit()
     const ro = new ResizeObserver(fit); ro.observe(el)
     return () => ro.disconnect()
-  }, [history.length, loading, shown])
+  }, [history.length, loading, shown, away])
 
   const asked = new Set(history.filter(m => m.role === 'user').map(m => m.content))
   const opening = (starters?.length ? starters : plain ? [] : STARTERS[lang] || STARTERS['en-IN']).filter(q => !asked.has(q))
@@ -222,10 +223,12 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
             <section key={i} className={`tk-block${end ? '' : ' old'}`}>
               {b.q && <p className="tk-me">{b.q.content}</p>}
               {m && (
-                <div className={`tk-anna${m.failed ? ' failed' : ''}`}>
-                  <Said m={m} />
+                <div className={`tk-anna${m.failed ? ' failed' : ''}${m.card ? ' has-card' : ''}`}>
+                  {m.card && <div className="tk-card-in"><AnnaCard c={m.card} live={end} lang={lang} place={place} onPlace={onPlace} onPick={(q, means) => { voice.hold(); player.stop(); onPick(q, means) }} onAsk={(k, crop) => { voice.hold(); player.stop(); onAsk(k, crop) }} /></div>}
+                  <div className="tk-words"><Said m={m} /></div>
                   {m.uses?.length > 0 && treat?.length > 0 && <RemedyStrip small items={m.uses.map(id => treat.find(x => x.id === id)).filter(Boolean)} onOpen={onTreat} />}
-                  {m.act && <a className="btn btn-primary btn-sm tk-go" href={m.act.href}>{m.act.label} <ArrowRight size={15} /></a>}
+                  {m.act && (onShow ? <button className="btn btn-primary btn-sm tk-go" onClick={() => onShow(m.act.href === '/plan#last' ? 'plan' : 'planner')}>{m.act.label} <ArrowRight size={15} /></button> : <a className="btn btn-primary btn-sm tk-go" href={m.act.href}>{m.act.label} <ArrowRight size={15} /></a>)}
+                  {m.card && end && !narrow && choices(m.card.type === 'season' ? next.slice(3) : m.card.type === 'crops' ? [] : next)}
                   <div className="tk-acts">
                     {m.failed ? <button onClick={() => send(m.retry, { retry: true })}><RotateCcw size={14} /> {t('try_again')}</button> : <>
                       {end && speaking ? <button onClick={() => { voice.hold(); player.stop() }}><Square size={14} /> {t('stop')}</button>
@@ -237,7 +240,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
                 </div>
               )}
               {end && !m && loading && <p className="tk-wait"><Dots color="var(--tx2)" /></p>}
-              {end && choices(next)}
+              {end && (narrow || !m?.card) && choices(next)}
             </section>
           )
         })}
@@ -267,9 +270,17 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
     </>
   )
 
-  if (!narrow) return <div className={`talk card${blocks.length ? ' on' : ''}`}>{talk}</div>
+  // Another part of the app is in front: Anna stays beside it, still talking and listening
+  const lastSaid = [...history].reverse().find(m => m.role === 'assistant')
+  const dock = away && (open || byVoice || play.speaking || loading || lastSaid?.nav) && createPortal(
+    <div className={`anna-dock at-${away}`} role="region" aria-label={t('as_title')}>
+      <button className="ad-main" onClick={() => onShow?.('anna')} aria-label={t('sh_back')}><AnnaFace size={46} state={state} /><span><b>{state === 'speaking' || !state ? 'Anna' : hint}</b><small>{lastSaid?.content}</small></span></button>
+      {voice.supported && <button ref={mic} className={`tk-mic sm ${state}`} onClick={tapMic} disabled={loading || voice.busy} aria-label={t(voice.recording ? 'listening' : 'as_tap')}>{voice.recording ? <Square size={16} /> : <Mic size={20} />}</button>}
+      <button className="ad-x" onClick={finishTalk} aria-label={t('as_end')}><X size={19} /></button>
+    </div>, document.body)
+  if (!narrow) return <><div className={`talk card${blocks.length ? ' on' : ''}`}>{talk}</div>{dock}</>
   return (
-    <>
+    <>{dock}
       <div className="tk-card card">
         <button className="tk-hi" onClick={() => { show(); if (!history.length && !voice.supported) setTyping(true) }}>
           <AnnaFace size={54} />
@@ -282,7 +293,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
         {history.length > 0 ? <button className="tk-resume" onClick={show}><MessageCircle size={16} /> <span>{t('as_on')}</span> <ArrowRight size={16} /></button>
           : opening.length > 0 && <div className="tk-quick">{opening.map(q => <button key={q} onClick={() => pick(q)}>{q}</button>)}</div>}
       </div>
-      {open && createPortal(
+      {open && !away && createPortal(
         <div className="talk full" role="dialog" aria-modal="true" aria-label={t('as_title')} style={box ? { height: box.height, top: box.top } : undefined}><div className="tk-in">{talk}</div></div>, document.body)}
     </>
   )

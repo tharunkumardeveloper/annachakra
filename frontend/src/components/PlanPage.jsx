@@ -119,7 +119,8 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo,
 }
 
 // "Before you sow": which crop is safest here, this season, in rupees per acre. Ranked by what is left in a poor year.
-export default function PlanPage() {
+// embed: opened over the home page, so a talk with Anna goes on
+export default function PlanPage({ embed = '', onClose }) {
   const t = useT(), lang = useContext(LangCtx)
   const farm = LS.get('farm', null)
   const [place, setPlace] = useState(() => LS.get('place', null))
@@ -135,13 +136,14 @@ export default function PlanPage() {
   const [err, setErr] = useState('')
   const [later, setLater] = useState([])       // no crop in this month: the next months that do have some
   const [saved, setSaved] = useState(() => LS.get('lastPlan', null))
-  const [plan, setPlan] = useState(() => (location.hash === '#last' ? saved : null))      // { at, res, demo }; #last comes from Ask Anna
+  const [plan, setPlan] = useState(() => (embed ? (embed === 'plan' ? saved : null) : location.hash === '#last' ? saved : null))      // { at, res, demo }; #last comes from Ask Anna
   const [open, setOpen] = useState(() => plan?.res.crops[0].crop || '')                // the open crop, so it stays open when a new cost moves it
   const [more, setMore] = useState(false)
   // On a computer the whole answer fits the window: the crops on the left, one of them in full on the right
   const pc = !useNarrow()
   const [side, setSide] = useState('')      // '' = the open crop | 'left' = crops left out | 'how' = how it is worked out
-  useEffect(() => { document.title = `${t('pl_title')} · AnnaChakra` }, [t])
+  const leave = embed ? (e) => { e.preventDefault(); onClose('anna') } : undefined
+  useEffect(() => { if (!embed) document.title = `${t('pl_title')} · AnnaChakra` }, [t, embed])
   useEffect(() => { if (!place) whereAmI().then(p => p?.lat != null && setPlace(p)).catch(() => {}) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const okAcres = +acres > 0 && +acres <= 1000
 
@@ -174,7 +176,8 @@ export default function PlanPage() {
     const id = saveFarm({ ...f, lastYield: mine }, !!farm)
     if (d) saveForecast(id, { at: d.as_of, h: d.harvest, p: d.price, sick: d.sick })
     LS.set('mode', 'crop'); LS.set('welcomed', true)
-    location.href = '/?nointro'
+    if (embed) onClose('farm')
+    else location.href = '/?nointro'
   }
 
   const res = plan?.res
@@ -185,9 +188,9 @@ export default function PlanPage() {
   return (
     <div className={`pv-wrap plan-page${pc ? ' pc' : ''}${plan ? ' res' : ''}`}>
       <div className="pl-bar">
-      <a href="/" className="pv-brand"><Logo size={30} /> <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span></a>
+      <a href="/" className="pv-brand" onClick={leave}><Logo size={30} /> <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span></a>
       {plan ? <button className="acc-back linkless" onClick={() => setPlan(null)}><ArrowLeft size={14} /> {t('pl_again')}</button>
-        : <a href="/" className="acc-back"><ArrowLeft size={14} /> {t('acc_back')}</a>}
+        : <a href="/" className="acc-back" onClick={leave}><ArrowLeft size={14} /> {t('acc_back')}</a>}
       </div>
 
       {!plan && (
@@ -211,7 +214,7 @@ export default function PlanPage() {
           </details>
           {later.length > 0 && <div className="pl-f" role="status"><span>{t('pl_later')}</span>
             {later.map(x => <button key={x.month} type="button" className="pl-row" onClick={() => { setMonth(x.month); setLater([]) }}><CalendarDays size={16} /><span><b>{monthText(x.month, lang)}</b><small>{x.crops.map(c => t(`cn_${c}`)).join(', ')}</small></span></button>)}
-            <a className="pl-row" href="/?nointro"><MessageCircle size={16} /><span><b>{t('as_title')}</b><small>{t('as_other')}</small></span></a></div>}
+            <a className="pl-row" href="/?nointro" onClick={leave}><MessageCircle size={16} /><span><b>{t('as_title')}</b><small>{t('as_other')}</small></span></a></div>}
           {err && <p className="err" role="alert">{t(err)}</p>}
           <button className="btn btn-primary pl-go" disabled={busy || !district || !okAcres} onClick={go}>{busy ? <><Dots color="currentColor" /> {t('pl_working')}</> : <><Sprout size={17} /> {t('pl_go')}</>}</button>
           {!district && !busy && <p className="fine">{t('pl_need_d')}</p>}

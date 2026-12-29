@@ -139,6 +139,13 @@ let paused  = false
 let tapped  = false              // this utterance was asked for by a tap just now
 let state   = { speaking: false, id: null }
 const listeners = new Set()
+const partFns = new Set()
+let marks = new Map()            // which part of the answer a sound is, so a picture can follow her words
+// One text, or a list of texts that are heard as parts 0, 1, 2…
+const sounds = (text, o) => {
+  if (!Array.isArray(text)) return splitChunks(text).map(c => sound(c, o))
+  return text.flatMap((x, i) => splitChunks(x).map((c, k) => { const j = sound(c, o); if (!k) marks.set(j, i); return j }))
+}
 const setState = (s) => { state = s; listeners.forEach(fn => fn(state)) }
 const rest = (ms) => new Promise(r => setTimeout(r, ms))
 
@@ -153,11 +160,18 @@ function hand(part, rate) {
 // Hand over the pieces as they come. true: all of it was handed over.
 async function play(job, my) {
   now = job
+  const part = marks.get(job)
+  marks.delete(job)
   let need = 0.25                                                           // seconds to have ready before she starts
   for (let i = 0, going = false; ;) {
     if (going && !job.done && ctx.currentTime > at - 0.03) { going = false; need = Math.min(3, need * 4) }      // the line is too slow: one longer wait is better than a stutter
     if (!going) going = job.done || job.parts.slice(i).reduce((n, p) => n + p.length, 0) > job.rate * need
-    while (my === token && going && i < job.parts.length) { hand(job.parts[i], job.rate); i++ }
+    while (my === token && going && i < job.parts.length) {
+      const from = Math.max(at, ctx.currentTime)
+      hand(job.parts[i], job.rate)
+      if (!i && part != null) setTimeout(() => my === token && partFns.forEach(f => f(part)), (from - ctx.currentTime) * 1000)
+      i++
+    }
     if (my !== token) return false
     if (job.done && i >= job.parts.length) return !job.failed && job.parts.length > 0
     await new Promise(r => { job.wake = r; setTimeout(r, 200) })
@@ -216,6 +230,7 @@ export const player = {
   get state() { return state },
   get token() { return token },     // identifies the utterance started by the last speak()
 
+  onPart(fn) { partFns.add(fn); return () => partFns.delete(fn) },
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
 
   pause() {
@@ -255,13 +270,14 @@ export const player = {
   // After a filler ("let me see…", id 'ack') she goes on in the same breath instead of cutting herself off.
   speak(text, { lang = 'en-IN', voice = 'roopa', speed = 1, id = null, onRequest } = {}) {
     if (state.speaking && state.id === 'ack' && !paused && id !== 'ack') {
-      queue.push(...splitChunks(text).map(c => sound(c, { lang, voice, speed, onRequest })))
+      queue.push(...sounds(text, { lang, voice, speed, onRequest }))
       setState({ speaking: true, id })
       return running
     }
     this.stop()
     tapped = !!navigator.userActivation?.isActive
-    queue = splitChunks(text).map(c => sound(c, { lang, voice, speed, onRequest }))
+    marks = new Map()
+    queue = sounds(text, { lang, voice, speed, onRequest })
     if (!queue.length) return Promise.resolve('done')
     setState({ speaking: true, id })
     return (running = run(token))
