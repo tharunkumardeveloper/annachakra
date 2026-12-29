@@ -204,3 +204,8 @@ def test_every_photo_is_free_and_credited():
     for r in guide.rows():
         if r["crop"] != "fodder maize":
             assert r["crop"].replace(" ", "_") + "-crop" in d, r["crop"]
+
+
+def test_rain_always_comes_with_the_weather_card():
+    s = (ROOT / "frontend" / "src" / "components" / "AskAnna.jsx").read_text(encoding="utf-8")
+    assert "heard.screen === 'weather' && (!seen.current || !heard.reply)" in s

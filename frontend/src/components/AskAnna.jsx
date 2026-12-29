@@ -393,7 +393,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
       if (heard.kind === 'chat' && (!(open_ && about) || aside)) {
         // Free talk. An open question stays open, with its buttons, but she does not read it out again after every answer
         // The forecast came after her answer: the words come from the forecast itself, so they agree with the picture
-        if (heard.screen === 'weather' && !seen.current && spot.current?.lat != null) { const said_ = await spray(); return reply(said_, { card: { type: 'weather' }, next: chips(open_ ? await options(open_) : starters()) }) }
+        if (heard.screen === 'weather' && (!seen.current || !heard.reply) && spot.current?.lat != null) { const said_ = await spray(); return reply(said_, { card: { type: 'weather' }, next: chips(open_ ? await options(open_) : starters()) }) }
         if (!heard.reply) return await advise('open', slots.current)
         if (!open_) return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(starters()) })
         return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(await options(open_)) })
