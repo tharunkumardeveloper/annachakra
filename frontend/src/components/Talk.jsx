@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, ArrowUp, Check, Copy, Keyboard, MessageCircle, Mic, Pause, PhoneOff, Play, RotateCcw, Square, Volume2 } from 'lucide-react'
+import { ArrowRight, ArrowUp, Check, Copy, Keyboard, MessageCircle, Mic, Pause, PhoneOff, Play, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react'
 import AnnaFace from './AnnaFace.jsx'
 import Dots from './Dots.jsx'
 import { RemedyStrip } from './TreatPanel.jsx'
 import { player } from '../speech.js'
 import { useVoice } from '../useVoice.js'
-import { say, warmSay } from '../forecast.js'
+import { say, warmSay, talkOn } from '../forecast.js'
 import { LS } from '../useStore.js'
 import { useT } from '../i18n.js'
 
 // Used only if the analysis didn't return its own follow-up questions
 const STARTERS = { 'en-IN': ['Is it safe to eat?', 'How do I stop it spreading?', 'Which scheme can help me?'] }
 
-function useNarrow() {
+export function useNarrow() {
   const q = '(max-width: 959px)'
   const [n, setN] = useState(() => window.matchMedia(q).matches)
   useEffect(() => { const m = window.matchMedia(q), on = () => setN(m.matches); m.addEventListener('change', on); return () => m.removeEventListener('change', on) }, [])
@@ -48,7 +48,7 @@ const isEcho = (heard, said) => {
 // Talking with Anna. On phones it opens over the whole screen; on a computer it sits in its card.
 // One tap starts a spoken talk that runs by itself: she hears when you stop, answers aloud, and listens again.
 // Talk over her and she stops for you. Pause holds everything; it goes on from the same word. Say goodbye, or tap End.
-export default function Talk({ history, loading, starters, lang = 'en-IN', onSend, onListen, onExplain, treat, onTreat, greet, plain, onStart }) {
+export default function Talk({ history, loading, starters, lang = 'en-IN', onSend, onListen, onExplain, treat, onTreat, greet, plain, onStart, away }) {
   const t = useT(), narrow = useNarrow()
   const [open, setOpen] = useState(false)
   const [typing, setTyping] = useState(false)
@@ -58,6 +58,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   const [held, setHeld] = useState(false)            // paused by the farmer
   const [byVoice, setByVoice] = useState(false)      // a spoken talk is running
   const [copied, setCopied] = useState(-1)
+  const [aloud, setAloud] = useState(talkOn)
   const thread = useRef(null), mic = useRef(null), live = useRef({}), misses = useRef(0), echoes = useRef(0), bye = useRef(0), closeSoon = useRef(null)
   const speaking = play.speaking && !play.paused
 
@@ -90,6 +91,9 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   const listen = () => { onStart?.(); clearTimeout(bye.current); player.stop(); setErr(''); setTyping(false); setHeld(false); setByVoice(true); misses.current = echoes.current = 0; voice.listen() }
   const tapMic = () => (voice.recording ? voice.finish() : listen())
   const quiet = () => { setByVoice(false); setHeld(false); voice.hold() }
+  const toggleAloud = () => { LS.set('talkVoice', !aloud); setAloud(!aloud); if (aloud) player.stop() }
+  // Another tab is in front: she stops talking and lets go of the microphone; the talk itself stays
+  useEffect(() => { if (away) { quiet(); player.stop() } }, [away])      // eslint-disable-line react-hooks/exhaustive-deps
   const toggleHold = () => {
     if (held) { setHeld(false); if (player.state.paused) { player.resume(); voice.guard() } else voice.listen(true) }
     else { setHeld(true); voice.hold(); player.pause() }
@@ -119,8 +123,8 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
   useEffect(() => {
     if (!byVoice) return
     const words = ['sp_ack1', 'sp_ack2', 'sp_ack3'].map(k => t(k))
-    if (!loading) return void (LS.get('autoRead', true) !== false && words.slice(0, 2).forEach(w => warmSay(w, lang)))
-    const id = setTimeout(() => { if (live.current.byVoice && !live.current.held && !player.state.speaking && LS.get('autoRead', true) !== false) say(words[ack.current++ % 3], lang, { id: 'ack' }) }, 700)
+    if (!loading) return void (talkOn() && words.slice(0, 2).forEach(w => warmSay(w, lang)))
+    const id = setTimeout(() => { if (live.current.byVoice && !live.current.held && !player.state.speaking && talkOn()) say(words[ack.current++ % 3], lang, { id: 'ack' }) }, 700)
     return () => clearTimeout(id)
   }, [loading, byVoice, lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -199,6 +203,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
       <header className="tk-top">
         <AnnaFace size={42} state={state} />
         <span className="tk-who"><b>Anna</b><small>{t('as_ai')}</small></span>
+        <button className={`tk-vol${aloud ? ' on' : ''}`} onClick={toggleAloud} aria-pressed={aloud} aria-label={t('auto_read')} title={t('auto_read')}>{aloud ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
         {(narrow || byVoice || play.speaking) && <button className="tk-end" onClick={finishTalk}><PhoneOff size={17} /> {t('as_end')}</button>}
       </header>
 

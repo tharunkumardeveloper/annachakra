@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { ArrowLeft, Sprout, Droplets, CloudRain, ShieldCheck, TrendingUp, Volume2, Pencil, ChevronDown, TriangleAlert, Check, FlaskRound, History, WifiOff, Scale, MessageCircle, CalendarDays } from 'lucide-react'
 import Logo from './Logo.jsx'
 import Dots from './Dots.jsx'
+import { useNarrow } from './Talk.jsx'
 import SoilCard from './SoilCard.jsx'
 import { CropIcon, CROP_LOOK } from './FarmBrief.jsx'
 import { RangeBar, Sources, DistrictPick } from './ForecastParts.jsx'
@@ -54,7 +55,7 @@ function SowWeek({ crop, sow, res, t, lang }) {
 }
 
 
-function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo }) {
+function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo, pane }) {
   const [edit, setEdit] = useState(false)
   const [val, setVal] = useState(String(c.cost))
   const [ai, setAi] = useState(null)
@@ -73,14 +74,15 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
   const saveCost = () => { const n = Math.round(+val); if (n > 0 && n < 1e6) { onCost(c.crop, n); setEdit(false) } }
   return (
     <motion.article layout="position" className={`card pl-crop${open ? ' open' : ''}`} style={{ '--cc': (CROP_LOOK[c.crop] || [])[1] }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .06 }}>
-      <button className="pl-head" onClick={onOpen} aria-expanded={open}>
+      <button className="pl-head" onClick={onOpen} aria-expanded={open} disabled={pane}>
         <span className="fs-ci big"><CropIcon crop={c.crop} size={19} /></span>
         <span className="pl-name"><b>{i + 1}. {name}</b>{bk && <span className={`pl-badge ${bc}`}><BI size={12} /> {t(bk)}</span>}</span>
         {!open && <span className="pl-mini"><b className={neg(c.likely)}>{rsRound(c.likely)}</b><small>{t('pl_likely_s')}</small></span>}
-        <ChevronDown size={18} className="pl-chev" />
+        {!pane && <ChevronDown size={18} className="pl-chev" />}
       </button>
       {open && (
         <div className="pl-body">
+          <div className="pl-col">
           <div className="pl-profit"><small>{t('pl_profit')}</small><b className={neg(c.likely)}>{rsRound(c.likely)}</b><span>{t('pl_acre')}</span></div>
           <RangeBar low={c.low} likely={c.likely} high={c.high} min={dom[0]} max={dom[1]} fmt={rsRound} label={t('pl_profit')} zero />
           <div className="rb-nums"><span className={neg(c.low)}><small>{t('pl_bad')}</small>{rsRound(c.low)}</span><span className={neg(c.high)}><small>{t('pl_good')}</small>{rsRound(c.high)}</span></div>
@@ -90,6 +92,7 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
             <div><dt>{t('pl_price')}</dt><dd><b>{t('pl_range_p', { a: rs(c.price.low), b: rs(c.price.high) })}</b><small>{priceNow}</small>{c.price.weak && <small className="pl-weak">{t('pl_weak')}</small>}</dd></div>
             <div><dt>{t('pl_cost')}</dt><dd><b>{rs(c.cost)}</b><small>{c.own ? t('pl_cost_own') : t(c.cost_from === 'state' ? 'pl_cost_state' : 'pl_cost_india')}</small></dd></div>
           </dl>
+          </div><div className="pl-col">
           <ul className="pl-why">
             {c.why.filter(w => WHY[w.k]).map(w => <li key={w.k}>{w.k === 'jumpy' || (w.k === 'loss' && c.loss_in_10 >= 1) ? <TriangleAlert size={15} /> : <Check size={15} />}<span>{w.k === 'loss' ? lossText(t, c.loss_in_10) : t(WHY[w.k], { n: w.pct, p: rs(w.msp || 0) })}</span></li>)}
             {c.warn.map(w => <li key={w.k} className="warn"><TriangleAlert size={15} /><span>{t(WARN[w.k], { n: w.pct, p: rs(w.msp || 0), now: rs(w.now || 0) })}</span></li>)}
@@ -108,6 +111,7 @@ function CropCard({ c, i, open, onOpen, res, dom, t, lang, onCost, onGrow, demo 
             <button className="tool" onClick={explain}><MessageCircle size={14} /> {t('pl_explain')}</button>
           </div>
           <button className={`btn ${recommends(c) ? 'btn-primary' : 'btn-ghost'} pl-grow`} onClick={() => onGrow(c)}><Sprout size={17} /> {t('pl_grow')}</button>
+          </div>
         </div>
       )}
     </motion.article>
@@ -134,6 +138,9 @@ export default function PlanPage() {
   const [plan, setPlan] = useState(() => (location.hash === '#last' ? saved : null))      // { at, res, demo }; #last comes from Ask Anna
   const [open, setOpen] = useState(() => plan?.res.crops[0].crop || '')                // the open crop, so it stays open when a new cost moves it
   const [more, setMore] = useState(false)
+  // On a computer the whole answer fits the window: the crops on the left, one of them in full on the right
+  const pc = !useNarrow()
+  const [side, setSide] = useState('')      // '' = the open crop | 'left' = crops left out | 'how' = how it is worked out
   useEffect(() => { document.title = `${t('pl_title')} · AnnaChakra` }, [t])
   useEffect(() => { if (!place) whereAmI().then(p => p?.lat != null && setPlace(p)).catch(() => {}) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const okAcres = +acres > 0 && +acres <= 1000
@@ -172,13 +179,16 @@ export default function PlanPage() {
 
   const res = plan?.res
   const dom = res ? [Math.min(0, ...res.crops.map(c => c.low)), Math.max(...res.crops.map(c => c.high))] : null
-  const shown = res ? (more ? res.crops : res.crops.slice(0, 3)) : []
+  const shown = res ? (more || pc ? res.crops : res.crops.slice(0, 3)) : []
+  const cur = res && (res.crops.find(c => c.crop === open) || res.crops[0])
   const months = [...Array(12)].map((_, i) => (now - 1 + i) % 12 + 1)
   return (
-    <div className="pv-wrap plan-page">
+    <div className={`pv-wrap plan-page${pc ? ' pc' : ''}${plan ? ' res' : ''}`}>
+      <div className="pl-bar">
       <a href="/" className="pv-brand"><Logo size={30} /> <span className="wordmark">Anna<span className="wordmark-accent">Chakra</span></span></a>
       {plan ? <button className="acc-back linkless" onClick={() => setPlan(null)}><ArrowLeft size={14} /> {t('pl_again')}</button>
         : <a href="/" className="acc-back"><ArrowLeft size={14} /> {t('acc_back')}</a>}
+      </div>
 
       {!plan && (
         <motion.section className="card pl-form" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
@@ -194,7 +204,7 @@ export default function PlanPage() {
             <div className="fs-seg" role="radiogroup" aria-label={t('fs_q_water')}>
               {[['irrigated', <Droplets size={15} />], ['rainfed', <CloudRain size={15} />]].map(([v, icon]) => <button key={v} type="button" role="radio" aria-checked={water === v} className={water === v ? 'on' : ''} onClick={() => setWater(v)}>{icon}<span>{t(`fw_${v}`)}</span></button>)}
             </div></div>
-          <details className="pl-opt"><summary>{t('pl_optional')}</summary>
+          <details className="pl-opt" open={pc || undefined}><summary onClick={pc ? (e) => e.preventDefault() : undefined}>{t('pl_optional')}</summary>
             <label className="pl-f"><span>{t('pl_last')}</span>
               <select value={last} onChange={e => setLast(e.target.value)}><option value="">{t('pl_choose')}</option>{FORECAST_CROPS.map(c => <option key={c} value={c}>{t(`cn_${c}`)}</option>)}</select></label>
             {soil ? <SoilCard onClose={() => setSoil(false)} /> : <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSoil(true)}><FlaskRound size={15} /> {card ? t('sc_open_saved', { d: card.at }) : t('sc_btn')}</button>}
@@ -205,13 +215,16 @@ export default function PlanPage() {
           {err && <p className="err" role="alert">{t(err)}</p>}
           <button className="btn btn-primary pl-go" disabled={busy || !district || !okAcres} onClick={go}>{busy ? <><Dots color="currentColor" /> {t('pl_working')}</> : <><Sprout size={17} /> {t('pl_go')}</>}</button>
           {!district && !busy && <p className="fine">{t('pl_need_d')}</p>}
+          <div className="pl-rows">
           {saved && <button className="pl-row" onClick={() => { setPlan(saved); setOpen(saved.res.crops[0].crop) }}><History size={16} /><span><b>{t('pl_open_last')}</b><small>{saved.res.district.name} · {monthText(saved.res.month, lang)} · {dayText(saved.at, lang)}</small></span></button>}
           <button className="pl-row" onClick={example}><WifiOff size={16} /><span><b>{t('pl_example')}</b><small>{t('pl_example_s')}</small></span></button>
+          </div>
         </motion.section>
       )}
 
       {plan && (
-        <>
+        <div className={pc ? 'pl-split' : 'pl-flow'}>
+          <div className="pl-pick">
           <header className="pl-res-h">
             {plan.demo && <span className="pl-badge demo">{t('pl_demo', { d: dayMonth(plan.at, lang) })}</span>}
             <h1>{t('pl_res', { d: res.district.name })}</h1>
@@ -220,20 +233,35 @@ export default function PlanPage() {
           </header>
           {res.nearly_equal && <p className="pl-note"><Scale size={16} /> {t('pl_equal', { a: t(`cn_${res.crops[0].crop}`), b: t(`cn_${res.crops[1].crop}`) })}</p>}
           {res.soil_low?.some(k => SOIL[k]) && <p className="pl-note"><FlaskRound size={16} /> {t('pl_soil', { x: res.soil_low.filter(k => SOIL[k]).map(k => t(SOIL[k])).join(', ') })}</p>}
-          {shown.map((c, i) => <CropCard key={c.crop + c.cost} c={c} i={i} open={open === c.crop} onOpen={() => setOpen(open === c.crop ? '' : c.crop)} res={res} dom={dom} t={t} lang={lang} onCost={editCost} onGrow={grow} demo={!!plan.demo} />)}
-          {res.crops.length > 3 && !more && <button className="brief-more" onClick={() => setMore(true)}>{t('pl_more', { n: res.crops.length - 3 })} <ChevronDown size={14} /></button>}
-          <details className="card pl-det"><summary>{t('pl_left')}</summary>
+          {pc && <div className="pl-list" role="tablist" aria-label={t('pl_res', { d: res.district.name })}>{shown.map((c, i) => {
+            const [bk, bc, BI] = BADGE[badgeOf(res, i)] || [], on = !side && cur === c
+            return (
+              <button key={c.crop} role="tab" aria-selected={on} className={`card pl-item${on ? ' on' : ''}`} style={{ '--cc': (CROP_LOOK[c.crop] || [])[1] }} onClick={() => { setSide(''); setOpen(c.crop) }}>
+                <span className="fs-ci"><CropIcon crop={c.crop} size={16} /></span>
+                <span className="pl-name"><b>{i + 1}. {t(`cn_${c.crop}`)}</b>{bk && <span className={`pl-badge ${bc}`}><BI size={12} /> {t(bk)}</span>}</span>
+                <span className="pl-mini"><b className={neg(c.likely)}>{rsRound(c.likely)}</b><small>{t('pl_likely_s')}</small></span>
+              </button>
+            )
+          })}</div>}
+          {pc && <div className="pl-links">{[['left', 'pl_left'], ['how', 'pl_how']].map(([k, l]) => <button key={k} className={`tool${side === k ? ' on' : ''}`} onClick={() => setSide(side === k ? '' : k)}>{t(l)}</button>)}</div>}
+          </div>
+          <div className="pl-pane">
+          {pc && !side && <CropCard key={cur.crop + cur.cost} c={cur} i={res.crops.indexOf(cur)} open pane res={res} dom={dom} t={t} lang={lang} onCost={editCost} onGrow={grow} demo={!!plan.demo} />}
+          {!pc && shown.map((c, i) => <CropCard key={c.crop + c.cost} c={c} i={i} open={open === c.crop} onOpen={() => setOpen(open === c.crop ? '' : c.crop)} res={res} dom={dom} t={t} lang={lang} onCost={editCost} onGrow={grow} demo={!!plan.demo} />)}
+          {!pc && res.crops.length > 3 && !more && <button className="brief-more" onClick={() => setMore(true)}>{t('pl_more', { n: res.crops.length - 3 })} <ChevronDown size={14} /></button>}
+          {(!pc || side === 'left') && <details className="card pl-det" open={pc || undefined}><summary>{t('pl_left')}</summary>
             <ul>{res.left_out.map(x => <li key={x.crop}><b>{t(`cn_${x.crop}`)}</b> {t(x.reason === 'needs_water' && x.irrigated_pct ? 'pl_l_water_n' : LEFT[x.reason], { n: x.irrigated_pct })}</li>)}
               <li><b>{t('pl_veg')}</b> {t('pl_l_veg')}</li></ul>
-          </details>
-          <details className="card pl-det"><summary>{t('pl_how')}</summary>
+          </details>}
+          {(!pc || side === 'how') && <details className="card pl-det" open={pc || undefined}><summary>{t('pl_how')}</summary>
             <ul>
               <li>{t('pl_how1', { y: res.data_to + '–' + String(res.data_to + 1).slice(2) })}</li><li>{t('pl_how2')}</li><li>{t('pl_how3')}</li><li>{t('pl_how4')}</li><li>{t('pl_how5')}</li>
             </ul>
             <p><a href="/accuracy#forecasts">{t('pl_acc')}</a></p>
             <Sources list={[...res.sources, ...res.crops.flatMap(c => c.price.sources)]} />
-          </details>
-        </>
+          </details>}
+          </div>
+        </div>
       )}
     </div>
   )

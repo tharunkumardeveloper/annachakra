@@ -319,3 +319,28 @@ def test_how_many_days_is_answered_and_not_turned_into_a_form(monkeypatch):
     r = P.understand({"text": "நிலக்கடலை எத்தனை நாளில் அறுவடை?", "lang": "ta-IN"})
     assert r["kind"] == "chat" and r["intent"] is None
     assert P.understand({"text": "How much groundnut will I harvest?"})["intent"] == "harvest"
+
+
+def test_i_did_not_understand_gets_the_last_answer_again(monkeypatch):
+    for said, lang in (("illa enaku puriyala", "ta-IN"), ("\u0baa\u0bc1\u0bb0\u0bbf\u0baf\u0bb2", "ta-IN"), ("samajh nahi aaya", "hi-IN"), ("I didn't understand", "en-IN")):
+        r = P.understand({"text": said, "lang": "en-IN"})                       # needs no AI
+        assert (r["kind"], r["lang"]) == ("again", lang), said
+    for said in ("I don't understand why my leaves turn yellow", "what should I sow", "I can clear weeds", "enaku puriyuthu"):
+        assert not P.not_clear(said), said
+    seen = []
+    said = [{"role": "assistant", "content": "Soybean leaves you the most money in a poor year. In a bad year you may lose \u20b97,100 per acre."}]
+    answers = ["Soybean is safest. You may lose \u20b99,000.", "Soybean is safest. In a bad year you may lose \u20b97,100."]
+    chat = P.chat_mod()
+    monkeypatch.setattr(chat, "_llm", lambda s, m, **k: (seen.append(s), (json.dumps({"reply": answers[(len(seen) - 1) % 2]}), "x"))[1])
+    r = P.advise({"why": "again", "text": "x", "lang": "en-IN", "history": said})
+    assert r["available"] and "7,100" in r["reply"] and "9,000" not in r["reply"]
+    assert "FACTS" not in seen[0] and "7,100" in seen[0]                         # nothing else to make new advice from
+    monkeypatch.setattr(chat, "_llm", lambda *a, **k: (json.dumps({"reply": "\u0b9a\u0bb0\u0bbf, \u0b9a\u0bcb\u0baf\u0bbe\u0baa\u0bc0\u0ba9\u0bcd. Harvest: not sure."}), "x"))
+    assert not P.advise({"why": "again", "lang": "ta-IN", "history": said})["available"]      # the phone then says its own sentences
+
+
+def test_a_talk_is_spoken_on_every_device():
+    read = lambda f: (ROOT / "frontend" / "src" / f).read_text(encoding="utf-8")
+    assert "LS.get('talkVoice', true) !== false" in read("forecast.js")
+    assert "talkOn() && !more.quiet" in read("components/AskAnna.jsx")
+    assert "autoRead" not in read("components/AskAnna.jsx") + read("components/Talk.jsx")      # that setting is off on computers

@@ -7,7 +7,7 @@ import { LS } from '../useStore.js'
 import { localDay } from '../day.js'
 import { activePlotId } from '../plots.js'
 import { missing, merge, sowingDay, plainKey } from '../askFlow.mjs'
-import { makePlan, predict, pricesToday, issueOf, FORECAST_CROPS, rs, num, monthText, dayText, profitText, profitSaid, lossText, planFacts, say } from '../forecast.js'
+import { makePlan, predict, pricesToday, issueOf, FORECAST_CROPS, rs, num, monthText, dayText, profitText, profitSaid, lossText, planFacts, say, talkOn } from '../forecast.js'
 import Talk from './Talk.jsx'
 
 const ASK = { sow: 'as_sow', harvest: 'as_harvest', price: 'as_price' }
@@ -18,7 +18,7 @@ const NO = { no_history: 'hf_no_hist', not_season: 'hf_no_season', wrong_record:
 // Everything else is the AI's free talk, also where we have no forecast; the server removes prices, harvests and doses it made up.
 const SOON = 3000      // ms a talk waits for today's mandi prices: the government server can take nine seconds
 
-export default function AskAnna({ place, onPlace, onLang, autoRead }) {
+export default function AskAnna({ place, onPlace, onLang, away }) {
   const appT = useT(), appLang = useContext(LangCtx)
   // The talk's language: the app's, until the farmer speaks another one; then the app follows
   const L = useRef({}), was = useRef('')
@@ -49,7 +49,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
     const content = [!lines && pre, lines ? lines.join(' ') : said].filter(Boolean).join(' ')
     const spoken = voice ? [pre, ...voice].filter(Boolean).join(' ') : content
     setHist(h => [...h, { role: 'assistant', content, lines, spoken, ...more }])
-    if (autoRead && !more.quiet) say(spoken, L.current.lang)
+    if (talkOn() && !more.quiet) say(spoken, L.current.lang)
   }
   // Tapping an answer fills it in directly: no AI, and it works when the AI is busy
   // The buttons, and the same words when spoken or typed. Every month counts as an answer, not only the four shown
@@ -120,6 +120,16 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
     reply([pre, r.available ? r.reply : list ? t('as_later', { d: s.district.name, list }) : pre ? '' : t('pl_e_busy')].filter(Boolean).join(' '), { act, note: r.available && t('as_general'), next: chips(next.length ? next : starters()) })
   }
   const at = () => place?.lat != null && !place.approx ? { lat: +(+place.lat).toFixed(1), lon: +(+place.lon).toFixed(1) } : undefined
+
+  // "I didn't understand", or "speak Tamil": the last answer once more, in simple words and in the farmer's language. Never "what did you not understand?"
+  const again = async () => {
+    const last = [...histRef.current].reverse().find(m => m.role === 'assistant' && !m.failed)
+    if (!last) return reply(t('as_okmore'), { next: chips(starters()) })
+    const r = await predict({ action: 'advise', why: 'again', text: said.current, lang: L.current.lang, at: at(), history: histRef.current.filter(m => !m.failed).slice(-6).map(({ role, content }) => ({ role, content })) }, 14000)
+    if (r.available) return reply(r.reply, { act: last.act && { ...last.act, label: t(last.act.href === '/plan#last' ? 'as_open' : 'pl_go') }, facts: last.facts, next: chips(starters()) })
+    const s = slots.current, redo = { sow, harvest, price }[s.intent]        // the AI is busy: our own sentences, in the new language
+    return last.lines && redo && !missing(s) ? redo(s) : reply(t('pl_e_busy'), { failed: true, retry: said.current, next: [] })
+  }
 
   const fail = (reason) => {
     const last = reason === 'offline' && LS.get('lastPlan', null)
@@ -202,7 +212,7 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
       if (heard.lang) await follow(heard.lang)
       if (heard.other_place) { delete slots.current.district; delete slots.current.auto; return await question('district') }
       const open = asking.current
-      if (heard.kind === 'language') return reply(open ? words(open) : t('as_okmore'), { next: chips(open ? await options(open) : starters()) })
+      if (heard.kind === 'language' || heard.kind === 'again') return open ? reply(words(open), { next: chips(await options(open)) }) : await again()
       // "I don't know": this month, the careful choice for water, and where the phone is. The answer says what was used
       if (heard.kind === 'unsure' && ['month', 'sell'].includes(open)) heard.month = new Date().getMonth() + 1
       else if (heard.kind === 'unsure' && open === 'water') heard.water = 'rainfed'
@@ -259,5 +269,5 @@ export default function AskAnna({ place, onPlace, onLang, autoRead }) {
 
   // onStart: the weather is fetched while the farmer is still talking
   const first = hist.length ? [] : chips(starters())
-  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, L.current.lang)} onExplain={explain} onStart={facts} plain />
+  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, L.current.lang)} onExplain={explain} onStart={facts} away={away} plain />
 }

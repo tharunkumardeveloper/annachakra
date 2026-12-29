@@ -31,6 +31,9 @@ export const planFacts = (crop, c, res) => ({ crop, district: res.district.name,
 
 const voiceNow = (lang) => ({ lang, voice: LS.get('voice', VOICE), speed: (TTS_SPEEDS.find(s => s.id === LS.get('ttsSpeed', 'normal')) || {}).pace ?? 1 })
 export const say = (text, lang, more) => player.speak(text, { ...voiceNow(lang), ...more })
+// A talk with Anna is spoken, on a phone and on a computer, until her voice is switched off in the talk itself.
+// (Settings > "Read results aloud" is about scan results, and is off on computers.)
+export const talkOn = () => LS.get('talkVoice', true) !== false
 export const warmSay = (text, lang) => player.warm(text, voiceNow(lang))
 
 // Always answers with an object: { available:false, reason } instead of throwing, so every screen has a next step

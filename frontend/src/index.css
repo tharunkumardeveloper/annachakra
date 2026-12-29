@@ -1645,3 +1645,60 @@ html[data-ts="l"] .plan-page .card, html[data-ts="l"] .plan-page .pl-res-h { zoo
 :root[data-theme="sun"] .say-off > div { background: #fffbeb; color: #713f12; }
 
 a.pl-row { text-decoration: none; color: inherit; }
+
+/* Her voice on or off, in the talk itself */
+.tk-vol { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--s3); color: var(--tx3); margin-right: 8px; } .tk-vol.on { color: #22c55e; }
+
+/* ════════ Computer: everything fits the window, nothing to scroll ════════ */
+.pager-body[hidden] { display: none; }
+.home-tabs .pager-body:has(> .talk) { overflow: hidden; }      /* her words scroll inside the talk, never the card */
+.home-tabs .plan-card, .home-tabs .hero-copy { display: none; }
+.home-tabs .pager-kcc { text-decoration: none; } .home-tabs .pager-tab { flex: 1 1 auto; }
+.talk.card .tk-hello { justify-content: center; } .home-tabs .tk-hello { min-height: 100%; }
+.pl-bar, .pl-flow, .pl-flow > .pl-pick, .pl-flow > .pl-pane { display: contents; }
+.pl-col, .pl-rows, .fs-part { display: contents; }
+.pl-flow > * > * { flex-shrink: 0; }
+@media (min-width: 960px) {
+  .plan-page.pc { max-width: 1080px; padding: 14px 24px 16px; gap: 12px; }
+  .pc .pl-bar { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+  .pc .pl-bar .acc-back { margin: 0; min-height: 40px; }
+  .pc .pl-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 28px; padding: 22px 24px; align-items: start; }
+  .pc .pl-form > :is(h1, .muted, .pl-go, .fine, .err, .pl-rows, [role=status]) { grid-column: 1 / -1; } .pc .pl-form > .muted { margin-top: -10px; }
+  .pc .pl-opt { display: grid; gap: 10px; } .pc .pl-opt summary { min-height: 0; cursor: default; list-style: none; } .pc .pl-opt summary::after { display: none; } .pc .pl-opt .btn { margin-top: 0; justify-self: start; }
+  .pc .pl-rows { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+  .pc .pl-split { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; }
+  .pc .pl-pick, .pc .pl-pane { min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 10px; }
+  .pc .pl-list { display: grid; gap: 6px; }
+  .pc .pl-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 12px; min-height: 50px; text-align: left; color: inherit; border-radius: 14px; }
+  .pc .pl-item:hover { background: var(--s2); } .pc .pl-item.on { border-color: var(--cc); background: color-mix(in srgb, var(--cc) 10%, var(--s1)); }
+  .pc .pl-item .pl-name b { font-size: 15px; } .pc .pl-item .pl-badge { font-size: 11.5px; padding: 0 7px; }
+  .pc .pl-links { display: flex; gap: 6px; } .pc .pl-links .tool { line-height: 1.2; }
+  .pc .pl-res-h > p:last-child, .pc .pl-note { font-size: 13px; line-height: 1.4; } .pc .pl-note { padding: 8px 10px; }
+  .pc .pl-pane .pl-crop { flex: none; } .pc .pl-pane .pl-head { padding: 12px 18px 8px; min-height: 0; cursor: default; opacity: 1; }
+  .pc .pl-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 4px 18px 18px; }
+  .pc .pl-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+  .pc .pl-pane .pl-det summary { cursor: default; pointer-events: none; } .pc .pl-pane .pl-det summary::after { display: none; }
+  .pc .pl-item .pl-mini { flex: 0 1 44%; } .pc .pl-item .pl-name { overflow-wrap: anywhere; } .pc .pl-opt .btn { margin-top: 10px; }
+  .pc .sw { padding: 8px 12px; gap: 3px; font-size: 13px; } .pc .sw input { height: 26px; } .pc .sw .src-line { margin: 0; font-size: 11.5px; line-height: 1.35; }
+  .pc .pl-acts .tool { min-height: 38px; padding: 6px 8px; } .pc .pl-why { gap: 5px; font-size: 13.5px; line-height: 1.35; }
+  /* My farm: the crops on one side, the rest beside them; a saved farm runs over two columns */
+  .home-tabs .fs { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6px 26px; padding: 12px 18px; } .home-tabs .fs > :is(.fs-head, .fs-foot, .fine) { grid-column: 1 / -1; }
+  .home-tabs .fs-part { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .home-tabs .fs-crops { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } .home-tabs .fs-crop { min-height: 36px; padding: 4px 6px; gap: 6px; } .home-tabs .fs-crop span:last-child { overflow-wrap: anywhere; font-size: 12px; }
+  .home-tabs .fs-two { grid-template-columns: 1fr; gap: 0; } .home-tabs .fs-foot { margin-top: 2px; }
+  .home-tabs .brief:not(.fs) { display: block; columns: 2; column-gap: 26px; padding: 14px 18px; } .home-tabs .brief:not(.fs) > * { break-inside: avoid; margin-bottom: 8px; }
+  .home-tabs .brief.more { display: flex; } .home-tabs .brief-extra { display: block; columns: 2; column-gap: 26px; } .home-tabs .brief-extra > * { break-inside: avoid; margin: 0 0 12px !important; }
+  /* details opened inside a card: that card takes the room of the others until it is folded again */
+  .home-tabs .brief:has(.hf > .hf-det) { display: flex; } .home-tabs .brief:has(.hf > .hf-det) > :is(.brief-today, .brief-tools, .brief-more, .hf:not(:has(> .hf-det))) { display: none; }
+  .home-tabs .hf:has(> .hf-det) { display: block; columns: 3; column-gap: 24px; } .home-tabs .brief:is(.more, :has(.hf > .hf-det)) > .plot-row, .home-tabs .brief.more > .brief-tools { display: none; } .home-tabs .hf:has(> .hf-det) > * { margin-bottom: 8px; } .home-tabs .hf:has(> .hf-det) > :not(.hf-det) { break-inside: avoid; } .home-tabs .hf-det { gap: 7px; font-size: 13px; line-height: 1.35; } .home-tabs .hf-det .pl-f input { min-height: 40px; } .home-tabs .hf-form .btn { min-height: 40px; } .home-tabs .hf-det ul { gap: 3px; } .home-tabs .hf .brief-more { min-height: 34px; } .home-tabs .hf:has(> .hf-det) .src-line { font-size: 11px; line-height: 1.3; } .home-tabs .hf-det > * { break-inside: avoid; }
+  .home-tabs .brief .fs-plan { display: none; }      /* the green button above goes there too */
+  .home-tabs .samples-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; } .home-tabs .sample { flex-direction: column; align-items: stretch; min-width: 0; } .home-tabs .sample img { width: 100%; height: clamp(90px, 22vh, 190px); object-fit: cover; }
+}
+@media (min-width: 1440px) { .plan-page.pc { max-width: 1240px; } .pc .pl-split { grid-template-columns: 380px minmax(0, 1fr); } }
+@media (min-width: 960px) and (max-height: 700px) {
+  .pc .pl-form { padding: 14px 22px; row-gap: 10px; } .pc .pl-pane .pl-head { padding: 8px 18px 4px; } .pc .pl-body { padding-bottom: 12px; } .pc .pl-col { gap: 8px; } .pc .pl-facts > div { padding: 6px 0; } .pc .pl-profit b { font-size: 28px; } .pc .pl-grow { min-height: 44px; }
+  .home-tabs .fs-head { display: none; } .home-tabs .fs-q { margin-top: 0; } .home-tabs .fs { padding: 8px 16px; row-gap: 3px; } .home-tabs .fs-part { gap: 4px; } .home-tabs .fs-foot { margin: 0; } .home-tabs .fs-foot .btn { min-height: 38px; } .home-tabs .fine { margin: 0; }
+  .home-tabs .brief:not(.fs) { padding: 8px 16px; gap: 6px; } .home-tabs .brief:not(.fs) > * { margin-bottom: 5px; margin-top: 0; } .home-tabs .hf { padding: 9px 13px; gap: 6px; } .home-tabs .brief-extra > * { margin-bottom: 7px !important; } .home-tabs .brief-extra :is(p, li, span, small) { line-height: 1.3; }
+  .home-tabs .tk-hello { gap: 4px; padding: 0; } .home-tabs .tk-hello .tk-next { margin-top: 6px; }
+}
+:root[data-theme="sun"] .home-tabs .pager-kcc { color: #14532d; border-color: #15803d; } :root[data-theme="sun"] .tk-vol.on { color: #15803d; }

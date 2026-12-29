@@ -7,7 +7,7 @@ import { foodVerdict, HISTORY_EN, RULE_EN } from './foodRules.js'
 import { scan as apiScan, analyze as apiAnalyze, chat as apiChat, warmUp, priceFacts } from './api.js'
 import { player, buildScript, stepsScript } from './speech.js'
 import { useStore, LS, wantsSunlight } from './useStore.js'
-import { noteScan } from './forecast.js'
+import { noteScan, talkOn } from './forecast.js'
 import { cropKey } from './bodies.js'
 import { LangCtx, makeT } from './i18n.js'
 import SpeechNotice from './components/SpeechNotice.jsx'
@@ -17,7 +17,7 @@ import ModeTabs          from './components/ModeTabs.jsx'
 import CameraZone        from './components/CameraZone.jsx'
 import Skeleton          from './components/Skeleton.jsx'
 import ResultCard, { covers } from './components/ResultCard.jsx'
-import Talk              from './components/Talk.jsx'
+import Talk, { useNarrow } from './components/Talk.jsx'
 import BottomBar         from './components/BottomBar.jsx'
 import Footer            from './components/Footer.jsx'
 import ConfidenceWarning from './components/ConfidenceWarning.jsx'
@@ -35,6 +35,7 @@ import { photoProblem, photoKey, scanCache, sampleIn, pickLocal } from './photo.
 import AskAnna from './components/AskAnna.jsx'
 import FarmBrief, { HarvestEffect } from './components/FarmBrief.jsx'
 import WasteLog from './components/WasteLog.jsx'
+import HomeTabs from './components/HomeTabs.jsx'
 import { locate } from './components/WeatherCard.jsx'
 import { whereAmI } from './api.js'
 const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'))
@@ -450,7 +451,7 @@ function App() {
       store.bumpUsage('chat')
       if (r.error || !r.text) throw new Error('no text')
       store.setHistory(h => [...h, { role: 'assistant', content: r.text, provider: r.provider, next: r.next || [], uses: r.uses || [], end: !!r.end }])
-      triggerTTS(r.text, lang)
+      if (talkOn()) triggerTTS(r.text, lang)
     } catch {
       store.setHistory(h => [...h, { role: 'assistant', content: tr('err_chat'), provider: null, failed: true, retry: text }])
     } finally { setChatLoading(false) }
@@ -479,6 +480,7 @@ function App() {
   }, [store, busy])
 
   const idle = store.phase === 'idle'
+  const pc = !useNarrow(), tabs = pc && idle && store.mode === 'crop'
   const notTarget = store.clsData?.is_target === false
   const barProps = {
     phase: store.phase, notWaste: notTarget, onTakePhoto: openCamera, onUpload: openUpload,
@@ -510,7 +512,7 @@ function App() {
           <div className="desktop-only"><BottomBar {...barProps} /></div>
         </section>
 
-        <section className={`col-results${(store.anaData && store.clsData?.is_target) || (notTarget && store.phase === 'result') ? ' is-paged' : ''}`} aria-label="Result" aria-live="polite">
+        <section className={`col-results${(store.anaData && store.clsData?.is_target) || (notTarget && store.phase === 'result') || tabs ? ' is-paged' : ''}`} aria-label="Result" aria-live="polite">
           <>
             {store.error && (
               <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} role="alert" className="err">{store.error}
@@ -572,12 +574,13 @@ function App() {
                   {online && <button className="btn btn-primary btn-sm" onClick={checkQueued}>{tr('queued_check')}</button>}
                 </div>
               )}
-              {idle && store.mode === 'crop' && <AskAnna place={store.place} onPlace={store.setPlace} onLang={store.setLang} autoRead={store.autoRead} />}
-              {idle && store.mode === 'crop' && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
+              {idle && store.mode === 'crop' && !pc && <AskAnna place={store.place} onPlace={store.setPlace} onLang={store.setLang} />}
+              {idle && store.mode === 'crop' && !pc && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
               {idle && store.mode === 'food' && <WasteLog />}
-              {idle && <Samples mode={store.mode} onPick={handleSample} />}
-              {store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
-              <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} hasFarm={!!LS.get('farm', null)} />
+              {tabs && <HomeTabs mode={store.mode} place={store.place} onPlace={store.setPlace} onLang={store.setLang} sprayLog={store.sprayLog} scanLog={store.scanLog} onSample={handleSample} onClearLog={store.clearLog} />}
+              {idle && !tabs && <Samples mode={store.mode} onPick={handleSample} />}
+              {!tabs && store.scanLog.length > 0 && <div className="hide-short"><ScanHistory log={store.scanLog} onClear={store.clearLog} /></div>}
+              {!tabs && <HowItWorks mode={store.mode} onMode={switchMode} place={store.place} onPlace={store.setPlace} hasFarm={!!LS.get('farm', null)} />}
             </>
           )}
 

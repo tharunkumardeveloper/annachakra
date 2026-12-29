@@ -96,6 +96,7 @@ export function Setup({ farm, place, onSave, onCancel, onRemove }) {
         {onCancel && <button className="panel-x" onClick={onCancel} aria-label={t('close')}><X size={14} /></button>}
       </div>
 
+      <div className="fs-part">
       <div className="fs-q">{t('fs_q_crop')}</div>
       <div className="fs-crops" role="radiogroup" aria-label={t('farm_crop')}>
         {FARM_CROPS.map(c => (
@@ -105,7 +106,9 @@ export function Setup({ farm, place, onSave, onCancel, onRemove }) {
           </button>
         ))}
       </div>
+      </div>
 
+      <div className="fs-part">
       <div className="fs-q">{tree ? t('fs_tree') : t('fs_q_sown')}</div>
       {!tree && (
         <div className="fs-when">
@@ -135,6 +138,7 @@ export function Setup({ farm, place, onSave, onCancel, onRemove }) {
           <Seg value={water} onChange={setWater} label={t('fs_q_water')} options={[
             ['irrigated', <Droplets size={14} />, t('fw_irrigated')], ['rainfed', <CloudRain size={14} />, t('fw_rainfed')]]} />
         </div>
+      </div>
       </div>
 
       <div className="fs-foot">
@@ -205,15 +209,16 @@ function Effect({ farm, place }) {
 }
 
 // "My farm": the app keeps watch and says it first, so the farmer does not have to ask.
-export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
+export default function FarmBrief({ place, sprayLog, scanLog = [], tabs = false }) {
   const t = useT()
   const lang = useContext(LangCtx)
   const [farm, setFarmRaw] = useState(() => LS.get('farm', null))
   const [setup, setSetup] = useState(() => window.innerWidth >= 960)      // phones: one row until it is wanted
   const [editing, setEditing] = useState(false)      // false | 'edit' | 'new'
   const [plots, setPlots] = useState(getPlots)
-  const [more, setMoreRaw] = useState(() => LS.get('briefMore', typeof window !== 'undefined' && window.innerWidth >= 1000))
-  const setMore = (v) => { setMoreRaw(v); LS.set('briefMore', v) }
+  // On a computer (tabs) "More" takes the place of the first view instead of growing below it: nothing to scroll
+  const [more, setMoreRaw] = useState(() => !tabs && LS.get('briefMore', false))
+  const setMore = (v) => { setMoreRaw(v); if (!tabs) LS.set('briefMore', v) }
   const [w, setW] = useState(null)
   const [bottle, setBottle] = useState(false)
   const [alerts, setAlerts] = useState(() => canNotify() && LS.get('alertsOn', false))
@@ -299,7 +304,7 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
     : { id: 'quiet', cls: 'ok', icon: <Sun size={18} />, head: t('today_quiet'), body: t('today_walk') }
   const plan = st ? [1, 2, 3].map(n => `plan_${st.id}_${n}`).filter(k => t(k) !== k) : []
   return (
-    <motion.div className="card brief" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+    <motion.div className={`card brief${tabs && more ? ' more' : ''}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
       <div className="plot-row" role="tablist" aria-label={t('plots')}>
         {plots.length > 1 && plots.map((p, i) => {
           const dup = plots.filter((q, j) => q.crop === p.crop && j < i).length
@@ -318,14 +323,14 @@ export default function FarmBrief({ place, sprayLog, scanLog = [] }) {
           <small>{[wait != null && t('hd_planned', { d: dayText(farm.sown, lang) }), st && t('day_n', { n: st.day }), st && t(`stg_${st.id}`), farm.type && t(`ft_${farm.type}`), farm.water && t(`fw_${farm.water}`)].filter(Boolean).join(' · ')}</small></span>
         <button className="panel-x" onClick={() => setEditing('edit')} aria-label={t('farm_edit')}><Pencil size={13} /></button>
       </div>
-      <motion.div key={today.id} className={`brief-today ${today.cls}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+      {!(tabs && more) && <><motion.div key={today.id} className={`brief-today ${today.cls}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
         <span className="bt-ic">{today.icon}</span>
         <span><small>{t('today_l')}</small><b>{today.head}</b><span>{today.body}</span></span>
       </motion.div>
       {wets && <WaterCard key={`w${activePlotId()}`} farm={farm} r={wa} place={place} />}
       {!farm.demo && farm.district && (reaped || st?.id === 'harvest') && <AfterHarvest key={`h${activePlotId()}${farm.sown}`} farm={farm} h={hv.f?.h} onSaved={() => redraw(x => x + 1)} />}
       {!reaped && <HarvestForecast farm={farm} place={place} hv={hv} />}
-      <a className="fs-plan" href="/plan"><Sprout size={15} /> {t('pl_next')} <ChevronRight size={14} /></a>
+      <a className="fs-plan" href="/plan"><Sprout size={15} /> {t('pl_next')} <ChevronRight size={14} /></a></>}
       {!w && place?.lat && <p className="muted brief-wait"><Hourglass size={12} /> {t('wx_loading')}</p>}
       <button className="brief-more" onClick={() => setMore(!more)} aria-expanded={more}>
         {more ? t('less') : t('brief_more')} <ChevronDown size={14} style={{ transform: more ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
