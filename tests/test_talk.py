@@ -379,3 +379,12 @@ def test_how_to_grow_one_crop_is_the_plan(hear, said, ai):
 def test_how_to_pick_goes_to_that_step_of_the_harvest_talk(hear, said):
     r = hear(said, {"intent": "ripe"}, facts={"crop_plan": "tomato: harvest talk, h_wait, h_ripe, h_pick, h_after; now at step h_wait"}, asking="step")
     assert (r["kind"], r["step"]) == ("step", "h_pick")
+
+
+def test_days_ago_needs_no_ai_and_brings_no_place(hear):
+    bad = {"intent": "chat", "district": "Thiruvallur", "mine": True, "reply": "x"}
+    for said, n in (("3 நாள் முன்னாடி", 3), ("2 weeks ago", 14), ("5 दिन पहले", 5)):
+        r = hear(said, bad, asking="last", facts={"my_land": "place Thiruvallur"})
+        assert (r["watered_ago"], r["district"], r["reply"]) == (n, None, None)
+        assert hear(said, bad, asking="when")["days_ago"] == n
+    assert hear("நேத்து", {**bad, "intent": "irrigate", "watered_ago": 1}, asking="last", facts={"my_land": "place Thiruvallur"})["district"] is None

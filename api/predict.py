@@ -918,6 +918,10 @@ def understand(b):
     if asking == "acres" and re.fullmatch(r"\d{1,3}(\.\d+)?", text) and 0 < float(text) <= 400:
         return {"available": True, "intent": None, "kind": None, "reply": None, "lang": lang, "crop": None, "district": None, "place": None, "nearest": False, "choices": [], "unknown_place": False,
                 "month": None, "water": None, "acres": float(text)}
+    if asking in ("when", "last") and len(text.split()) <= 5 and AGO.search(text) and not wish and not SAID_WRONG.search(text):      # "3 days ago" is the whole answer
+        n = days_ago(text, None)
+        return {"available": True, "intent": None, "kind": None, "reply": None, "lang": spoken_lang(text, None, lang), "crop": None, "district": None, "place": None, "nearest": False,
+                "choices": [], "unknown_place": False, "month": None, "water": None, "days_ago": n if asking == "when" else None, "watered_ago": n if asking == "last" else None}
     if asking == "step" and NEXT.fullmatch(text):
         return {"available": True, "intent": None, "kind": "next", "reply": None, "lang": spoken_lang(text, None, lang), "crop": None, "district": None, "place": None, "nearest": False,
                 "choices": [], "unknown_place": False, "month": None, "water": None}
@@ -1009,7 +1013,7 @@ def understand(b):
     said = lambda k: d[k].strip() if isinstance(d.get(k), str) and d[k].strip().lower() not in ("", "null", "none") else ""
     crop, m, name = said("crop").lower(), d.get("month"), said("district")
     known = [places.key(x) for x in (home["name"] if home else "", str(facts.get("near") or "").split(",")[0], re.sub(r"^place |,.*", "", str(facts.get("my_land") or ""))) if x]
-    if name and places.key(name) in known and (asking == "step" or text.isascii() and places.key(name)[:4] not in places.key(text)):
+    if name and places.key(name) in known and (asking in ("step", "when", "last") or text.isascii() and places.key(name)[:4] not in places.key(text)):
         name = ""                                                                 # the AI copied the place it already knew: they did not say it now
     told = HOME.search(text) if not name else None                                 # the AI sometimes only chats back: where they live must not be missed
     if told and place(told[1] or told[2])[0]:
