@@ -12,6 +12,6 @@ def test_every_note_falls_inside_the_intro():
     assert len(times) > 10 and times == sorted(times) and times[-1] < length
 
 
-def test_a_muted_app_stays_silent_and_a_tap_still_skips():
-    assert "talkOn() ? out() : null" in SPLASH
-    assert "doneRef.current() }" in SPLASH and "passed() < 2.2" in SPLASH
+def test_it_starts_by_itself_asks_for_nothing_and_a_muted_app_stays_silent():
+    assert "talkOn() ? out() : null" in SPLASH and "ctx.resume()" in SPLASH
+    assert "tap for sound" not in SPLASH and "onClick={() => doneRef.current()}" in SPLASH

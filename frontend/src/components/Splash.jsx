@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Sprout, ShoppingBasket, Utensils, Volume2 } from 'lucide-react'
+import { Sprout, ShoppingBasket, Utensils } from 'lucide-react'
 import Logo, { MARK } from './Logo.jsx'
 import { out } from '../speech.js'
 import { score } from '../introSound.js'
@@ -42,30 +42,34 @@ export default function Splash({ onDone }) {
     return () => { clearTimeout(t); clearTimeout(start); clearInterval(iv) }
   }, [reduce])
 
-  // Its sound. A browser may allow sound only after a touch: then the first tap turns it on from where the picture is, and the next one skips
-  const [silent, setSilent] = useState(false)
-  const began = useRef(performance.now()), playing = useRef(false), wake = useRef(false)
-  const passed = () => (performance.now() - began.current) / 1000
+  // Its sound starts by itself. Where the browser holds sound back until a touch, any touch during the intro starts it (speech.js opens
+  // the loudspeaker). The whole tune plays, also when the intro is skipped; the next touch in the app ends it, so it never talks over Anna
   useEffect(() => {
     const ctx = talkOn() ? out() : null
     if (!ctx) return
-    began.current = performance.now()
+    const t0 = performance.now()
     let fade = null
-    const go = () => { if (fade || ctx.state !== 'running') return; playing.current = true; setSilent(false); fade = score(ctx, reduce ? 1.7 : passed()) }
+    const go = () => {
+      if (fade || ctx.state !== 'running') return
+      const late = (performance.now() - t0) / 1000
+      fade = score(ctx, reduce ? 1.7 : late < 0.45 ? late : 0.45)      // on time with the picture, or the full tune from its first note
+    }
     ctx.addEventListener('statechange', go)
     ctx.resume().catch(() => {}); go()
-    const hint = setTimeout(() => { if (!playing.current) setSilent(true) }, 350)
-    return () => { clearTimeout(hint); ctx.removeEventListener('statechange', go); fade?.(passed() > 3 ? 1.4 : .25); playing.current = false }
+    return () => {
+      const end = () => { ctx.removeEventListener('statechange', go); window.removeEventListener('pointerdown', stop, true) }
+      const stop = () => { fade?.(.25); end() }
+      setTimeout(() => { if (fade) window.addEventListener('pointerdown', stop, true); else end() }, 300)      // the tap that skipped may be the one that opened the sound
+      setTimeout(end, 6000)
+    }
   }, [reduce])
-  const press = () => { wake.current = silent && !playing.current && passed() < 2.2 }
-  const tap = () => { if (wake.current) { wake.current = false; return } doneRef.current() }
 
   const S = 'min(62vw, 34vh, 250px)'          // emblem size, fits phones and short laptops
   const at = (s) => (reduce ? 0 : s)          // collapse delays when motion is reduced
 
   return (
     <motion.div
-      className="splash" onPointerDown={press} onClick={tap} role="presentation"
+      className="splash" onClick={() => doneRef.current()} role="presentation"
       initial={{ opacity: 1 }} transition={{ duration: 0.45, ease: EASE }}
     >
       {/* soft field-light behind the emblem */}
@@ -147,7 +151,7 @@ export default function Splash({ onDone }) {
       {!reduce && (
         <div className="splash-foot">
           <div className="splash-bar"><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: DURATION / 1000, ease: 'linear' }} /></div>
-          <motion.span initial={{ opacity: 0 }} animate={{ opacity: silent ? 0.95 : 0.55 }} transition={{ delay: silent ? 0 : 1 }}>{silent ? <><Volume2 size={13} style={{ verticalAlign: '-2px' }} /> tap for sound</> : 'tap to skip'}</motion.span>
+          <motion.span initial={{ opacity: 0 }} animate={{ opacity: 0.55 }} transition={{ delay: 1 }}>tap to skip</motion.span>
         </div>
       )}
     </motion.div>
