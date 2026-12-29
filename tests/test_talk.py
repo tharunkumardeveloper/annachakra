@@ -71,11 +71,40 @@ def test_a_crop_nobody_said_is_not_used(hear):
     assert hear("gehu kitna paani", {"intent": "chat", "crop": "wheat", "reply": "x"})["crop_name"] == "wheat"
 
 
-def test_a_short_english_sentence_does_not_turn_the_app_english(hear):
-    tamil = [{"role": "user", "content": "puzhu iruku nga"}, {"role": "assistant", "content": "சரி"}]
-    assert hear("which pest to buy", {"intent": "buy", "lang": "en-IN"}, history=tamil)["lang"] == "ta-IN"
-    assert hear("speak english please", {"intent": "language", "lang": "en-IN"}, history=tamil)["lang"] == "en-IN"
-    assert hear("which pest to buy for my tomato plants in the field now", {"intent": "buy", "lang": "en-IN"}, history=tamil)["lang"] == "en-IN"
+TAMIL = [{"role": "user", "content": "hey epdi iruka"}, {"role": "assistant", "content": "நல்லா இருக்கேன்"}]
+
+
+@pytest.mark.parametrize("said", ["hi how are you", "actually im planning to sow", "i havent chose the soil type yet", "which pest to buy"])
+def test_she_follows_the_language_of_the_message(hear, said):
+    assert hear(said, {"intent": "chat", "lang": "en-IN", "reply": "x"}, history=TAMIL)["lang"] == "en-IN"
+
+
+@pytest.mark.parametrize("said, lang", [("talk english", "en-IN"), ("english pls", "en-IN"), ("bro speak english", "en-IN"), ("hindi mein bolo", "hi-IN"), ("தமிழ்ல பேசு", "ta-IN"), ("తెలుగులో మాట్లాడు", "te-IN"),
+                                        ("इंग्लिश में बोलो", "en-IN"), ("speak in kannada", "kn-IN"), ("मराठीत बोला", "mr-IN"), ("বাংলায় বলো", "bn-IN"), ("malayalam please", "ml-IN")])
+@pytest.mark.parametrize("asking", ["", "acres", "soil"])
+def test_a_wish_for_a_language_always_wins(hear, said, lang, asking):
+    for ai in ({"intent": "sow"}, {"intent": "unsure"}, {"intent": "chat", "reply": "x", "lang": "ta-IN"}):          # whatever the AI makes of it
+        r = hear(said, ai, history=TAMIL, asking=asking)
+        assert (r["kind"], r["lang"], r["intent"]) == ("language", lang, None)
+
+
+def test_tamil_nadu_is_a_place_not_a_language(hear):
+    assert hear("im from tamil nadu", {"intent": "chat", "reply": "x"})["kind"] == "chat"
+
+
+def test_not_understood_gets_new_words_while_a_question_is_open(hear):
+    r = hear("what?", {"intent": "again", "reply": "How big is your land, roughly?"}, asking="acres")
+    assert r["kind"] == "again" and r["reply"]
+
+
+def test_the_soil_question_can_be_reopened(hear):
+    assert hear("i havent chose the soil type yet", {"intent": "sow"}, history=TAMIL)["back"] == "soil"
+    assert hear("red soil", {"intent": "sow", "soil": "red"})["back"] is None
+
+
+def test_a_tapped_step_is_told_alone():
+    cards = (ROOT / "frontend" / "src" / "components" / "AnnaCards.jsx").read_text(encoding="utf-8")
+    assert cards.count("onClick={() => go(i)}") == 2 and "onSay?.(" in cards
 
 
 @pytest.mark.parametrize("said, kind", [("I want chilli", "grow"), ("chilli poda poren", "grow"), ("I want to know chilli price", "chat"), ("how much water chilli want", "chat")])
@@ -91,10 +120,6 @@ def test_what_shall_i_sow_is_never_small_talk(hear, said):
 def test_the_place_is_said_back_only_once():
     s = (ROOT / "frontend" / "src" / "components" / "AskAnna.jsx").read_text(encoding="utf-8")
     assert "[land().place, land().district.name].some" in s      # Chennai and its district Thiruvallur are the same news
-
-
-def test_a_very_short_first_line_keeps_the_chosen_language(hear):
-    assert hear("im from chennai", {"intent": "chat", "lang": "en-IN"}, history=[])["lang"] == "ta-IN"
 
 
 @pytest.mark.parametrize("said", ["en vayal kaattu", "show me my farm", "என் வயலைக் காட்டு", "मेरा खेत दिखाओ"])

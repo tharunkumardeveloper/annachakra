@@ -224,7 +224,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
               {b.q && <p className="tk-me">{b.q.content}</p>}
               {m && (
                 <div className={`tk-anna${m.failed ? ' failed' : ''}${m.card ? ' has-card' : ''}`}>
-                  {m.card && <div className="tk-card-in"><AnnaCard c={m.card} said={m.lang} onShow={onShow} live={end} lang={m.lang || lang} place={place} onPlace={onPlace} onPick={(q, means) => { voice.hold(); player.stop(); onPick(q, means) }} onAsk={(k, crop) => { voice.hold(); player.stop(); onAsk(k, crop) }} /></div>}
+                  {m.card && <div className="tk-card-in"><AnnaCard c={m.card} said={m.lang} onShow={onShow} live={end} lang={m.lang || lang} place={place} onPlace={onPlace} onPick={(q, means) => { voice.hold(); player.stop(); onPick(q, means) }} onSay={(x, l) => { if (!talkOn()) return; clearTimeout(bye.current); setHeld(false); voice.hold(); say(x, l) }} onAsk={(k, crop) => { voice.hold(); player.stop(); onAsk(k, crop) }} /></div>}
                   <div className="tk-words"><Said m={m} /></div>
                   {m.uses?.length > 0 && treat?.length > 0 && <RemedyStrip small items={m.uses.map(id => treat.find(x => x.id === id)).filter(Boolean)} onOpen={onTreat} />}
                   {m.act && (onShow ? <button className="btn btn-primary btn-sm tk-go" onClick={() => onShow(m.act.href === '/plan#last' ? 'plan' : 'planner')}>{m.act.label} <ArrowRight size={15} /></button> : <a className="btn btn-primary btn-sm tk-go" href={m.act.href}>{m.act.label} <ArrowRight size={15} /></a>)}

@@ -112,11 +112,12 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
   }
   const words = (k) => t(k === 'month' ? (slots.current.intent === 'sow' ? 'as_m' : 'as_m2') : Q[k])
   // got: what she just understood, said back first ("Okay, Latur."), so a wrong word is noticed at once
-  const question = async (k, got = '') => {
+  // fresh: her own words for it, when they did not answer: the same sentence is never said twice
+  const question = async (k, got = '', fresh = '') => {
     asking.current = k
     const c = await options(k)
     const guess = k === 'district' && spot.current?.name && c[0]?.[1].district.name
-    reply([got && t('as_got', { x: got }), guess ? t('la_where', { d: guess }) : words(k)].filter(Boolean).join(' '), { next: chips(c), ...(k === 'soil' ? { card: { type: 'pick', kind: 'soil', items: SOILS.map(x => ({ id: x, name: t(`so_${x}`), means: { soil: x } })) } } : {}) })
+    reply(fresh || [got && t('as_got', { x: got }), guess ? t('la_where', { d: guess }) : words(k)].filter(Boolean).join(' '), { next: chips(c), ...(k === 'soil' ? { card: { type: 'pick', kind: 'soil', items: SOILS.map(x => ({ id: x, name: t(`so_${x}`), means: { soil: x } })) } } : {}) })
   }
 
   // Today's facts she may use in general talk. Nothing else may put a number in her mouth (the server checks).
@@ -339,7 +340,20 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
       if (heard.lang) await follow(heard.lang)
       if (heard.other_place) { delete slots.current.district; delete slots.current.auto; return await question('district') }
       const open_ = asking.current
-      if (heard.kind === 'language' || heard.kind === 'again') return open_ ? reply(words(open_), { next: chips(await options(open_)) }) : await again(heard.kind)
+      if (heard.kind === 'language' || heard.kind === 'again') {
+        // Another language: a short yes, then the same question in that language
+        const yes = heard.kind === 'language' ? (heard.reply || '').match(/^[^?]*?[.!।](?=\s|$)/)?.[0] || '' : ''
+        if (open_ && Q[open_]) return await question(open_, '', heard.kind === 'language' ? (yes && open_ !== 'district' ? `${yes} ${words(open_)}` : '') : heard.reply)
+        if (open_ === 'pest') return await pest()
+        if (heard.kind === 'language' && heard.reply && !histRef.current.some(m => m.redo)) return reply(heard.reply, { next: chips(starters()) })
+        return await again(heard.kind)
+      }
+      // "I haven't chosen the soil yet": back to that question
+      if (heard.back && !heard[heard.back]) {
+        delete slots.current[heard.back]; if (heard.back === 'district') { delete slots.current.auto; near.current = null }
+        remember({ [heard.back]: null }); slots.current.intent ||= 'sow'
+        return await question(heard.back, '', heard.back === open_ ? heard.reply : '')
+      }
       // What they tell about themselves and the land is kept, whatever else the sentence was about
       for (const k of ['acres', 'soil', 'water']) if (heard[k]) { slots.current[k] = heard[k]; remember({ [k]: heard[k] }) }
       if (heard.farmer_name) remember({ name: heard.farmer_name })
@@ -373,7 +387,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
       if (heard.kind === 'save') return save()
       // The crop they are talking about: named now, or the one whose plan is on the screen
       const about_ = heard.crop_name || slots.current.grow || (heard.kind !== 'grow' && slots.current.crop !== 'other' && slots.current.crop)
-      if (['grow', 'needs', 'buy', 'money'].includes(heard.kind)) return about_ ? await grow(about_, heard.kind === 'grow' ? 'plan' : heard.kind) : (await picks(slots.current)) || await advise('open', slots.current)
+      if (['grow', 'needs', 'buy', 'money'].includes(heard.kind)) return !heard.crop_name && open_ && Q[open_] ? await question(open_, '', heard.reply) : about_ ? await grow(about_, heard.kind === 'grow' ? 'plan' : heard.kind) : (await picks(slots.current)) || await advise('open', slots.current)
       if (['harvest', 'price'].includes(heard.intent) && !open_ && !heard.crop && slots.current.grow) {
         if (!FORECAST_CROPS.includes(slots.current.grow)) return await grow(slots.current.grow, 'money')
         heard.crop = slots.current.grow
@@ -394,7 +408,8 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
         // Free talk. An open question stays open, with its buttons, but she does not read it out again after every answer
         // The forecast came after her answer: the words come from the forecast itself, so they agree with the picture
         if (heard.screen === 'weather' && (!seen.current || !heard.reply) && spot.current?.lat != null) { const said_ = await spray(); return reply(said_, { card: { type: 'weather' }, next: chips(open_ ? await options(open_) : starters()) }) }
-        if (!heard.reply) return await advise('open', slots.current)
+        if (!heard.reply) return open_ && Q[open_] && text.trim().split(/\s+/).length <= 2 ? await question(open_) : await advise('open', slots.current)
+        if (open_ === 'soil') return await question('soil', '', heard.reply)
         if (!open_) return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(starters()) })
         return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(await options(open_)) })
       }

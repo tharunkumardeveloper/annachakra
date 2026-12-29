@@ -32,9 +32,11 @@ const near = (what, d) => `https://www.google.com/maps/search/?api=1&query=${enc
 export const NSC = 'https://www.mystore.in/en/collection/nsc'
 
 // One crop from seed to sale: the field grows while Anna tells the steps
-function Season({ c, live, t, lang, onAsk }) {
+function Season({ c, live, t, lang, onAsk, onSay }) {
   const r = c.r, [step, setStep] = useState(0)
   useEffect(() => { if (live && c.follow) return player.onPart(i => c.follow[i] != null && setStep(c.follow[i])) }, [live, c])
+  // A step they tap is told at once, and only that one: it cuts off the long reading
+  const go = (i) => { setStep(i); onSay?.(`${t(`se_${r.steps[i].k}`)}. ${stepText(t, r.steps[i], lang)}`, lang) }
   const s = r.steps[step], tab = c.tab || 'plan'
   const tabs = [['plan', CalendarDays], ['needs', ShoppingBasket], ['buy', Store], ['money', IndianRupee]]
   const mine = tab === 'plan' ? [stepPhoto(r.crop, s.k)] : tab === 'needs' ? [photoOf(r.crop, 'seed'), stockPhoto('compost'), stockPhoto('soiltest')] : []
@@ -46,9 +48,9 @@ function Season({ c, live, t, lang, onAsk }) {
       </div>
       {tab === 'plan' && <div className="ac-plan">
         <div className="ac-scene"><FieldPhoto crop={r.crop} step={s} steps={r.steps} dayWord={t('cp_day1', { a: '' }).replace(/\s+/g, ' ').trim().split(' ').pop()} />{s.from && <span className="ac-date"><CalendarDays size={13} /> {s.k === 'harvest' ? monthText(+s.from.slice(5, 7), lang) : dayMonth(s.from, lang)}{s.to && s.k !== 'harvest' ? ` – ${dayMonth(s.to, lang)}` : ''}</span>}</div>
-        <div className="ac-side"><div className="ac-steps">{r.steps.map((x, i) => { const I = ICON[x.k]; return <button key={x.k} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => setStep(i)} aria-label={t(`se_${x.k}`)} aria-current={i === step}><I size={17} /></button> })}</div>
+        <div className="ac-side"><div className="ac-steps">{r.steps.map((x, i) => { const I = ICON[x.k]; return <button key={x.k} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => go(i)} aria-label={t(`se_${x.k}`)} aria-current={i === step}><I size={17} /></button> })}</div>
         <div className="ac-say" key={step}><b>{step + 1}. {t(`se_${s.k}`)}</b><p>{stepText(t, s, lang)}</p></div>
-        <div className="ac-film">{r.steps.map((x, i) => { const p = stepPhoto(r.crop, x.k); return <button key={x.k} className={i === step ? 'on' : ''} onClick={() => setStep(i)} aria-label={t(`se_${x.k}`)}>{p ? <img src={p.small} alt="" loading="lazy" /> : null}</button> })}</div>
+        <div className="ac-film">{r.steps.map((x, i) => { const p = stepPhoto(r.crop, x.k); return <button key={x.k} className={i === step ? 'on' : ''} onClick={() => go(i)} aria-label={t(`se_${x.k}`)}>{p ? <img src={p.small} alt="" loading="lazy" /> : null}</button> })}</div>
         <a className="src-line" href={r.source.url} target="_blank" rel="noreferrer">{t('pl_src')} {r.source.name} <ExternalLink size={11} /></a></div>
       </div>}
       {tab === 'needs' && <>
@@ -139,13 +141,13 @@ function Farm({ t, onShow }) {
 }
 
 // Every answer that has something to show. onPick: said for the farmer, as if they had spoken it
-export default function AnnaCard({ c, live, lang, onPick, onAsk, place, onPlace, onShow, said }) {
+export default function AnnaCard({ c, live, lang, onPick, onAsk, place, onPlace, onShow, onSay, said }) {
   const app = useT(), t = said ? makeT(said) : app      // a card keeps the language of the words beside it
   if (c.type === 'compare') return <Compare c={c} t={t} lang={lang} onPick={onPick} />
   if (c.type === 'pick') return <Pick c={c} t={t} onPick={onPick} />
   if (c.type === 'pest') return <Pest c={c} t={t} onPick={onPick} />
   if (c.type === 'farm') return <Farm t={t} onShow={onShow} onPick={onPick} />
-  if (c.type === 'season') return <Season c={c} live={live} t={t} lang={lang} onAsk={onAsk} />
+  if (c.type === 'season') return <Season c={c} live={live} t={t} lang={lang} onAsk={onAsk} onSay={onSay} />
   if (c.type === 'weather') return <div className="ac card pad"><WeatherCard place={place} onPlace={onPlace} compact /></div>
   if (c.type === 'range') return (
     <div className="ac card pad ac-range" style={{ '--cc': cropColor(c.crop) }}><CropPhoto crop={c.crop} className="ac-big" />

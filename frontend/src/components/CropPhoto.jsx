@@ -24,5 +24,5 @@ export function CropPhoto({ crop, kind = 'crop', small, className = '', alt = ''
 export function Credits({ photos }) {
   const list = Object.values(Object.fromEntries(photos.filter(Boolean).map(p => [p.page, p])))
   if (!list.length) return null
-  return <p className="src-line cp-by"><Camera size={11} style={{ verticalAlign: "-1px" }} aria-label="Photos" /> {list.map((p, i) => <React.Fragment key={p.page}>{i ? ' · ' : ''}<a href={p.page} target="_blank" rel="noreferrer">{p.artist || 'Wikimedia Commons'}, {p.license}</a></React.Fragment>)}</p>
+  return <p className="src-line cp-by"><Camera size={11} style={{ verticalAlign: "-1px" }} aria-label="Photos" /> {list.map((p, i) => <React.Fragment key={p.page}>{i ? ' · ' : ''}<a href={p.page} target="_blank" rel="noreferrer">{/^own work$/i.test(p.artist || '') || !p.artist ? 'Wikimedia Commons' : p.artist}, {p.license}</a></React.Fragment>)}</p>
 }
