@@ -307,9 +307,10 @@ def test_how_long_ago_they_sowed(hear):
     assert hear("ரெண்டு மாசம் ஆச்சு", {"intent": "ripe", "days_ago": 60}, asking="when")["days_ago"] == 60
 
 
-@pytest.mark.parametrize("said", ["im sorry i said it wrongly", "sorry i told wrong month", "தப்பா சொல்லிட்டேன்", "गलत बता दिया", "తప్పు చెప్పాను"])
+@pytest.mark.parametrize("said", ["im sorry i said it wrongly", "sorry, I said it wrong", "sorry i told wrong month", "தப்பா சொல்லிட்டேன்", "गलत बता दिया", "తప్పు చెప్పాను"])
 def test_a_wrong_answer_can_be_corrected(hear, said):
-    assert hear(said, {"intent": "chat", "reply": "x"}, asking="step")["kind"] == "fix"
+    for ai in ("chat", "ripe", "next", "again", "cancel"):
+        assert hear(said, {"intent": ai, "reply": "x"}, asking="step")["kind"] == "fix"
 
 
 def test_the_harvest_is_counted_from_the_day_they_sowed():

@@ -1006,7 +1006,7 @@ def understand(b):
         intent = "sow"                                                           # the main question of all is never left to small talk
     if WHEN_RIPE.search(text) and not wish:
         intent = "ripe"                                                           # when to harvest is about days and signs, never about yield or price
-    elif SAID_WRONG.search(text) and not wish and intent not in ("ripe",):
+    elif SAID_WRONG.search(text) and not wish:                                 # whatever the AI made of it: the last answer is asked for again
         intent = "fix"
     if intent == "harvest" and HOW_LONG.search(text):                             # how long it takes is a question to answer, not a harvest forecast
         intent = "chat"
