@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler
 import sys, json, os, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _lib import limit, voicekeys   # noqa: E402
+from _lib.speakable import speakable   # noqa: E402
 
 KEY          = os.environ.get("SARVAM_API_KEY", "").strip()
 KEY_FALLBACK = os.environ.get("SARVAM_API_KEY_FALLBACK", "").strip()
@@ -124,7 +125,7 @@ class handler(BaseHTTPRequestHandler):
                 return self._send(413, {"error": "Text too long."})
             lang = d.get("language_code") if d.get("language_code") in LANGS else "en-IN"
             speed, stream = float(d.get("speed") or 1), bool(d.get("stream"))
-            with opened(text[:MAX_TEXT], lang, str(d.get("speaker") or "").strip(), speed, stream) as r:
+            with opened(speakable(text, lang)[:MAX_TEXT], lang, str(d.get("speaker") or "").strip(), speed, stream) as r:
                 if stream:
                     return pipe(self, r)
                 audios = json.loads(r.read()).get("audios") or []

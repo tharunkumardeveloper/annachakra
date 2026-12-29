@@ -100,7 +100,37 @@ def plan(name, state="", lang="en-IN", acres=1.0, start=None, today=None):
             "source": {"name": "PAU, Ludhiana" if "pau.edu" in r["url"] else "TNAU Agritech", "url": r["url"]}}
 
 
-def now_here(month, state, lang, dry=False):
-    """Crops to choose from, with the names farmers use: what is sown in this part of India in this month."""
-    by = {r["crop"]: r for r in guide.rows()}
-    return [{"crop": c, "name": local_name(by[c], lang)} for c in guide.sown_in(month, state, dry, 12) if c != "fodder maize"][:6]
+SOIL_WORDS = {"sandy": "sandy", "loam": "loam", "red": r"\bred\b", "black": "black", "clay": "clay|heavy"}
+
+
+def fits(r, soil):
+    """Does the crop guide name this soil as a good one? Only yes, or nothing: a guide that does not name it says nothing against it."""
+    return bool(soil in SOIL_WORDS and re.search(SOIL_WORDS[soil], r.get("soil") or "", re.I))
+
+
+def card(r, state, lang, soil=""):
+    """What a farmer compares: how long, how often to water, whether the soil suits, and a typical harvest. A figure we do not have is left out."""
+    c, seed = r["crop"], SEEDLINGS.get(r["crop"])
+    h = HARVEST.get(c) or (("sow", *BY_REGION[c][guide.region(state)], 0) if guide.region(state) in BY_REGION.get(c, {}) else None)
+    add = seed if h and h[0] == "transplant" and seed else (0, 0)
+    days = [h[1] + add[0], h[2] + add[1]] if h else [round(x * 30.4) for x in MONTHS_LONG[c]] if c in MONTHS_LONG else None
+    w, t = WATER.get(c), TYPICAL.get(c)
+    return {"crop": c, "name": local_name(r, lang), "days": days, "first": bool(h and h[3]), "water": [w[1], w[2]] if w else None, "fit": fits(r, soil),
+            "typical": [round(t[0] * 4.047), round(t[1] * 4.047)] if t else None, "url": r["url"]}
+
+
+def now_here(month, state, lang, dry=False, soil=""):
+    """Crops to choose from, with the names farmers use: what is sown in this part of India in this month, the ones their soil suits first.
+    With fewer than five, the crops of the next months follow, marked with their month, so there is always something to compare."""
+    by, out = {r["crop"]: r for r in guide.rows()}, []
+    for m in ((month + k - 1) % 12 + 1 for k in range(9)):
+        new = [c for c in guide.sown_in(m, state, dry, 12) if c != "fodder maize" and c not in {x["crop"] for x in out}]
+        new = [{**card(by[c], state, lang, soil), "month": m} for c in new]
+        out += sorted(new, key=lambda x: not x["fit"])
+        if len(out) >= 5:
+            break
+    if len(out) < 4:                                                             # our guides say little about this part of India: what most of India sows, marked "not sure"
+        seen, wide = {x["crop"] for x in out}, lambda r: sum(month in v for v in (r["sow"].get("regions") or {}).values())
+        more = [r for r in by.values() if r["crop"] not in seen and r["crop"] != "fodder maize" and wide(r) >= 2 and not (dry and month not in guide.RAINY)]
+        out += [{**card(r, state, lang, soil), "month": month, "unsure": True} for r in sorted(more, key=wide, reverse=True)][:6 - len(out)]
+    return out[:8]

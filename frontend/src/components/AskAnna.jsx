@@ -7,20 +7,26 @@ import { LS } from '../useStore.js'
 import { localDay } from '../day.js'
 import { activePlotId } from '../plots.js'
 import { missing, merge, sowingDay, plainKey } from '../askFlow.mjs'
+import { FARM_CROPS } from './FarmBrief.jsx'
 import { makePlan, predict, pricesToday, issueOf, FORECAST_CROPS, rs, num, monthText, dayText, profitSaid, lossText, planFacts, say, talkOn } from '../forecast.js'
 import { saveFarm } from '../plots.js'
 import { stepText, needsOf } from './AnnaCards.jsx'
 import Talk from './Talk.jsx'
 
 const ASK = { sow: 'as_sow', harvest: 'as_harvest', price: 'as_price' }
-const Q = { district: 'as_d', crop: 'as_crop', sell: 'as_m3', water: 'as_w' }
+const Q = { district: 'as_d', crop: 'as_crop', sell: 'as_m3', water: 'as_w', acres: 'la_acres', soil: 'la_soil', sown: 'as_m2', pest: 'pe_ask' }
+const SOILS = ['red', 'black', 'loam', 'sandy', 'clay'], PESTS = ['worm', 'sucking', 'whitefly', 'thrips', 'mites', 'fruit_fly']
+// What to ask on the other two pages: Harvest Grade and Food Saver
+const MODE_ASK = { produce: ['an_g1', 'an_g2', 'an_g3'], food: ['an_f1', 'an_f2', 'an_f3'] }
+const MODE_FACT = { produce: 'Harvest Grade: they want to pick, sort, pack, store or sell a harvest', food: 'Food Saver: they ask about leftover or old food: whether it is safe, giving it to people or animals, compost, biogas' }
+const plain = (x) => x.replace(/ ?\([^)]*\)/g, '').replace(/ ?\d[\d.]* ?%( ?[A-Z]{2})?/g, '').trim()
 const NO = { no_history: 'hf_no_hist', not_season: 'hf_no_season', wrong_record: 'pl_l_wrong', offline: 'hf_offline', busy: 'pl_e_busy' }
 
 // "Anna, what should I sow?" by voice, typing or tapping. A forecast is said in our own sentences, filled in from the data.
 // Everything else is the AI's free talk, also where we have no forecast; the server removes prices, harvests and doses it made up.
 const SOON = 3000      // ms a talk waits for today's mandi prices: the government server can take nine seconds
 
-export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
+export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = 'crop' }) {
   const appT = useT(), appLang = useContext(LangCtx)
   // The talk's language: the app's, until the farmer speaks another one; then the app follows
   const L = useRef({}), was = useRef('')
@@ -32,6 +38,17 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
     await loadLang(code)
     L.current = { t: makeT(code), lang: code }
     onLang?.(to)
+  }
+  // Where the farm is. A place the farmer says counts at once, for the weather too, and beats what the phone guesses
+  const spot = useRef(place), was_ = useRef(place)
+  if (was_.current !== place) { was_.current = place; spot.current = place }
+  const land = () => LS.get('land', null) || {}
+  const remember = (o) => LS.set('land', { ...land(), ...o })
+  const mem = () => { const f = LS.get('farm', null), l = land(), own_ = f && !f.demo ? { ...f, ...(f.water_guess ? { water: undefined } : {}) } : {}; return { ...own_, ...l } }
+  const settle = (heard) => {
+    slots.current.district = heard.district; delete slots.current.auto
+    remember({ district: heard.district, place: heard.place || heard.district.name })
+    if (heard.at) { heard.at = { ...heard.at, said: true }; spot.current = heard.at; sky.current = null; near.current = null; onPlace?.(heard.at) }
   }
   const [hist, setHist] = useState([])
   const [busy, setBusy] = useState(false)
@@ -53,26 +70,27 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
     // more.parts: her words in pieces, so the picture can follow them
     const parts = more.parts && [[pre, more.parts[0]].filter(Boolean).join(' '), ...more.parts.slice(1)]
     const spoken = parts ? parts.join(' ') : voice ? [pre, ...voice].filter(Boolean).join(' ') : content
-    setHist(h => [...h, { role: 'assistant', content, lines, spoken, ...more }])
+    setHist(h => [...h, { role: 'assistant', content, lines, spoken, lang: L.current.lang, ...more }])
     if (talkOn() && !more.quiet) say(parts || spoken, L.current.lang)
   }
   // Tapping an answer fills it in directly: no AI, and it works when the AI is busy
   // The buttons, and the same words when spoken or typed. Every month counts as an answer, not only the four shown
   const chips = (pairs) => {
-    const months = ['month', 'sell'].includes(asking.current) ? [L.current.lang, 'en-IN'].flatMap(l => [...Array(12)].map((_, i) => [monthText(i + 1, l), { month: i + 1 }])) : []
+    const months = ['month', 'sell', 'sown'].includes(asking.current) ? [L.current.lang, 'en-IN'].flatMap(l => [...Array(12)].map((_, i) => [monthText(i + 1, l), { month: i + 1 }])) : []
     taps.current = Object.fromEntries([...months, ...pairs].map(([k, v]) => [plainKey(k), v]))
     return pairs.map(p => p[0])
   }
-  const starters = (not) => Object.entries(ASK).filter(([k]) => k !== not).map(([k, l]) => [t(l), { intent: k }])
+  const starters = (not) => MODE_ASK[mode] ? MODE_ASK[mode].map(k => [t(k)]) : Object.entries(ASK).filter(([k]) => k !== not).map(([k, l]) => [t(l), { intent: k }])
 
   // Where the farm is, without asking: GPS when it is allowed, otherwise the network's city. The nearest districts on our list.
   const here = async () => {
     if (near.current) return near.current
     if (Date.now() - noPlace.current < 20000) return null                // it just failed: ask, do not make them wait twice
-    let p = place
+    if (land().district) return [land().district]
+    let p = spot.current
     if (!p || p.approx) {
       const gps = await Promise.race([locate().catch(() => null), new Promise(r => setTimeout(r, 6000, null))])
-      if (gps) { p = gps; onPlace?.(gps) }
+      if (gps) { p = gps; spot.current = gps; onPlace?.(gps) }
     }
     p ||= await whereAmI().catch(() => null)
     if (p?.lat == null) return null
@@ -85,26 +103,38 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
   const options = async (k) => {
     const now = new Date().getMonth(), else_ = slots.current.auto && k !== 'district' ? [[t('as_else'), { other_place: true }]] : []
     if (k === 'crop') return [...FORECAST_CROPS.map(x => [t(`cn_${x}`), { crop: x }]), ...else_]
+    if (k === 'acres') return [...[1, 2, 3, 5].map(n => [String(n), { acres: n }]), [t('la_skip'), { acres: 1 }]]
+    if (k === 'soil') return [...SOILS.map(x => [t(`so_${x}`), { soil: x }]), [t('la_skip'), { soil: 'any' }]]
+    if (k === 'pest') return [...PESTS.map(x => [t(`pe_${x}`), { kind: 'pest', pest: x }]), [t('pe_none'), { kind: 'open', screen: 'camera' }]]
     if (k === 'water') return [...['irrigated', 'rainfed'].map(x => [t(`fw_${x}`), { water: x }]), ...else_]
     if (k === 'district') return ((await here()) || []).slice(0, 4).map(d => [`${d.name}, ${d.state}`, { district: d }])
-    return [...(k === 'month' && slots.current.intent === 'harvest' ? [0, 11, 10, 9, 8] : [0, 1, 2, 3]).map(i => { const m = (now + i) % 12 + 1; return [monthText(m, L.current.lang), { month: m }] }), ...else_]
+    return [...(k === 'sown' || k === 'month' && slots.current.intent === 'harvest' ? [0, 11, 10, 9, 8] : [0, 1, 2, 3]).map(i => { const m = (now + i) % 12 + 1; return [monthText(m, L.current.lang), { month: m }] }), ...else_]
   }
   const words = (k) => t(k === 'month' ? (slots.current.intent === 'sow' ? 'as_m' : 'as_m2') : Q[k])
   // got: what she just understood, said back first ("Okay, Latur."), so a wrong word is noticed at once
   const question = async (k, got = '') => {
     asking.current = k
     const c = await options(k)
-    reply([got && t('as_got', { x: got }), words(k)].filter(Boolean).join(' '), { next: chips(c) })
+    const guess = k === 'district' && spot.current?.name && c[0]?.[1].district.name
+    reply([got && t('as_got', { x: got }), guess ? t('la_where', { d: guess }) : words(k)].filter(Boolean).join(' '), { next: chips(c), ...(k === 'soil' ? { card: { type: 'pick', kind: 'soil', items: SOILS.map(x => ({ id: x, name: t(`so_${x}`), means: { soil: x } })) } } : {}) })
   }
 
   // Today's facts she may use in general talk. Nothing else may put a number in her mouth (the server checks).
+  const seen = useRef(false)      // did the weather arrive in time for her answer?
   const facts = async () => {
-    const p = place, farm = LS.get('farm', null), f = { today: new Date().toDateString() }
+    seen.current = false
+    const p = spot.current, farm = LS.get('farm', null), f = { today: new Date().toDateString() }, l = { ...land(), ...slots.current }
+    if (MODE_FACT[mode]) f.page_open_now = MODE_FACT[mode]
+    if (land().name) f.farmer_name = land().name
+    const mine = [land().place && `place ${land().place}`, l.acres && `${l.acres} acres`, l.soil && l.soil !== 'any' && `${l.soil} soil`, l.water && (l.water === 'rainfed' ? 'only rain' : 'has a well, canal or pump')].filter(Boolean).join(', ')
+    if (mine) f.my_land = mine
+    if (season.current) f.crop_plan = `${season.current.crop}: ${season.current.steps.map(s => `${s.k}${s.from ? ` ${s.from}` : ''}`).join(', ')}`
     if (p?.name) f.near = p.name
     if (farm && !farm.demo) f.my_farm = [farm.crop, farm.sown && `${farm.planned ? 'to be sown' : 'sown'} ${farm.sown}`, farm.water, farm.type].filter(Boolean).join(', ')
     if (p?.lat != null) {
       sky.current ||= weather(p.lat, p.lon).catch(() => { sky.current = null })
       const w = await Promise.race([sky.current, new Promise(r => setTimeout(r, 1500, null))])
+      seen.current = !!w?.now
       if (w?.now) {
         f.weather_now = `${Math.round(w.now.temp)} degrees C, humidity ${w.now.humidity} percent, wind ${Math.round(w.now.wind)} km per hour`
         f.rain_next_24_hours = `${Math.round(w.rain_24h_mm || 0)} mm, chance ${w.max_rain_chance_24h} percent`
@@ -124,9 +154,10 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
     const list = later.map(x => `${monthText(x.month, L.current.lang)}: ${x.crops.map(c => t(`cn_${c}`)).join(', ')}`).join('; ')
     reply([pre, r.available ? r.reply : list ? t('as_later', { d: s.district.name, list }) : pre ? '' : t('pl_e_busy')].filter(Boolean).join(' '), { act, note: r.available && t('as_general'), next: chips(next.length ? next : starters()) })
   }
-  const at = () => place?.lat != null && !place.approx ? { lat: +(+place.lat).toFixed(1), lon: +(+place.lon).toFixed(1) } : undefined
+  const at = () => spot.current?.lat != null && !spot.current.approx ? { lat: +(+spot.current.lat).toFixed(1), lon: +(+spot.current.lon).toFixed(1) } : undefined
 
   // "I didn't understand", or "speak Tamil": the last answer once more, in simple words and in the farmer's language. Never "what did you not understand?"
+  const pestOn = useRef(null)
   const again = async (kind) => {
     const last = [...histRef.current].reverse().find(m => m.role === 'assistant' && !m.failed)
     if (!last) return reply(t('as_okmore'), { next: chips(starters()) })
@@ -150,6 +181,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
     slots.current = { ...slots.current, grow: r.crop }
     const lang = L.current.lang, crop = lang === 'en-IN' ? r.name.toLowerCase() : r.name, redo = () => grow(r.crop, tab)
     const show = (text, card = {}, more = {}) => reply(text, { card: { type: 'season', tab, r, ...card }, redo, next: seasonChips(tab, r), ...more })
+    pestOn.current = null
     if (tab === 'needs') return show(t('ne_say', { crop, list: needsOf(r).map(k => t(`ne_${k}`)).join(', ') }).replace(/([:,] )([A-Z])/g, (_, a, b) => a + b.toLowerCase()))
     if (tab === 'buy') return show(t('bu_say'))
     if (tab === 'money') {
@@ -161,43 +193,70 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
     const told = r.steps.map(s => `${t(`se_${s.k}`)}. ${stepText(t, s, lang)}`), end = r.steps.length - 1
     show(intro, { follow: r.steps.map((_, i) => i) }, { parts: [`${intro} ${told[0]}`, ...told.slice(1, end), `${told[end]} ${t('se_ask')}`] })
   }
-  // What farmers in this part of India sow now, to look at and choose from
-  const picks = async (s, more = {}) => {
-    const r = await predict({ action: 'season', month: s.month || undefined, water: s.water, district: s.district?.id, at: at(), lang: L.current.lang }, 8000)
-    if (!r.available) return false
+  // Several crops side by side: photos, how long, how much water, whether the soil suits, and the income where our records know it
+  const listOf = (crops) => crops.slice(0, 4).map(c => (L.current.lang === 'en-IN' ? c.name.toLowerCase() : c.name)).join(', ')
+  const cropList = (s, also) => predict({ action: 'season', month: s.month || undefined, water: s.water, soil: s.soil, also, district: s.district?.id, at: at(), lang: L.current.lang }, 8000)
+  const compare = (text, crops, month, redo, more = {}) => {
     asking.current = null
-    reply([more.pre, t('pk_say', { m: monthText(r.month, L.current.lang), list: r.crops.slice(0, 4).map(c => (L.current.lang === 'en-IN' ? c.name.toLowerCase() : c.name)).join(', ') })].filter(Boolean).join(' '),
-      { card: { type: 'crops', crops: r.crops, month: r.month }, redo: () => picks(s, more), act: more.act, next: chips([...r.crops.map(c => [c.name, { kind: 'grow', crop_name: c.crop }]), ...(more.next || [])]).slice(r.crops.length) })
+    reply(text, { card: { type: 'compare', crops, month }, redo, next: chips(crops.map(c => [c.name, { kind: 'grow', crop_name: c.crop }])), ...more })
+  }
+  const picks = async (s, more = {}) => {
+    const r = await cropList(s)
+    if (!r.available) return false
+    compare([more.pre, t('pk_say', { m: monthText(r.month, L.current.lang), list: listOf(r.crops) })].filter(Boolean).join(' '), r.crops, r.month, () => picks(s, more))
     return true
+  }
+  // Worms or insects on the plant: which one is it, by photo; then what helps, and where to get it
+  const pest = async (kind, name, shops) => {
+    if (!kind || kind === 'unknown') {
+      asking.current = 'pest'
+      return reply(t('pe_ask'), { card: { type: 'pick', kind: 'pest', items: PESTS.map(x => ({ id: x, name: t(`pe_${x}`), means: { kind: 'pest', pest: x } })) }, redo: () => pest(), next: chips(await options('pest')) })
+    }
+    const crop = name || season.current?.crop || slots.current.grow || mem().crop || ''
+    const r = await predict({ action: 'pest', pest: kind, crop, lang: L.current.lang }, 8000)
+    if (!r.available) return fail(r.reason)
+    asking.current = null; pestOn.current = kind
+    const buy = r.items.filter(x => x.kind !== 'hand').map(x => plain(x.name)), first = plain(r.items[0].name), rest = buy.filter(x => x !== first).slice(0, 2)
+    const text = shops ? `${t('pe_shop')}: ${buy.slice(0, 2).join(', ')}. ${t('pe_photo')}` : `${t(rest.length ? 'pe_say' : 'pe_say1', { a: first, b: rest.join(', ') })} ${t('pe_photo')}`
+    reply(text, { card: { type: 'pest', pest: kind, items: r.items, district: slots.current.district || mem().district }, redo: () => pest(kind, name, shops), next: chips([[t('pe_cam'), { kind: 'open', screen: 'camera' }], ...starters()]) })
+  }
+  // My farm, filled in by talking: the crop, then the month it was sown
+  const myFarm = async () => {
+    const farm = LS.get('farm', null)
+    asking.current = null
+    if (farm && !farm.demo) return reply(t('sh_farm'), { card: { type: 'farm' }, redo: myFarm, next: chips(starters()) })
+    asking.current = 'mine'
+    reply(t('sh_farm_no'), { card: { type: 'pick', kind: 'crop', items: FARM_CROPS.map(x => ({ id: x, name: t(`cn_${x}`), means: { kind: 'mine', crop_name: x } })) }, redo: myFarm, next: chips([]) })
+  }
+  const newFarm = (crop, month) => {
+    const l = { ...land(), ...slots.current }
+    saveFarm({ crop, sown: month ? sowingDay(month, localDay()) : '', type: 'chemical', water: l.water || 'irrigated', water_guess: !l.water, acres: l.acres, district: l.district }, false)
+    slots.current = { ...slots.current, crop }; delete slots.current.mine
+    asking.current = null
+    reply(t('sh_saved', { crop: t(`cn_${crop}`) }), { card: { type: 'farm' }, redo: myFarm, next: chips(starters()) })
   }
   const save = () => {
     const r = season.current, farm = LS.get('farm', null)
     if (!r?.farm_crop) return reply(t('as_okmore'), { next: chips(starters()) })
     const planted = (r.steps.find(x => ['transplant', 'sow', 'plant'].includes(x.k)) || {}).from || r.start
     saveFarm({ crop: r.farm_crop, sown: planted, type: farm?.type || 'chemical', water: slots.current.water || 'irrigated', acres: r.acres, district: r.district, planned: true }, !!farm)
-    reply(t('sh_saved', { crop: r.name }), { nav: true, next: chips(starters()) })
-    onShow?.('farm')
+    reply(t('sh_saved', { crop: r.name }), { card: { type: 'farm' }, redo: myFarm, next: chips(starters()) })
   }
   // "Show me the weather": that part of the app comes to the front and she goes on talking over it
   const open = async (screen) => {
     const next = chips(starters())
     if (screen === 'home') { onShow?.('anna'); return reply(t('as_okmore'), { next }) }
-    if (screen === 'weather') {
-      const text = `${t('sh_weather')} ${await spray()}`
-      onShow?.('weather')
-      return reply(text, { nav: true, card: { type: 'weather' }, next })
-    }
-    if (screen === 'compare') {
-      if (!LS.get('lastPlan', null)) return sowNow()
-      onShow?.('plan'); return reply(t('sh_compare'), { nav: true, next })
-    }
+    // These come into the talk itself: another page would take the farmer away from her
+    if (screen === 'weather') return reply(`${t('sh_weather')} ${await spray()}`, { card: { type: 'weather' }, next })
+    if (screen === 'compare') return sowNow()
+    if (screen === 'farm') return myFarm()
     if (['camera', 'grade', 'food'].includes(screen)) { onShow?.(screen); return reply(t({ camera: 'sh_camera', grade: 'sh_crate', food: 'sh_food' }[screen]), { next }) }
     onShow?.(screen)
-    reply(t(screen === 'farm' ? (LS.get('farm', null) ? 'sh_farm' : 'sh_farm_no') : 'sh_samples'), { nav: true, next })
+    reply(t('sh_samples'), { nav: true, next })
   }
   const sowNow = async () => {
-    slots.current = { ...merge(slots.current, { intent: 'sow' }, null, LS.get('farm', null)), month: new Date().getMonth() + 1 }
-    if (!slots.current.district) slots.current.district = (await here())?.[0]
+    slots.current = { ...merge(slots.current, { intent: 'sow' }, null, mem()), month: new Date().getMonth() + 1 }
+    if (!slots.current.district && spot.current && !spot.current.approx) slots.current.district = (await here())?.[0]
     return missing(slots.current) ? question(missing(slots.current)) : sow(slots.current)
   }
 
@@ -209,25 +268,20 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
   const sow = async (s) => {
     const card = LS.get('soilCard', null)
     const res = await makePlan({ district: s.district.id, month: s.month, acres: 1, water: s.water, last_crop: '', soil_low: card?.low || [] }, SOON)
-    if (!res.available) {
-      if (res.reason !== 'nothing_fits') return fail(res.reason)
-      const more = [...(res.later || []).slice(0, 2).map(x => [monthText(x.month, L.current.lang), { intent: 'sow', month: x.month }])]
-      if (await picks(s, { next: more })) return
-      return advise('nothing_fits', s, { later: res.later || [], next: [...(res.later || []).map(x => [monthText(x.month, L.current.lang), { intent: 'sow', month: x.month }]), ...(s.water === 'rainfed' ? [[t('fw_irrigated'), { intent: 'sow', water: 'irrigated', month: s.month }]] : [])] })
-    }
-    LS.set('lastPlan', { at: localDay(), res })
-    const [c, b] = res.crops, name = t(`cn_${c.crop}`)
+    if (['offline', 'busy'].includes(res.reason)) return fail(res.reason)
+    const known = res.available ? res.crops.slice(0, 5) : []
+    if (res.available) LS.set('lastPlan', { at: localDay(), res })
+    const r = await cropList(s, known.map(c => c.crop))
+    const guide_ = r.available ? r.crops : [], cards = [...(r.also || []), ...guide_]
+    const ours = known.map(c => ({ month: s.month, ...cards.find(x => x.crop === c.crop), crop: c.crop, name: t(`cn_${c.crop}`), low: c.low, likely: c.likely, high: c.high }))
+    const gains = ours.filter(c => c.likely >= 0), all = [...gains, ...guide_.filter(x => !ours.some(o => o.crop === x.crop)), ...ours.filter(c => c.likely < 0)].slice(0, 8)
+    if (!all.length) return advise('nothing_fits', s, { later: res.later || [] })
+    const redo = () => sow(s), list = t('pk_say', { m: monthText(s.month, L.current.lang), list: listOf(all) })
+    if (!gains.length) return compare(list, all, s.month, redo)
+    const c = known.find(x => x.crop === gains[0].crop), name = gains[0].name, place_ = res.district.name, m = monthText(res.month, L.current.lang)
     slots.current = { ...slots.current, crop: c.crop, month: s.month, sown: c.sow }
-    if (c.likely < 0 && await picks(s, { pre: t('pl_none'), act: { label: t('as_open'), href: '/plan#last' } })) return
-    if (c.likely < 0) return advise('all_lose', s, { pre: t('pl_none'), act: { label: t('as_open'), href: '/plan#last' }, next: starters('sow') })
-    const text = [`${res.district.name}, ${monthText(res.month, L.current.lang)}, ${t(`fw_${res.water}`)}.`,
-      c.poor < 0 ? t('pl_all_risky') : t('as_best', { crop: name }),
-      `${lossText(t, c.loss_in_10)}.`,
-      res.nearly_equal && t('pl_equal', { a: name, b: t(`cn_${b.crop}`) }),
-      c.yield.sure === 'low' && `${t('pl_h_weak')}.`, c.price.weak && `${t('pl_weak')}.`, t('pl_say4')]
-    const voice = [t(c.poor < 0 ? 'sp_risky' : 'sp_best', { d: res.district.name, m: monthText(res.month, L.current.lang), crop: name }), profitSaid(t, c),
-      (c.yield.sure === 'low' || c.price.weak) && t('sp_unsure'), own()]
-    reply(text, { voice, card: { type: 'rank', crops: res.crops.slice(0, 3).map(x => ({ crop: x.crop, low: x.low, likely: x.likely, high: x.high })) }, redo: () => sow(s), act: { label: t('as_open'), href: '/plan#last' }, facts: planFacts(name, c, res), next: chips(starters('sow')) })
+    compare([`${place_}, ${m}, ${t(`fw_${res.water}`)}.`, c.poor < 0 ? t('pl_all_risky') : t('as_best', { crop: name }), `${lossText(t, c.loss_in_10)}.`, c.yield.sure === 'low' && `${t('pl_h_weak')}.`, c.price.weak && `${t('pl_weak')}.`, t('pl_say4')], all, s.month, redo,
+      { voice: [t(c.poor < 0 ? 'sp_risky' : 'sp_best', { d: place_, m, crop: name }), profitSaid(t, c), (c.yield.sure === 'low' || c.price.weak) && t('sp_unsure'), own(), all.length > 1 && list], facts: planFacts(name, c, res) })
   }
 
   const ask = (s) => {
@@ -265,7 +319,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
 
   // Whether to spray is never left to the AI: this is the weather check of the home screen, in words
   const spray = async () => {
-    const p = place || await whereAmI().catch(() => null)
+    const p = spot.current || await whereAmI().catch(() => null)
     const w = p?.lat != null && (await sky.current || await weather(p.lat, p.lon).catch(() => null))
     if (!w?.spray) return t(p ? 'wx_err' : 'wx_ask')
     const s = w.spray
@@ -279,16 +333,43 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
     if (!navigator.onLine) return fail('offline')
     setBusy(true); note.current = ''; said.current = text
     try {
-      const heard = tapped || await predict({ action: 'understand', text, asking: asking.current, about: slots.current.intent, lang: opts?.lang || L.current.lang,
+      const heard = tapped || await predict({ action: 'understand', text, asking: asking.current === 'name' ? null : asking.current, about: slots.current.intent, lang: opts?.lang || L.current.lang,
         history: talk, facts: await facts(), district: slots.current.district?.id, at: at(), month_now: new Date().getMonth() + 1 }, 12000)
       if (heard.available === false) return reply(t(heard.reason === 'offline' ? 'pl_e_offline' : 'pl_e_busy'), { failed: true, retry: text, next: [] })
       if (heard.lang) await follow(heard.lang)
       if (heard.other_place) { delete slots.current.district; delete slots.current.auto; return await question('district') }
       const open_ = asking.current
       if (heard.kind === 'language' || heard.kind === 'again') return open_ ? reply(words(open_), { next: chips(await options(open_)) }) : await again(heard.kind)
-      if (heard.acres) slots.current.acres = heard.acres
-      if (heard.district && ['grow', 'needs', 'buy'].includes(heard.kind)) slots.current.district = heard.district
-      if (heard.kind === 'open') { asking.current = null; return await open(heard.screen || 'home') }
+      // What they tell about themselves and the land is kept, whatever else the sentence was about
+      for (const k of ['acres', 'soil', 'water']) if (heard[k]) { slots.current[k] = heard[k]; remember({ [k]: heard[k] }) }
+      if (heard.farmer_name) remember({ name: heard.farmer_name })
+      // Said once more is not news: only a new place is said back
+      const moved = heard.district && (heard.mine || open_ === 'district') && (land().district?.id !== heard.district.id || (heard.place && ![land().place, land().district.name].some(x => plainKey(x || '') === plainKey(heard.place))))
+      const news = moved && slots.current.district?.id !== heard.district.id
+      if (moved) { settle(heard); if (heard.nearest && news) note.current = t('as_near', { x: heard.place, d: heard.district.name }) }
+      else if (heard.district && !heard.mine && ['grow', 'needs', 'buy'].includes(heard.kind)) slots.current.district = heard.district
+      if (heard.kind === 'hello') { if (land().name) return reply(t('as_back', { n: land().name }), { next: chips(starters()) }); asking.current = 'name'; return reply(t('as_name'), { next: chips([]) }) }
+      // A bare name after "what is your name?" is a name, whatever the AI makes of it
+      const called = heard.farmer_name || (open_ === 'name' && !heard.intent && !heard.district && text.trim().split(/\s+/).length <= 2 && !/\d/.test(text) && text.trim())
+      if (called && open_ === 'name') {
+        remember({ name: called }); asking.current = null
+        if (heard.district) return reply(t('as_what'), { next: chips(starters()) })
+        if (land().district || MODE_ASK[mode]) return reply(t('as_back', { n: called }), { next: chips(starters()) })
+        asking.current = 'district'
+        return reply(t('as_name2', { n: called }), { next: chips(await options('district')) })
+      }
+      // Only where they live, and nothing open: said back clearly, then on to what they need
+      if (moved && !slots.current.intent && !heard.intent && !heard.crop && text.trim().split(/\s+/).length <= 7) {
+        asking.current = null
+        return reply([!note.current && t('as_got', { x: heard.district.name }), t('as_what')].filter(Boolean).join(' '), { next: chips(starters()) })
+      }
+      if (open_ === 'mine') asking.current = null
+      if (heard.kind === 'pest') return await pest(heard.pest, heard.crop_name)
+      if (pestOn.current && !heard.crop_name && ['buy', 'needs'].includes(heard.kind)) return await pest(pestOn.current, '', true)
+      if (open_ === 'mine' && heard.crop_name && FARM_CROPS.includes(heard.crop_name) && text.trim().split(/\s+/).length <= 4) heard.kind = 'mine'
+      if (heard.kind === 'mine') { slots.current.mine = heard.crop_name; return ['mango', 'grape'].includes(heard.crop_name) ? newFarm(heard.crop_name) : await question('sown', t(`cn_${heard.crop_name}`)) }
+      if (open_ === 'sown' && (heard.month || heard.kind === 'unsure')) return newFarm(slots.current.mine, heard.month || new Date().getMonth() + 1)
+      if (heard.kind === 'open') { asking.current = null; return await open(heard.screen || 'compare') }
       if (heard.kind === 'save') return save()
       // The crop they are talking about: named now, or the one whose plan is on the screen
       const about_ = heard.crop_name || slots.current.grow || (heard.kind !== 'grow' && slots.current.crop !== 'other' && slots.current.crop)
@@ -300,22 +381,32 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
       // "I don't know": this month, the careful choice for water, and where the phone is. The answer says what was used
       if (heard.kind === 'unsure' && ['month', 'sell'].includes(open_)) heard.month = new Date().getMonth() + 1
       else if (heard.kind === 'unsure' && open_ === 'water') heard.water = 'rainfed'
-      const about = ['crop', 'district', 'month', 'water'].some(k => heard[k]) || heard.choices?.length || heard.unknown_place
+      else if (heard.kind === 'unsure' && open_ === 'acres') heard.acres = 1
+      else if (heard.kind === 'unsure' && open_ === 'soil') heard.soil = 'any'
+      if (heard.kind === 'unsure' && open_ === 'pest') return await open('camera')
+      const about = ['crop', 'district', 'month', 'water', 'acres', 'soil'].some(k => heard[k]) || heard.choices?.length || heard.unknown_place
       if (heard.kind === 'bye') { asking.current = null; return reply(heard.reply || t('as_bye'), { end: true, next: [] }) }
       if (heard.kind === 'cancel') { slots.current = {}; asking.current = null; return reply(t('as_okmore'), { next: chips(starters()) }) }
       if (heard.kind === 'spray') { const said_ = await spray(); return reply(said_, { card: { type: 'weather' }, next: chips(open_ ? await options(open_) : starters()) }) }
       // "How much water does wheat need?" names a crop, but it is a question of its own and not the answer to ours
-      const aside = heard.kind === 'chat' && heard.reply && !tapped && !heard.district && !heard.water && text.trim().split(/\s+/).length > 4
+      const aside = heard.kind === 'chat' && heard.reply && !tapped && !heard.district && !heard.water && !heard.acres && !heard.soil && text.trim().split(/\s+/).length > 4
       if (heard.kind === 'chat' && (!(open_ && about) || aside)) {
         // Free talk. An open question stays open, with its buttons, but she does not read it out again after every answer
+        // The forecast came after her answer: the words come from the forecast itself, so they agree with the picture
+        if (heard.screen === 'weather' && !seen.current && spot.current?.lat != null) { const said_ = await spray(); return reply(said_, { card: { type: 'weather' }, next: chips(open_ ? await options(open_) : starters()) }) }
         if (!heard.reply) return await advise('open', slots.current)
         if (!open_) return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(starters()) })
-        return reply(heard.reply, { next: chips(await options(open_)) })
+        return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(await options(open_)) })
       }
       // "I sowed in January": a month plainly said is never asked for again (the word "may" is not always a month)
       if (!heard.month) heard.month = [...Array(12)].map((_, i) => i + 1).filter(m => [L.current.lang, 'en-IN'].some(l => (m !== 5 || l !== 'en-IN') && ` ${plainKey(text)} `.includes(` ${plainKey(monthText(m, l))}`))).at(0) || null
-      const s = slots.current = merge(slots.current, heard, open_, LS.get('farm', null))
-      if (heard.district) { delete s.auto; if (heard.nearest) note.current = t('as_near', { x: heard.place, d: heard.district.name }) }
+      // A month told for the crop already growing is not the month for the next one
+      if (heard.intent === 'sow' && heard.month && open_ !== 'month') {
+        const named = (x) => [L.current.lang, 'en-IN'].some(l => ` ${plainKey(x)} `.includes(` ${plainKey(monthText(heard.month, l))}`))
+        if (!named(text) && talk.some(m => m.role === 'user' && named(m.content))) heard.month = null
+      }
+      const s = slots.current = merge(slots.current, heard, open_, mem())
+      if (heard.district) { delete s.auto; if (heard.nearest && !note.current && !heard.mine && open_ !== 'district') note.current = t('as_near', { x: heard.place, d: heard.district.name }) }
       if (!s.intent) return reply(heard.reply || t('as_other'), { next: chips(starters()) })
       if (s.crop === 'other') {
         // Onion, tomato, banana: no forecast, but today's mandi price where there is one, and what she knows about it
@@ -329,6 +420,8 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
       // No place said, or one we cannot find: the phone knows where it is
       if (!s.district || heard.unknown_place) {
         const d = (await here())?.[0]
+        // Only a guess from the network? Then the farmer is asked: a wrong place makes every answer after it wrong
+        if (d && s.intent === 'sow' && !heard.unknown_place && (!spot.current || spot.current.approx)) return await question('district')
         if (d) { s.district = d; s.auto = true; note.current = heard.unknown_place && heard.place ? t('as_nop', { x: heard.place, d: d.name }) : t('as_here', { d: d.name }) }
         else if (heard.unknown_place) { asking.current = 'district'; return reply(t('as_no_d'), { act: { label: t('pl_go'), href: '/plan' }, next: chips([]) }) }
       }
@@ -338,7 +431,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
       // Fetch today's prices while they answer, so the last reply comes quickly
       if (s.intent === 'price' && s.crop) pricesToday([s.crop], s.district.state)
       else if (k === 'water') makePlan({ district: s.district.id, month: s.month, acres: 1, water: 'irrigated', last_crop: '', soil_low: [] }).catch(() => {})
-      if (k) return await question(k, [heard.crop && t(`cn_${heard.crop}`), !heard.nearest && heard.district?.name, heard.month && monthText(heard.month, L.current.lang), heard.water && t(`fw_${heard.water}`)].filter(Boolean).join(', '))
+      if (k) return await question(k, [s.intent !== 'sow' && heard.crop && t(`cn_${heard.crop}`), news && !heard.nearest && heard.district.name, s.intent !== 'sow' && heard.month && monthText(heard.month, L.current.lang), heard.water && t(`fw_${heard.water}`)].filter(Boolean).join(', '))
       asking.current = null
       await { sow, harvest, price }[s.intent](s)
     } catch (e) { console.error(e); fail('busy') } finally { setBusy(false) }
@@ -354,6 +447,6 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow }) {
 
   // onStart: the weather is fetched while the farmer is still talking
   const first = hist.length ? [] : chips(starters())
-  return <Talk history={hist} loading={busy} starters={first} lang={lang} onSend={send} onListen={(x) => say(x, L.current.lang)} onExplain={explain} onStart={facts} away={away} onShow={onShow} place={place} onPlace={onPlace}
+  return <Talk history={hist} loading={busy} starters={first} lang={lang} greet={mode === 'produce' ? t('as_hi_g') : mode === 'food' ? t('as_hi_f') : undefined} onSend={send} onListen={(x) => say(x, L.current.lang)} onExplain={explain} onStart={facts} away={away} onShow={onShow} place={place} onPlace={(p) => { near.current = null; onPlace?.(p) }}
     onPick={(text, means) => send(text, { means })} onAsk={(tab, crop) => send(t({ plan: 'se_show_q', needs: 'se_need_q', buy: 'se_buy_q', money: 'se_money_q' }[tab]), { means: { kind: tab === 'plan' ? 'grow' : tab, crop_name: crop } })} plain />
 }

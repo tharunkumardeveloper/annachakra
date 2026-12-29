@@ -1,10 +1,14 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { ArrowRight, BadgeCheck, CalendarDays, ExternalLink, FlaskRound, Droplets, IndianRupee, MapPin, Phone, ShoppingBasket, Sprout, Tractor, Recycle, Leaf, Search, Store } from 'lucide-react'
-import { CropArt, FieldScene, cropColor } from './CropArt.jsx'
+import { ArrowRight, BadgeCheck, CalendarDays, ExternalLink, FlaskRound, Droplets, IndianRupee, MapPin, Phone, ShoppingBasket, Sprout, Tractor, Recycle, Leaf, Search, Store, Camera, Clock3, Layers, Check, Pencil } from 'lucide-react'
+import { cropColor } from './CropArt.jsx'
+import { CropPhoto, Credits, photoOf, stockPhoto, slug } from './CropPhoto.jsx'
+import FieldPhoto, { stepPhoto } from './FieldPhoto.jsx'
+import { stageOf } from './FarmBrief.jsx'
+import { LS } from '../useStore.js'
 import { RangeBar } from './ForecastParts.jsx'
 import WeatherCard from './WeatherCard.jsx'
 import CREDITS from '../treatCredits.json'
-import { useT } from '../i18n.js'
+import { useT, makeT } from '../i18n.js'
 import { player } from '../speech.js'
 import { rs, rsRound, num, dayMonth, monthText } from '../forecast.js'
 
@@ -23,6 +27,7 @@ export function stepText(t, s, lang) {
 export const needsOf = (r) => ['seed', 'compost', 'soil', 'water', ...(r.traps ? ['trap', 'neem'] : [])]
 const NEED = { seed: [Sprout], compost: [Recycle], soil: [FlaskRound], water: [Droplets, 'water_base'], trap: [Leaf, 'yellow_trap'], neem: [Leaf, 'nske'] }
 
+const NEED_PHOTO = { compost: 'compost', soil: 'soiltest' }
 const near = (what, d) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${what} near ${d ? `${d.name}, ${d.state}` : 'me'}`)}`
 export const NSC = 'https://www.mystore.in/en/collection/nsc'
 
@@ -32,26 +37,29 @@ function Season({ c, live, t, lang, onAsk }) {
   useEffect(() => { if (live && c.follow) return player.onPart(i => c.follow[i] != null && setStep(c.follow[i])) }, [live, c])
   const s = r.steps[step], tab = c.tab || 'plan'
   const tabs = [['plan', CalendarDays], ['needs', ShoppingBasket], ['buy', Store], ['money', IndianRupee]]
+  const mine = tab === 'plan' ? [stepPhoto(r.crop, s.k)] : tab === 'needs' ? [photoOf(r.crop, 'seed'), stockPhoto('compost'), stockPhoto('soiltest')] : []
   const credits = needsOf(r).map(k => NEED[k][1]).filter(Boolean).map(k => CREDITS[k]).filter(Boolean)
   return (
     <div className="ac card" style={{ '--cc': cropColor(r.crop) }}>
-      <div className="ac-h"><CropArt crop={r.crop} size={34} /><b className="ac-name">{r.name}</b>
+      <div className="ac-h"><CropPhoto crop={r.crop} small className="ac-face" /><b className="ac-name">{r.name}</b>
         <div className="ac-tabs" role="tablist">{tabs.map(([k, I]) => <button key={k} role="tab" aria-selected={tab === k} aria-label={t(`se_tab_${k}`)} title={t(`se_tab_${k}`)} className={tab === k ? 'on' : ''} onClick={() => onAsk(k, r.crop)}><I size={16} /><span>{t(`se_tab_${k}`)}</span></button>)}</div>
       </div>
       {tab === 'plan' && <div className="ac-plan">
-        <div className="ac-scene"><FieldScene crop={r.crop} step={s.k} />{s.from && <span className="ac-date"><CalendarDays size={13} /> {s.k === 'harvest' ? monthText(+s.from.slice(5, 7), lang) : dayMonth(s.from, lang)}{s.to && s.k !== 'harvest' ? ` – ${dayMonth(s.to, lang)}` : ''}</span>}</div>
+        <div className="ac-scene"><FieldPhoto crop={r.crop} step={s} steps={r.steps} dayWord={t('cp_day1', { a: '' }).replace(/\s+/g, ' ').trim().split(' ').pop()} />{s.from && <span className="ac-date"><CalendarDays size={13} /> {s.k === 'harvest' ? monthText(+s.from.slice(5, 7), lang) : dayMonth(s.from, lang)}{s.to && s.k !== 'harvest' ? ` – ${dayMonth(s.to, lang)}` : ''}</span>}</div>
         <div className="ac-side"><div className="ac-steps">{r.steps.map((x, i) => { const I = ICON[x.k]; return <button key={x.k} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => setStep(i)} aria-label={t(`se_${x.k}`)} aria-current={i === step}><I size={17} /></button> })}</div>
         <div className="ac-say" key={step}><b>{step + 1}. {t(`se_${s.k}`)}</b><p>{stepText(t, s, lang)}</p></div>
+        <div className="ac-film">{r.steps.map((x, i) => { const p = stepPhoto(r.crop, x.k); return <button key={x.k} className={i === step ? 'on' : ''} onClick={() => setStep(i)} aria-label={t(`se_${x.k}`)}>{p ? <img src={p.small} alt="" loading="lazy" /> : null}</button> })}</div>
         <a className="src-line" href={r.source.url} target="_blank" rel="noreferrer">{t('pl_src')} {r.source.name} <ExternalLink size={11} /></a></div>
       </div>}
       {tab === 'needs' && <>
         <div className="ac-needs">{needsOf(r).map((k, i) => { const [I, pic] = NEED[k]; return (
           <div key={k} className="ac-need" style={{ animationDelay: `${i * 90}ms` }}>
-            {k === 'seed' ? <span className="ac-pic"><CropArt crop={r.crop} size={44} /></span> : pic ? <img src={`/treat/${pic}.jpg`} alt="" loading="lazy" /> : <span className="ac-pic"><I size={26} /></span>}
+            {k === 'seed' ? <CropPhoto crop={r.crop} kind="seed" /> : pic ? <img src={`/treat/${pic}.jpg`} alt="" loading="lazy" /> : NEED_PHOTO[k] && stockPhoto(NEED_PHOTO[k]) ? <img src={stockPhoto(NEED_PHOTO[k]).src} alt="" loading="lazy" /> : <span className="ac-pic"><I size={26} /></span>}
             <span><b>{t(`ne_${k}`)}</b><small>{k === 'seed' && r.plants_per_acre ? t('ne_plants', { n: nums(r.plants_per_acre * r.acres), a: num(r.acres) }).replace(/ 1 acres/, ' 1 acre') : t(`ne_${k}_d`)}</small></span>
           </div>) })}</div>
         {credits.length > 0 && <p className="src-line">{credits.map((x, i) => <React.Fragment key={x.page}>{i ? ' · ' : ''}<a href={x.page} target="_blank" rel="noreferrer">{x.artist}, {x.license}</a></React.Fragment>)}</p>}
       </>}
+      {mine.length > 0 && <Credits photos={mine} />}
       {tab === 'buy' && <div className="ac-buy">{[[Store, 'shop', near('seed shop', r.district)], [BadgeCheck, 'nsc', NSC], [Sprout, 'kvk', near('Krishi Vigyan Kendra', r.district)], [FlaskRound, 'soil', near('soil testing laboratory', r.district)], [Phone, 'call', 'tel:18001801551']].map(([I, k, href], i) => (
         <a key={k} href={href} target="_blank" rel="noreferrer" style={{ animationDelay: `${i * 90}ms` }}><I size={19} /><span><b>{t(`bu_${k}`)}</b><small>{k === 'call' ? '1800-180-1551' : t(`bu_${k}_d`)}</small></span>{k === 'shop' ? <MapPin size={15} /> : <ExternalLink size={14} />}</a>))}</div>}
       {tab === 'money' && <>
@@ -66,26 +74,81 @@ function Season({ c, live, t, lang, onAsk }) {
   )
 }
 
+// Crops side by side, four at a time. The first is the one she advises. Tap one and she tells how to grow it
+function Compare({ c, t, lang, onPick }) {
+  const [page, setPage] = useState(0), list = c.crops.slice(page * 4, page * 4 + 4)
+  return (
+    <div className="ac card pad">
+      <div className="cmp">{list.map((x, i) => (
+        <button key={x.crop} className={`cmp-1${!page && !i && x.likely >= 0 ? ' top' : ''}`} style={{ animationDelay: `${i * 90}ms` }} onClick={() => onPick(x.name, { kind: 'grow', crop_name: x.crop })}>
+          <span className="cmp-pic"><CropPhoto crop={x.crop} alt={x.name} />{x.month && x.month !== c.month ? <em><CalendarDays size={12} /> {t('cp_from', { m: monthText(x.month, lang) })}</em> : null}</span>
+          <b>{x.name}</b>
+          <ul>
+            {x.unsure && <li className="dim"><Search size={13} /> {t('la_skip')}</li>}
+            {x.fit && <li className="yes"><Check size={13} /> {t('cp_fit')}</li>}
+            {x.days && <li><Clock3 size={13} /> {x.days[0] === x.days[1] ? t('cp_day1', { a: x.days[0] }) : t('cp_days', { a: x.days[0], b: x.days[1] })}</li>}
+            {x.water && <li><Droplets size={13} /> {t('cp_water', { b: x.water[0] === x.water[1] ? x.water[1] : `${x.water[0]}–${x.water[1]}` })}</li>}
+            {x.likely != null ? <li className={x.likely < 0 ? 'neg' : 'gain'}><IndianRupee size={13} /> {rsRound(x.low)} – {rsRound(x.high)}</li>
+              : x.typical ? <li><Layers size={13} /> {t('cp_yield', { a: x.typical[0], b: x.typical[1] })}</li> : <li className="dim"><IndianRupee size={13} /> {t('cp_ns')}</li>}
+          </ul>
+        </button>))}</div>
+      {c.crops.length > 4 && <button className="btn btn-ghost btn-sm cmp-more" onClick={() => setPage(page ? 0 : 1)}>{t('cp_more')} <ArrowRight size={15} /></button>}
+      <p className="src-line">{t('cp_src')}</p>
+      <Credits photos={list.map(x => photoOf(x.crop))} />
+    </div>)
+}
+
+// One question answered by touching a photograph: the soil, the insect, the crop on the farm
+function Pick({ c, t, onPick }) {
+  const src = (x) => (c.kind === 'crop' ? photoOf(x.id) : stockPhoto(`${c.kind}-${slug(x.id)}`)), shown = c.items.map(src)
+  return (
+    <div className="ac card pad"><div className={`pk pk-${c.kind}`}>{c.items.map((x, i) => (
+      <button key={x.id} style={{ animationDelay: `${i * 50}ms` }} onClick={() => onPick(x.name, x.means)}>{shown[i] ? <img src={c.kind === 'crop' ? shown[i].small : shown[i].src} alt="" loading="lazy" /> : <span className="ac-pic"><Leaf size={24} /></span>}<b>{x.name}</b></button>))}</div>
+      {c.kind !== 'crop' && <Credits photos={shown} />}</div>)
+}
+
+// What helps against an insect, best first, with the dose from the government list, and where to get it
+function Pest({ c, t, onPick }) {
+  const p = stockPhoto(`pest-${c.pest}`), by = c.items.map(x => CREDITS[x.id] && { ...CREDITS[x.id] })
+  return (
+    <div className="ac card pad"><b className="ac-t pest-t">{p && <img src={p.small} alt="" />}{t('pe_h', { pest: t(`pe_${c.pest}`) })}</b>
+      <div className="pest">{c.items.slice(0, 4).map((x, i) => (
+        <div key={x.id} style={{ animationDelay: `${i * 90}ms` }}>{x.photo ? <img src={x.photo} alt="" loading="lazy" /> : <span className="ac-pic"><Leaf size={24} /></span>}<span><b>{i + 1}. {x.name}</b><em>{x.dose}</em><small>{x.use}</small></span></div>))}</div>
+      <div className="pest-go"><a className="btn btn-primary btn-sm" href={near('pesticide fertilizer shop', c.district)} target="_blank" rel="noreferrer"><Store size={16} /> {t('pe_shop')}</a>
+        <button className="btn btn-ghost btn-sm" onClick={() => onPick(t('pe_cam'), { kind: 'open', screen: 'camera' })}><Camera size={16} /> {t('pe_cam')}</button></div>
+      <p className="src-line"><a href={c.items[0]?.source_url} target="_blank" rel="noreferrer">{[...new Set(c.items.map(x => x.source))].join(' · ')} <ExternalLink size={11} /></a></p>
+      <Credits photos={[p, ...by]} />
+    </div>)
+}
+
+// My farm inside the talk: the crop, its day and what to look at now
+const STAGE_PHOTO = { seed: 'young', veg: 'young', flower: 'field', fruit: 'field', harvest: 'harvest' }
+function Farm({ t, onShow }) {
+  const farm = LS.get('farm', null)
+  if (!farm) return null
+  const st = farm.planned ? null : stageOf(farm.crop, farm.sown), kind = st ? STAGE_PHOTO[st.id] : 'crop'
+  return (
+    <div className="ac card farm-c"><div className="farm-pic"><CropPhoto crop={farm.crop} kind={kind} /><span><b>{t(`cn_${farm.crop}`)}</b>{st && <small>{t('day_n', { n: st.day })} · {t(`stg_${st.id}`)}</small>}</span></div>
+      <div className="farm-in">
+        {st && <div className="farm-bar"><i style={{ width: `${Math.max(3, st.pct)}%` }} /></div>}
+        {st?.next && <p>{t('fs_next', { stage: t(`stg_${st.next.id}`), n: st.next.inDays })}</p>}
+        {st?.watch && <p><b>{t('watch_l')}</b> {t(st.watch)}</p>}
+        <p className="farm-tags">{[farm.acres && farm.acres !== 1 && `${num(farm.acres)} ac`, farm.water && t(`fw_${farm.water}`), farm.type && t(`ft_${farm.type}`), farm.district?.name].filter(Boolean).map(x => <span key={x}>{x}</span>)}</p>
+        <button className="btn btn-primary btn-sm" onClick={() => onShow?.('farm')}><Pencil size={15} /> {t('fa_open')}</button>
+      </div><Credits photos={[photoOf(farm.crop, kind)]} /></div>)
+}
+
 // Every answer that has something to show. onPick: said for the farmer, as if they had spoken it
-export default function AnnaCard({ c, live, lang, onPick, onAsk, place, onPlace }) {
-  const t = useT()
+export default function AnnaCard({ c, live, lang, onPick, onAsk, place, onPlace, onShow, said }) {
+  const app = useT(), t = said ? makeT(said) : app      // a card keeps the language of the words beside it
+  if (c.type === 'compare') return <Compare c={c} t={t} lang={lang} onPick={onPick} />
+  if (c.type === 'pick') return <Pick c={c} t={t} onPick={onPick} />
+  if (c.type === 'pest') return <Pest c={c} t={t} onPick={onPick} />
+  if (c.type === 'farm') return <Farm t={t} onShow={onShow} onPick={onPick} />
   if (c.type === 'season') return <Season c={c} live={live} t={t} lang={lang} onAsk={onAsk} />
   if (c.type === 'weather') return <div className="ac card pad"><WeatherCard place={place} onPlace={onPlace} compact /></div>
-  if (c.type === 'crops') return (
-    <div className="ac card pad"><b className="ac-t">{t('pk_h')} · {monthText(c.month, lang)}</b>
-      <div className="ac-crops">{c.crops.map((x, i) => <button key={x.crop} style={{ '--cc': cropColor(x.crop), animationDelay: `${i * 80}ms` }} onClick={() => onPick(x.name, { kind: 'grow', crop_name: x.crop })}><CropArt crop={x.crop} size={58} /><b>{x.name}</b></button>)}</div></div>)
-  if (c.type === 'rank') {
-    const lo = Math.min(0, ...c.crops.map(x => x.low)), hi = Math.max(...c.crops.map(x => x.high))
-    return (
-      <div className="ac card pad">{c.crops.map((x, i) => (
-        <button key={x.crop} className={`ac-rank${i ? '' : ' top'}`} style={{ '--cc': cropColor(x.crop), animationDelay: `${i * 120}ms` }} onClick={() => onPick(t(`cn_${x.crop}`), { kind: 'grow', crop_name: x.crop })}>
-          <CropArt crop={x.crop} size={i ? 38 : 50} />
-          <span><b>{i + 1}. {t(`cn_${x.crop}`)}</b><RangeBar low={x.low} likely={x.likely} high={x.high} min={lo} max={hi} fmt={rsRound} label={t('pl_profit')} zero /><small><i className={x.low < 0 ? 'neg' : ''}>{rsRound(x.low)}</i><i>{rsRound(x.high)}</i></small></span>
-          <em className={x.likely < 0 ? 'neg' : ''}>{rsRound(x.likely)}<small>{t('pl_likely_s')}</small></em>
-        </button>))}</div>)
-  }
   if (c.type === 'range') return (
-    <div className="ac card pad ac-range" style={{ '--cc': cropColor(c.crop) }}><CropArt crop={c.crop} size={74} />
+    <div className="ac card pad ac-range" style={{ '--cc': cropColor(c.crop) }}><CropPhoto crop={c.crop} className="ac-big" />
       <span><small>{t(`cn_${c.crop}`)} · {t(c.what === 'price' ? 'pl_price' : 'pl_harvest')}</small><b>{c.fmt(c.likely)}</b><i>{t(c.what === 'price' ? 'mo_perq' : 'mo_q')}</i>
         <RangeBar low={c.low} likely={c.likely} high={c.high} min={c.low * .7} max={c.high * 1.15} fmt={c.fmt} label={t('pl_harvest')} /><small className="ends"><i>{c.fmt(c.low)}</i><i>{c.fmt(c.high)}</i></small></span>
       <button className="btn btn-ghost btn-sm" onClick={() => onAsk('plan', c.crop)}>{t('se_show_q')} <ArrowRight size={15} /></button></div>)

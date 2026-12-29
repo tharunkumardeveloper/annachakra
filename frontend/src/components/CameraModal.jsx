@@ -156,7 +156,7 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
           )}
           {!ready && !error && (
             <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--tx2)', fontSize: 13 }}>
-              Starting camera…
+              {t('cam_wait')}
             </div>
           )}
           {error && (
@@ -165,11 +165,11 @@ export default function CameraModal({ onCapture, onClose, onUploadInstead, onNat
               <p style={{ color: 'var(--tx2)', fontSize: 14, maxWidth: '38ch', lineHeight: 1.6 }}>{error}</p>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                 <button onClick={onUploadInstead} className="btn btn-primary" style={{ flex: 'none' }}>
-                  <Upload size={17} /> Upload a photo
+                  <Upload size={17} /> {t('cam_up')}
                 </button>
                 {onNativeCamera && (
                   <button onClick={onNativeCamera} className="btn btn-ghost" style={{ flex: 'none' }}>
-                    <Smartphone size={17} /> Use camera app
+                    <Smartphone size={17} /> {t('cam_app')}
                   </button>
                 )}
               </div>

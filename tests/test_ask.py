@@ -23,9 +23,9 @@ def talk(turns, farm=None):
 
 
 def test_one_question_at_a_time():
-    asked, s = talk([{"intent": "sow"}, {"district": VID}, {"month": 11}, {"water": "irrigated"}])
-    assert asked == ["district", "month", "water", None] and s["district"]["name"] == "Vidisha"
-    assert talk([{"intent": "sow", "district": VID, "month": 11, "water": "rainfed"}])[0] == [None]
+    asked, s = talk([{"intent": "sow"}, {"district": VID}, {"acres": 2}, {"soil": "red"}, {"water": "irrigated"}])
+    assert asked == ["district", "acres", "soil", "water", None] and (s["acres"], s["soil"]) == (2, "red") and s["district"]["name"] == "Vidisha"
+    assert talk([{"intent": "sow", "district": VID, "acres": 1, "soil": "any", "water": "rainfed"}])[0] == [None]      # "not sure" is an answer too
     assert talk([{"intent": "harvest"}, {"crop": "wheat"}, {"district": VID}, {"month": 11}])[0] == ["crop", "district", "month", None]
     assert talk([{"intent": "price"}, {"crop": "wheat"}, {"district": VID}, {"month": 3}])[0] == ["crop", "district", "sell", None]
     assert talk([{"intent": "harvest", "crop": "other"}])[0] == [None]                                  # an unsupported crop is not interrogated
@@ -33,7 +33,8 @@ def test_one_question_at_a_time():
 
 def test_my_farm_is_not_asked_again():
     farm = {"crop": "wheat", "district": VID, "water": "irrigated", "sown": "2026-11-20"}
-    assert talk([{"intent": "sow"}], farm)[0] == ["month"]
+    assert talk([{"intent": "sow"}], farm)[0] == ["acres"]
+    assert talk([{"intent": "sow"}], {**farm, "acres": 2, "soil": "black"})[0] == [None]                # told once, never asked again
     asked, s = talk([{"intent": "harvest"}], farm)
     assert asked == [None] and s["sown"] == "2026-11-20"
     asked, s = talk([{"intent": "harvest", "crop": "gram"}], farm)

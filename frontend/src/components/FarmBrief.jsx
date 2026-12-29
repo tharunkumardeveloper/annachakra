@@ -11,6 +11,7 @@ import { notifyOnce, canNotify, askNotify, pushSubscribe, pushUnsubscribe } from
 import { nearby as apiNearby } from '../api.js'
 import { farmAlerts, sendFarmAlerts } from '../farmAlerts.js'
 import { LangCtx } from '../i18n.js'
+import { photoOf } from './CropPhoto.jsx'
 import BottleCheck from './BottleCheck.jsx'
 import SoilCard from './SoilCard.jsx'
 import WaterCard, { useWater, waterHead } from './WaterCard.jsx'
@@ -45,7 +46,7 @@ export const CROP_LOOK = {
   wheat: [Wheat, '#f59e0b'], maize: [Popcorn, '#facc15'], cotton: [Cloud, '#cbd5e1'], groundnut: [Nut, '#b45309'], soybean: [Bean, '#a3e635'], gram: [Bean, '#d6a35c'], mustard: [Flower2, '#facc15'], tur: [Bean, '#fb923c'],
   banana: [Banana, '#fde047'], mango: [Apple, '#fb923c'], grape: [Grape, '#c084fc'], sugarcane: [Shrub, '#22c55e'],
 }
-export const CropIcon = ({ crop, size = 18 }) => { const [I, c] = CROP_LOOK[crop] || [Sprout, '#22c55e']; return <I size={size} color={c} strokeWidth={1.9} /> }
+export const CropIcon = ({ crop, size = 18 }) => { const p = photoOf(crop), [I, c] = CROP_LOOK[crop] || [Sprout, '#22c55e']; if (p) return <img className="cp-ic" src={p.small} alt="" style={{ width: size + 12, height: size + 12 }} />; return <I size={size} color={c} strokeWidth={1.9} /> }
 const STAGES = [['seed', 0], ['veg', 0.15], ['flower', 0.4], ['fruit', 0.55], ['harvest', 0.9]]
 export const FARM_TYPES = ['organic', 'natural', 'chemical']
 export const WATER = ['irrigated', 'rainfed']

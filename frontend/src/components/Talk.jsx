@@ -224,11 +224,11 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
               {b.q && <p className="tk-me">{b.q.content}</p>}
               {m && (
                 <div className={`tk-anna${m.failed ? ' failed' : ''}${m.card ? ' has-card' : ''}`}>
-                  {m.card && <div className="tk-card-in"><AnnaCard c={m.card} live={end} lang={lang} place={place} onPlace={onPlace} onPick={(q, means) => { voice.hold(); player.stop(); onPick(q, means) }} onAsk={(k, crop) => { voice.hold(); player.stop(); onAsk(k, crop) }} /></div>}
+                  {m.card && <div className="tk-card-in"><AnnaCard c={m.card} said={m.lang} onShow={onShow} live={end} lang={m.lang || lang} place={place} onPlace={onPlace} onPick={(q, means) => { voice.hold(); player.stop(); onPick(q, means) }} onAsk={(k, crop) => { voice.hold(); player.stop(); onAsk(k, crop) }} /></div>}
                   <div className="tk-words"><Said m={m} /></div>
                   {m.uses?.length > 0 && treat?.length > 0 && <RemedyStrip small items={m.uses.map(id => treat.find(x => x.id === id)).filter(Boolean)} onOpen={onTreat} />}
                   {m.act && (onShow ? <button className="btn btn-primary btn-sm tk-go" onClick={() => onShow(m.act.href === '/plan#last' ? 'plan' : 'planner')}>{m.act.label} <ArrowRight size={15} /></button> : <a className="btn btn-primary btn-sm tk-go" href={m.act.href}>{m.act.label} <ArrowRight size={15} /></a>)}
-                  {m.card && end && !narrow && choices(m.card.type === 'season' ? next.slice(3) : m.card.type === 'crops' ? [] : next)}
+                  {m.card && end && !narrow && choices(m.card.type === 'season' ? next.slice(3) : m.card.type === 'compare' || (m.card.type === 'pick' && m.card.kind === 'crop') ? [] : m.card.type === 'pick' ? next.slice(-1) : next)}
                   <div className="tk-acts">
                     {m.failed ? <button onClick={() => send(m.retry, { retry: true })}><RotateCcw size={14} /> {t('try_again')}</button> : <>
                       {end && speaking ? <button onClick={() => { voice.hold(); player.stop() }}><Square size={14} /> {t('stop')}</button>
@@ -240,7 +240,7 @@ export default function Talk({ history, loading, starters, lang = 'en-IN', onSen
                 </div>
               )}
               {end && !m && loading && <p className="tk-wait"><Dots color="var(--tx2)" /></p>}
-              {end && (narrow || !m?.card) && choices(next)}
+              {end && (narrow || !m?.card) && choices(m?.card?.type === 'compare' ? [] : m?.card?.type === 'pick' ? next.slice(-1) : next)}
             </section>
           )
         })}

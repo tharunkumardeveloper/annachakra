@@ -96,7 +96,7 @@ function App() {
   // Location without asking: the network's city first, then a quiet upgrade to GPS when it is allowed
   useEffect(() => {
     let on = true
-    const gps = () => locate().then(p => on && store.setPlace(p)).catch(() => {})
+    const gps = () => locate().then(p => on && !LS.get('place', null)?.said && store.setPlace(p)).catch(() => {})
     if (!store.place) whereAmI().then(p => on && p?.lat && !LS.get('place', null) && store.setPlace(p)).catch(() => {})
     if (store.place && !store.place.approx) return () => { on = false }
     const t = setTimeout(async () => {
@@ -497,7 +497,7 @@ function App() {
   }, [store, busy])
 
   const idle = store.phase === 'idle'
-  const pc = !useNarrow(), tabs = pc && idle && store.mode === 'crop'
+  const pc = !useNarrow(), tabs = pc && idle
   const notTarget = store.clsData?.is_target === false
   const barProps = {
     phase: store.phase, notWaste: notTarget, onTakePhoto: openCamera, onUpload: openUpload,
@@ -591,10 +591,10 @@ function App() {
                   {online && <button className="btn btn-primary btn-sm" onClick={checkQueued}>{tr('queued_check')}</button>}
                 </div>
               )}
-              {idle && store.mode === 'crop' && !pc && <AskAnna place={store.place} onPlace={store.setPlace} onLang={store.setLang} away={!['anna', 'weather'].includes(front) && front} onShow={(w) => w !== 'weather' && show(w)} />}
+              {idle && !pc && <AskAnna mode={store.mode} place={store.place} onPlace={store.setPlace} onLang={store.setLang} away={!['anna', 'weather'].includes(front) && front} onShow={(w) => w !== 'weather' && show(w)} />}
               {idle && store.mode === 'crop' && !pc && <span id="sec-farm" className="sec" />}
               {idle && store.mode === 'crop' && !pc && <FarmBrief place={store.place} sprayLog={store.sprayLog} scanLog={store.scanLog} />}
-              {idle && store.mode === 'food' && <WasteLog />}
+              {idle && !tabs && store.mode === 'food' && <WasteLog />}
               {tabs && <HomeTabs mode={store.mode} place={store.place} onPlace={store.setPlace} onLang={store.setLang} sprayLog={store.sprayLog} scanLog={store.scanLog} onSample={handleSample} onClearLog={store.clearLog} front={front} onShow={show} />}
               {idle && !tabs && <span id="sec-samples" className="sec" />}
               {idle && !tabs && <Samples mode={store.mode} onPick={handleSample} />}

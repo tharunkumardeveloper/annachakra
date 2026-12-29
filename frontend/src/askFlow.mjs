@@ -1,7 +1,8 @@
 // "Ask Anna": which question comes next, and what a reply fills in. Plain functions with no imports, so
 // tests/test_ask.py runs this same file. No figure is made here.
-// slots: { intent: 'sow' | 'harvest' | 'price', crop, district, month (sowing), sell (selling month), water }
-const NEEDS = { sow: ['district', 'month', 'water'], harvest: ['crop', 'district', 'month'], price: ['crop', 'district', 'sell'] }
+// slots: { intent: 'sow' | 'harvest' | 'price', crop, district, month (sowing), sell (selling month), water, acres, soil ('any' = not sure) }
+// Before she suggests a crop she asks about the land itself. "What should I sow?" means now, so the month is not asked.
+const NEEDS = { sow: ['district', 'acres', 'soil', 'water'], harvest: ['crop', 'district', 'month'], price: ['crop', 'district', 'sell'] }
 
 // The first thing still missing, asked one at a time. A price needs no selling month when the sowing month is known.
 export function missing(s) {
@@ -21,6 +22,8 @@ export function merge(s, heard, asking, farm) {
   if (heard.crop) { if (heard.crop !== next.crop) { delete next.month; delete next.sown } next.crop = heard.crop }
   if (heard.district) next.district = heard.district
   if (heard.water) next.water = heard.water
+  if (heard.acres) next.acres = heard.acres
+  if (heard.soil) next.soil = heard.soil
   if (heard.month) {
     if (next.intent === 'price') { next.sell = heard.month; delete next.month; delete next.sown } else { next.month = heard.month; delete next.sown }
   }
@@ -28,6 +31,8 @@ export function merge(s, heard, asking, farm) {
   if (farm && !farm.demo) {
     if (!next.district && farm.district) next.district = farm.district
     if (!next.water && farm.water) next.water = farm.water
+    if (!next.acres && farm.acres) next.acres = farm.acres
+    if (!next.soil && farm.soil) next.soil = farm.soil
     if (!next.crop && next.intent !== 'sow') next.crop = farm.crop
     if (!next.month && !next.sell && next.intent !== 'sow' && next.crop === farm.crop && farm.sown) { next.month = +farm.sown.slice(5, 7); next.sown = farm.sown }
   }

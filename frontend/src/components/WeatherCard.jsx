@@ -10,11 +10,12 @@ const loc = (lang) => (lang === 'od-IN' ? 'or-IN' : lang)
 const dayOf = (d, t, lang) => d.toDateString() === new Date().toDateString() ? t('d_today')
   : d.toDateString() === new Date(Date.now() + 864e5).toDateString() ? t('d_tomorrow')
   : d.toLocaleDateString(loc(lang), { weekday: 'long' })
-const hr = (d, lang) => d.toLocaleTimeString(loc(lang), { hour: 'numeric', hour12: true }).replace(' ', '\u00a0')
+// "7 in the morning", the way it is said, in every language
+const hr = (d, t) => { const h = d.getHours(); return t(h >= 4 && h < 12 ? 'hr_m' : h >= 12 && h < 16 ? 'hr_a' : h >= 16 && h < 20 ? 'hr_e' : 'hr_n', { h: h % 12 || 12 }) }
 // "tomorrow 6 am – 6 pm" or "today 4 pm – tomorrow 9 am"
 export const span = (a, b, t, lang) => {
   const s = new Date(a), e = new Date(b), ds = dayOf(s, t, lang), de = dayOf(e, t, lang)
-  return ds === de ? `${ds} ${hr(s, lang)} – ${hr(e, lang)}` : `${ds} ${hr(s, lang)} – ${de} ${hr(e, lang)}`
+  return t('hr_span', { a: `${ds} ${hr(s, t)}`, b: ds === de ? hr(e, t) : `${de} ${hr(e, t)}` })
 }
 
 const RISK = { low: { color: '#22c55e' }, medium: { color: '#eab308' }, high: { color: '#ef4444' } }
@@ -112,7 +113,7 @@ export default function WeatherCard({ place, onPlace, compact = false }) {
           ) : (
             <div key="none" className="risk-row">
               <span className="dot" style={{ background: RISK[w.fungal_risk.level].color, boxShadow: `0 0 10px ${RISK[w.fungal_risk.level].color}` }} />
-              <span><b>{t('al_none')}</b> · {w.fungal_risk.wet_hours} {t('al_humid')} · {w.rain_24h_mm} mm / 24 h</span>
+              <span><b>{t('al_none')}</b> · {t('wx_humid', { n: w.fungal_risk.wet_hours })} · {t(w.rain_24h_mm < .2 ? 'wx_dry' : w.rain_24h_mm < 10 ? 'wx_little' : 'wx_much')}</span>
             </div>
           ))}
           {!compact && <MonthCard />}
