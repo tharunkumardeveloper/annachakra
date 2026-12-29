@@ -388,3 +388,17 @@ def test_days_ago_needs_no_ai_and_brings_no_place(hear):
         assert (r["watered_ago"], r["district"], r["reply"]) == (n, None, None)
         assert hear(said, bad, asking="when")["days_ago"] == n
     assert hear("நேத்து", {**bad, "intent": "irrigate", "watered_ago": 1}, asking="last", facts={"my_land": "place Thiruvallur"})["district"] is None
+
+
+def test_a_named_crop_is_the_choice(hear):
+    for said in ("cotton", "main kapaas bona chahta hun.", "मैं कपास बोना चाहता हूँ"):
+        for ai in ("sow", "grow", "chat"):
+            r = hear(said, {"intent": ai, "crop": "cotton", "back": "district", "reply": "x"}, facts={"crops_shown": "tomato; gram", "my_land": "place Bengaluru Urban"})
+            assert r["back"] is None, said
+            assert r["kind"] == "grow" or (said, ai) == ("cotton", "chat"), (said, ai)
+
+
+def test_an_answer_about_the_land_does_not_jump_into_the_old_plan(hear):
+    for ai in ("step", "irrigate", "grow", "next"):
+        r = hear("well", {"intent": ai, "step": "water", "water": "irrigated"}, facts=PLAN, asking="water")
+        assert (r["kind"], r["step"], r["water"]) == (None, None, "irrigated")

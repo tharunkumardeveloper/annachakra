@@ -20,6 +20,8 @@ const SOILS = ['red', 'black', 'loam', 'sandy', 'clay'], PESTS = ['worm', 'sucki
 // What to ask on the other two pages: Harvest Grade and Food Saver
 const MODE_ASK = { produce: ['an_g1', 'an_g2', 'an_g3'], food: ['an_f1', 'an_f2', 'an_f3'] }
 const MODE_FACT = { produce: 'Harvest Grade: they want to pick, sort, pack, store or sell a harvest', food: 'Food Saver: they ask about leftover or old food: whether it is safe, giving it to people or animals, compost, biogas' }
+// "Here", as the answer to "where is your farm?": the phone knows where that is
+const HERE = /^(i ?'?a?m |my farm is |it'?s )?(right )?(here|near ?by|(my )?current location|my location|ing(a|e|aye|eye)|yaha?n?|yahin|ikkad[ae]|illi|ille|ivide|இங்க\S*|यहाँ|यहां|यहीं|यहा|इथे|इथेच|इकडे|ఇక్కడ\S*|ಇಲ್ಲಿ\S*|ಇಲ್ಲೇ|ഇവിടെ\S*|અહીં\S*|এখানে\S*|ਇੱਥੇ|ਇਥੇ|ଏଠି\S*|ଏଠାରେ)( hi| only| itself| tha+n| தான்| ही)?[\s.!,।]*$/i
 const plain = (x) => x.replace(/ ?\([^)]*\)/g, '').replace(/ ?\d[\d.]* ?%( ?[A-Z]{2})?/g, '').trim()
 const NO = { no_history: 'hf_no_hist', not_season: 'hf_no_season', wrong_record: 'pl_l_wrong', offline: 'hf_offline', busy: 'pl_e_busy' }
 
@@ -428,7 +430,7 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
   const talkOnWith = async (heard) => {
     const k = heard.ask
     if (k === 'name') { asking.current = 'name'; return reply(heard.reply, { next: chips([]) }) }
-    if (['district', 'acres', 'soil', 'water'].includes(k)) { if (k !== 'district') slots.current.intent ||= 'sow'; return await question(k, '', heard.reply) }
+    if (['district', 'acres', 'soil', 'water'].includes(k)) { if (k !== 'district') slots.current.intent ||= 'sow'; if (k === 'district' && heard.crop_name) slots.current.wish = heard.crop_name; if (k === 'district' && land().district) return reply(heard.reply, { next: chips(starters()) }); return await question(k, '', heard.reply) }
     return reply(heard.reply, { card: heard.screen === 'weather' ? { type: 'weather' } : undefined, next: chips(asking.current === 'step' && season.current ? seasonPairs('plan', season.current) : shown.current && !season.current ? shown.current.slice(0, 4).map(c => [c.name, { kind: 'grow', crop_name: c.crop }]) : starters()) })
   }
 
@@ -438,7 +440,8 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
     if (!navigator.onLine) return fail('offline')
     setBusy(true); note.current = ''; said.current = text
     try {
-      const heard = tapped || await predict({ action: 'understand', text, asking: asking.current === 'name' ? null : asking.current, about: slots.current.intent, lang: L.current.lang,
+      const at_here = !tapped && HERE.test(text.trim()) && (await here())?.[0]
+      const heard = tapped || (at_here ? { available: true, district: at_here, place: at_here.name, mine: true } : 0) || await predict({ action: 'understand', text, asking: asking.current === 'name' ? null : asking.current, about: slots.current.intent, lang: L.current.lang,
         history: talk, facts: await facts(), district: slots.current.district?.id, at: at(), month_now: new Date().getMonth() + 1 }, 12000)
       if (heard.available === false) return reply(t(heard.reason === 'offline' ? 'pl_e_offline' : 'pl_e_busy'), { failed: true, retry: text, next: [] })
       if (heard.lang) await follow(heard.lang)
@@ -464,6 +467,10 @@ export default function AskAnna({ place, onPlace, onLang, away, onShow, mode = '
       // Said once more is not news: only a new place is said back
       const moved = heard.district && (heard.mine || open_ === 'district') && (land().district?.id !== heard.district.id || (heard.place && ![land().place, land().district.name].some(x => plainKey(x || '') === plainKey(heard.place))))
       const news = moved && slots.current.district?.id !== heard.district.id
+      // Asked where they are in the middle of a wish for a crop: the wish is taken up again, never forgotten
+      const wish = slots.current.wish
+      if (heard.district || heard.crop_name) delete slots.current.wish
+      if (moved && wish && !heard.crop_name && !heard.intent) { settle(heard); return await grow(wish) }
       if (moved) { settle(heard); if (heard.nearest && news) note.current = t('as_near', { x: heard.place, d: heard.district.name }) }
       else if (heard.district && !heard.mine && ['grow', 'needs', 'buy'].includes(heard.kind)) slots.current.district = heard.district
       if (heard.kind === 'hello') { if (land().name) return reply(t('as_back', { n: land().name }), { next: chips(starters()) }); asking.current = 'name'; return reply(t('as_name'), { next: chips([]) }) }

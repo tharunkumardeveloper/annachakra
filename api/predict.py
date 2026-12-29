@@ -635,7 +635,7 @@ WHAT_SOW = re.compile(r"\b(what|which crop)\b.{0,12}\b(should|can|shall|to|do)\b
 MY_FARM = re.compile(r"\b(my (farm|field|land)|(en|enga|ennoda|yen) (vayal\w*|thottam\w*|nilam\w*)|mer[ae] khet)\b|(என்|எங்க|என்னோட) ?(வயல|தோட்ட|நில)|मेरा खेत|मेरे खेत|माझ[ें] शेत|నా పొలం|ನನ್ನ ಹೊಲ|എന്റെ (കൃഷി|വയൽ)|મારું ખેતર|আমার (খেত|জমি|ক্ষেত)|ਮੇਰਾ ਖੇਤ|ମୋ (ଜମି|କ୍ଷେତ)", re.I)
 WELL = re.compile(r"\b((a|have|own|our|bore|tube) ?-?well|borewell|canal|pump ?set|kinaru|kenaru|kinathu|vaikkal|nahar|kuan?|kuwa)\b|கிணறு|கிணற்று|வாய்க்கால்|போர்வெல்|ஆழ்துளை|कुआं|कुआँ|कुएं|नहर|ट्यूबवेल|बोरवेल|विहीर|कालवा|బావి|బోరు|కాలువ|ಬಾವಿ|ಕಾಲುವೆ|കിണർ|കനാൽ|કૂવો|નહેર|কুয়া|খাল|ਖੂਹ|ਨਹਿਰ|କୂଅ|କେନାଲ", re.I)
 KEEP = re.compile(r"how (to|do i|can i|should i) (keep|store|save)|keep\w* .*fresh|spoil|\bkeda(ma|ma?l)\b|கெடாம|கெட்டுப்|सड़|खराब न|खराब होने|कैसे रखें|कसे ठेव|खराब होऊ|పాడవ|ಕೆಡದ|കേടാ|બગડ|নষ্ট না|ਖ਼?ਰਾਬ ਨਾ|ନଷ୍ଟ ନ", re.I)
-WANT = re.compile(r"\b(i (?:want|wanna|will|would like)|i'?ll|let'?s|lets|go with|choose|poda ?poren|podap?oren|podalam|venum|vendum|lagana hai|lagaunga|lagaungi|bona hai)\b|போடப் ?போறேன்|போடணும்|போடலாம்|நடணும்|விதைக்கணும்|வளர்க்கணும்|podanum|nadanum|vithaikkanum|valakkanum|வேணும்|வேண்டும்|लगाना है|लगाऊ|बोना है|उगाना है|लावाय|पेराय|వేయాలి|వేస్తాను|వేయాలను|ಬೆಳೆಯಬೇಕು|ಬೆಳೆಯುತ್ತೇನೆ|ಹಾಕಬೇಕು|കൃഷി ചെയ്യണം|നടണം|વાવવું|વાવવા|ઉગાડવ|চাষ করতে|লাগাব|লাগাতে|ਬੀਜਣ|ਲਾਉਣ|ଚାଷ କରିବ|ଲଗାଇବ", re.I)
+WANT = re.compile(r"\b(i (?:want|wanna|will|would like)|i'?ll|let'?s|lets|go with|choose|poda ?poren|podap?oren|podalam|venum|vendum|lagana (?:hai|chaht\w*)|bona chaht\w*|ugana chaht\w*|(?:bona|lagana|ugana) hai|lagaunga|lagaungi|bona hai)\b|போடப் ?போறேன்|போடணும்|போடலாம்|நடணும்|விதைக்கணும்|வளர்க்கணும்|podanum|nadanum|vithaikkanum|valakkanum|வேணும்|வேண்டும்|(?:बोना|लगाना|उगाना) चाह|लगाना है|लगाऊ|बोना है|उगाना है|लावाय|पेराय|వేయాలి|వేస్తాను|వేయాలను|ಬೆಳೆಯಬೇಕು|ಬೆಳೆಯುತ್ತೇನೆ|ಹಾಕಬೇಕು|കൃഷി ചെയ്യണം|നടണം|વાવવું|વાવવા|ઉગાડવ|চাষ করতে|লাগাব|লাগাতে|ਬੀਜਣ|ਲਾਉਣ|ଚାଷ କରିବ|ଲଗାଇବ", re.I)
 NEXT = re.compile(r"(ok(ay)?|yes|ya|yeah|yep|sure|next|next step|go on|go ahead|continue|done|finished|then|and then|what next|ready|seri|sari|aama|aamam|adutha\w*|haan( ji)?|ha|theek hai|aage|aage bolo|agla|avunu|howdu|athe|shari|sare|சரி|சரிங்க|ஆமா|ஆமாம்|ஆம்|அடுத்து|அடுத்தது|அடுத்த படி|முடிச்சுட்டேன்|போகலாம்|हाँ|हां|हाँ जी|हां जी|ठीक है|आगे|आगे बोलो|आगे बताओ|अगला|हो गया|हो|चालेल|पुढे|झाले|అవును|సరే|తర్వాత|అయిపోయింది|ಹೌದು|ಸರಿ|ಮುಂದೆ|ಆಯ್ತು|അതെ|ശരി|അടുത്തത്|കഴിഞ്ഞു|હા|બરાબર|આગળ|થઈ ગયું|হ্যাঁ|ঠিক আছে|পরে|হয়ে গেছে|ਹਾਂ|ਠੀਕ ਹੈ|ਅੱਗੇ|ਹੋ ਗਿਆ|ହଁ|ଠିକ ଅଛି|ଆଗକୁ|ହୋଇଗଲା)[\s.!,।]*", re.I)
 NO_PLAN = re.compile(r"\b(don'?t|dont|do not|no) (need|want)?\b.{0,12}\bplan\b|\bplan (vendam|venam|venda|nahi|nahin|beda|vaddu)|திட்டம் வேண்டா|(योजना|प्लान) (नहीं|नको)|ప్రణాళిక వద్దు|ಯೋಜನೆ ಬೇಡ|പ്ലാൻ വേണ്ട|યોજના નથી|পরিকল্পনা লাগবে না|ਯੋਜਨਾ ਨਹੀਂ|ଯୋଜନା ଦରକାର ନାହିଁ", re.I)
 WHICH_SEED = re.compile(r"\b(suggest\w*|which|best|good|recommend\w*)\b.{0,25}\b(seeds?|variet\w+)\b|\b(seeds?|variet\w+)\b.{0,15}\b(suggest\w*|recommend\w*|is best|is good)\b|(entha|enna) (vithai|vidhai|ragam)|kaun ?sa beej|(எந்த|என்ன) (விதை|ரக)|कौन.?सा बीज|कौन.?सी किस्म|कोणते बियाणे|ఏ (విత్తన|రక)|ಯಾವ (ಬೀಜ|ತಳಿ)|ഏത് (വിത്ത്|ഇനം)|કયું બી|কোন (বীজ|জাত)|ਕਿਹੜਾ ਬੀਜ|କେଉଁ (ମଞ୍ଜି|କିସମ)", re.I)
@@ -817,6 +817,11 @@ TO_BUY = re.compile(r"\b(buy|purchase|vaang\w*|vang\w*|kharid\w*)\b|வாங்
 
 def named_crop(crop, text):
     """Is this crop, or any crop, really in the farmer's words?"""
+    thin = re.sub(r"([aeiou])\1+", r"\1", text.lower()) if text.isascii() else text                 # kapaas = kapas, dhaan = dhan
+    if thin != text.lower() and text.isascii() and (guide.about(thin) or any(canon_crop(w) == crop for w in re.findall(r"[a-z]{3,}", thin))):
+        return True
+    if WANT.search(text) and any(canon_crop(w) == crop for w in re.findall(r"[^\W\d_]{3,}", text)):
+        return True
     return bool(guide.about(text)) or canon_crop(text) in CROP_WORDS or any(w in text.lower() for w in crop.split() if len(w) > 2) or not text.isascii() and len(text.split()) <= 2
 
 
@@ -1037,6 +1042,10 @@ def understand(b):
         intent = "chat"                                                           # "I don't need the plan" and "which seeds do you suggest" are to be talked about, not answered with a card
     if intent == "chat" and not crop and WHAT_SOW.search(text) and not PEST.search(text) and len(text.split()) <= 12:
         intent = "sow"                                                           # the main question of all is never left to small talk
+    if intent == "sow" and crop and named_crop(crop, text) and asking in ("", "step", "district", "acres", "soil", "water") and len(text.split()) <= 6 and "?" not in text and not OR_WORD.search(text):
+        intent = "grow"                                                           # "cotton", said to a list of crops, is the choice: never the same list again
+    if asking in ("acres", "soil", "water") and not crop and d.get(asking) and intent in ("step", "irrigate", "next", "grow", "needs", "save") and len(text.split()) <= 6 and not WHEN_WATER.search(text):
+        intent, d["step"] = "", None                                              # "well", to "well or rain?", is that answer and nothing about the plan
     if WHEN_RIPE.search(text) and not wish:
         intent = "ripe"                                                           # when to harvest is about days and signs, never about yield or price
     elif SAID_WRONG.search(text) and not wish:                                 # whatever the AI made of it: the last answer is asked for again
@@ -1075,7 +1084,7 @@ def understand(b):
         reply = ""
     return {"available": True, "intent": intent if intent in ("sow", "harvest", "price") else None,
             "kind": intent if intent in ("grow", "needs", "buy", "save", "open", "chat", "again", "irrigate", "step", "next", "ripe", "fix", "bye", "cancel", "spray", "pest", "language", "unsure") else None, "reply": reply or None,
-            "lang": wish or (said("lang") if intent == "language" and said("lang") in LANGS else spoken_lang(text, said("lang"), lang)), "days_ago": sown_ago(d, text, asking, intent, facts), "day": d.get("day") if isinstance(d.get("day"), int) and 1 <= d["day"] <= 28 else None, "watered_ago": watered_ago(d, text, asking), "step": said("step") if facts.get("crop_plan") and said("step") in STEPS else None, "bought": bool(BOUGHT.search(text)), "back": None if wish else asked_back(text, said("back")),
+            "lang": wish or (said("lang") if intent == "language" and said("lang") in LANGS else spoken_lang(text, said("lang"), lang)), "days_ago": sown_ago(d, text, asking, intent, facts), "day": d.get("day") if isinstance(d.get("day"), int) and 1 <= d["day"] <= 28 else None, "watered_ago": watered_ago(d, text, asking), "step": said("step") if facts.get("crop_plan") and said("step") in STEPS else None, "bought": bool(BOUGHT.search(text)), "back": None if wish or crop or intent in ("grow", "needs", "buy", "harvest", "price", "ripe", "irrigate", "step", "pest") else asked_back(text, "" if said("back") == "district" else said("back")),
             "crop": (crop if crop in core.CROPS else "other") if crop else None, "crop_name": re.sub(r"[^\w \-]", "", crop)[:40] or None, "district": found[0] if same else None, "place": name[:40] or None, "nearest": bool(nearest),
             "choices": uniq[:4] if found and not same else [], "unknown_place": bool(name and not found),
             "ask": said("ask") if reply and said("ask") in ("name", "district", "acres", "soil", "water", "crop") else None, "screen": screen, "acres": acres_in(text) or acres_said(d.get("acres"), text, asking), "soil": said("soil") if said("soil") in SOILS else None, "pest": pest if intent == "pest" else None,
