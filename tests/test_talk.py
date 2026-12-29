@@ -327,3 +327,9 @@ def test_a_bare_crop_says_nothing_about_the_day(hear):
     assert hear("tomato", {"intent": "ripe", "crop": "tomato", "days_ago": 0, "month": 12}, asking="crop")["days_ago"] is None
     s = (ROOT / "frontend" / "src" / "components" / "AskAnna.jsx").read_text(encoding="utf-8")
     assert "if (!sown) return await question('when')" in s and "open_ === 'when' || named_ || heard.days_ago > 0" in s
+
+
+def test_a_time_from_earlier_in_the_talk_is_not_taken_again(hear):
+    assert hear("sorry, I said it wrong", {"intent": "fix", "days_ago": 60}, asking="step")["days_ago"] is None
+    assert hear("sorry it was three months ago", {"intent": "fix", "days_ago": 90}, asking="step")["days_ago"] == 90
+    assert hear("மூணு மாசம் ஆச்சு", {"intent": "ripe", "days_ago": 90}, asking="when")["days_ago"] == 90

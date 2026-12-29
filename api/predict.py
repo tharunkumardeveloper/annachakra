@@ -650,6 +650,8 @@ AGO = re.compile(r"(\d{1,3})\s*-?\s*(days?|naal|nall|din|weeks?|vaaram|hafte|mon
 A_WEEK = re.compile(r"week|vaaram|haft|வார|हफ|आठव|వార|ವಾರ|ആഴ്ച|અઠ|সপ্ত|ਹਫ|ସପ୍", re.I)
 MONTH_WORD = re.compile(r"month|ma+sam|mahin|மாச|மாத|मही|महि|నెల|ತಿಂಗ|മാസ|મહિ|মাস|ਮਹੀ|ମାସ", re.I)
 
+TIME_WORD = re.compile(AGO.pattern.split("\\s*-?\\s*", 1)[1], re.I)
+
 
 def days_ago(text, said):
     """"2 months ago" -> 60. The digits they typed decide; the AI only reads numbers said in words."""
@@ -1034,7 +1036,7 @@ def understand(b):
         reply = ""
     return {"available": True, "intent": intent if intent in ("sow", "harvest", "price") else None,
             "kind": intent if intent in ("grow", "needs", "buy", "save", "open", "chat", "again", "next", "ripe", "fix", "bye", "cancel", "spray", "pest", "language", "unsure") else None, "reply": reply or None,
-            "lang": wish or (said("lang") if intent == "language" and said("lang") in LANGS else spoken_lang(text, said("lang"), lang)), "days_ago": days_ago(text, d.get("days_ago") if asking == "when" or len(text.split()) > 3 else None) if asking == "when" or intent in ("ripe", "fix") or facts.get("crop_plan") else None, "day": d.get("day") if isinstance(d.get("day"), int) and 1 <= d["day"] <= 28 else None, "bought": bool(BOUGHT.search(text)), "back": None if wish else asked_back(text, said("back")),
+            "lang": wish or (said("lang") if intent == "language" and said("lang") in LANGS else spoken_lang(text, said("lang"), lang)), "days_ago": days_ago(text, d.get("days_ago") if TIME_WORD.search(text) else None) if asking == "when" or intent in ("ripe", "fix") or facts.get("crop_plan") else None, "day": d.get("day") if isinstance(d.get("day"), int) and 1 <= d["day"] <= 28 else None, "bought": bool(BOUGHT.search(text)), "back": None if wish else asked_back(text, said("back")),
             "crop": (crop if crop in core.CROPS else "other") if crop else None, "crop_name": re.sub(r"[^\w \-]", "", crop)[:40] or None, "district": found[0] if same else None, "place": name[:40] or None, "nearest": bool(nearest),
             "choices": uniq[:4] if found and not same else [], "unknown_place": bool(name and not found),
             "ask": said("ask") if reply and said("ask") in ("name", "district", "acres", "soil", "water", "crop") else None, "screen": screen, "acres": acres_in(text) or acres_said(d.get("acres"), text, asking), "soil": said("soil") if said("soil") in SOILS else None, "pest": pest if intent == "pest" else None,
