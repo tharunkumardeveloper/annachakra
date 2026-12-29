@@ -33,6 +33,7 @@ The camera tools below (Crop Doctor, Harvest Grade, Food Saver, Farm Passport) w
 | **Before you sow** (`/plan`) | Compares the crops of the season for your district in **rupees per acre**. The first crop is the one that leaves the most money **in a poor year**, not the one with the biggest best case. It says how often each crop loses money and why other crops were left out |
 | **Likely harvest** in My farm | A low, likely and high harvest for the plot, a price range at harvest with the MSP beside it, and an adjustment for the farmer's own last harvest |
 | **Ask Anna** | Talk to her like a person: she listens, answers aloud, then listens again. Or tap or type. "What should I sow in Latur in June?" The AI only finds the crop, place and month. Every number comes from our forecast, never from the AI |
+| **Anna shows it** | Say "show me the plan for tomato", "what do I need", "where do I buy it" or "open the weather": the drawn season plan, the things to buy, shops near you, a typical harvest at today's mandi price, or that screen comes up while she keeps talking. "Take a photo of my leaf" opens the camera and counts down by itself. The plan covers the 32 crops of the TNAU and PAU guides ([`api/_lib/season.py`](api/_lib/season.py), no AI). **The harvest there is a typical figure from a university guide, not a forecast.** |
 | **Water or wait?** in My farm | Water today, wait for rain, or wait some days, with the reason. A daily soil-water sum by the [FAO-56](https://www.fao.org/4/x0490e/x0490e00.htm) method with the farm's weather. No sensor. 13 crops. **A guide: it has not been tested in real fields** |
 | **Your harvest and our forecast** | After harvest the farmer enters what they really got, sees it beside our range, and the next forecast uses it. Kept on the phone only |
 | **Sick leaf → harvest at risk** | A confident, moderate or severe diagnosis shows what studies say the disease can take, with the source, beside the forecast. Mild, unsure or disputed scans change nothing |
@@ -69,7 +70,7 @@ Tested on **19,115 harvests from 2019 to 2024** in up to 569 districts, years th
 - Costs are state averages from a government survey, brought up to date. Farmers can enter their own.
 - No AI writes or changes a forecast number. An AI explanation that contains a number we did not give it is thrown away.
 
-How to reproduce it: [`ml/README.md`](ml/README.md). Data, licences and known problems: [`ml/DATA.md`](ml/DATA.md). Run the 107 automated tests with `python -m pytest tests`.
+How to reproduce it: [`ml/README.md`](ml/README.md). Data, licences and known problems: [`ml/DATA.md`](ml/DATA.md). Run the 165 automated tests with `python -m pytest tests`.
 
 ### How fast is it?
 The live site, timed on 27 December 2026 from one computer. The table shows the middle value.
